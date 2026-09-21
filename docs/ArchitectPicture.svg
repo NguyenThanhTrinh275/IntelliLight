@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1220" viewBox="0 0 1400 1220" role="img" aria-labelledby="title desc">
+  <title id="title">IntelliLight runtime-v1 architecture</title>
+  <desc id="desc">A single coordinator advances SUMO in one-second steps. Snapshots occur every five seconds; decisions only occur at stable observation ticks. SWITCH takes eight seconds; the next learning transition ends at ten seconds. Commands use ownership fencing. Archive completion requires verified producer ledgers. Reward is negative queue area.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 Z" fill="#405876"/></marker>
+    <style>
+      text{font-family:DejaVu Sans,Arial,sans-serif;fill:#23354c}
+      .title{font-size:30px;font-weight:700}.sub{font-size:15px;fill:#58708a}
+      .head{font-size:19px;font-weight:700}.body{font-size:15px}.small{font-size:13px}
+      .label{font-size:14px;fill:#405876}.section{font-size:13px;font-weight:700;letter-spacing:1px;fill:#58708a}
+      .box{stroke:#9aaec5;stroke-width:1.5;rx:12}.edge{fill:none;stroke:#405876;stroke-width:2;marker-end:url(#arrow)}
+      .dash{stroke-dasharray:6 5}.line{fill:none;stroke:#c4cfdd;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1400" height="1220" fill="#f8fafc"/>
+  <text x="50" y="52" class="title">IntelliLight · runtime-v1</text>
+  <text x="50" y="81" class="sub">Implementation specification · RUNTIME_SPEC.md is authoritative · Services are not yet implemented</text>
+
+  <text x="50" y="121" class="section">EXPERIMENT LIFECYCLE</text>
+  <rect x="50" y="139" width="370" height="115" class="box" fill="#eaf6f5"/>
+  <text x="70" y="169" class="head">React + FastAPI</text>
+  <text x="70" y="197" class="body">REST / WebSocket · start / stop / reset</text>
+  <text x="70" y="224" class="body">Simulation / archive / analytics status</text>
+  <path d="M420 195 H510" class="edge"/>
+  <rect x="510" y="139" width="390" height="115" class="box" fill="#edf3ff"/>
+  <text x="530" y="169" class="head">Simulation Manager</text>
+  <text x="530" y="197" class="body">Immutable config · worker / controller owner</text>
+  <text x="530" y="224" class="body">Lease + epoch · reset creates new episode</text>
+  <rect x="980" y="139" width="370" height="115" class="box" fill="#f1f0fc"/>
+  <text x="1000" y="169" class="head">Prometheus + Grafana</text>
+  <text x="1000" y="197" class="body">Service metrics / health / backlog</text>
+  <text x="1000" y="224" class="body">Timeouts / data coverage / failures</text>
+  <path d="M705 254 V277 H35 V330 H215 V340" class="edge dash"/>
+  <text x="240" y="299" class="label">Assignment, config and lifecycle requests</text>
+
+  <text x="50" y="319" class="section">CONTROL LOOP · SIMULATION TIME IS NOT WALL-CLOCK TIME</text>
+  <rect x="50" y="340" width="330" height="190" class="box" fill="#eaf2ff"/>
+  <text x="70" y="371" class="head">SUMO Worker</text>
+  <text x="70" y="401" class="body">Coordinator: sole simulationStep owner</text>
+  <text x="70" y="429" class="body">Collector: raw 1 s / snapshots 5 s</text>
+  <text x="70" y="457" class="body">Actuator: countdown 5 s + yellow 3 s</text>
+  <text x="70" y="485" class="body">Command journal / queue-area reward</text>
+  <text x="70" y="503" class="small">Freeze at stable tick</text>
+  <text x="70" y="521" class="small">while awaiting command</text>
+  <path d="M380 423 H450" class="edge"/>
+  <text x="389" y="405" class="small">events</text>
+  <rect x="450" y="340" width="210" height="190" class="box" fill="#f0eaff"/>
+  <text x="470" y="371" class="head">Kafka</text>
+  <text x="470" y="401" class="body">Episode-scoped IDs</text>
+  <text x="470" y="429" class="body">At-least-once + dedup</text>
+  <text x="470" y="457" class="body">Independent groups</text>
+  <text x="470" y="485" class="body">Producer ledgers</text>
+  <path d="M660 423 H770" class="edge"/>
+  <text x="674" y="405" class="small">snapshot</text>
+  <rect x="770" y="340" width="250" height="190" class="box" fill="#fff3df"/>
+  <text x="790" y="371" class="head">Spark Features</text>
+  <text x="790" y="401" class="body">Self-contained snapshot</text>
+  <text x="790" y="429" class="body">Queues + legal action mask</text>
+  <text x="790" y="457" class="body">No analytics-window wait</text>
+  <text x="790" y="485" class="body">Shared control-core rules</text>
+  <path d="M1020 423 H1110" class="edge"/>
+  <text x="1028" y="393" class="small">feature</text>
+  <text x="1028" y="410" class="small">via Kafka</text>
+  <rect x="1110" y="340" width="240" height="190" class="box" fill="#f0eaff"/>
+  <text x="1130" y="371" class="head">Controller</text>
+  <text x="1130" y="401" class="body">Baseline or pinned DQN</text>
+  <text x="1130" y="429" class="body">Stable decisions only</text>
+  <text x="1130" y="457" class="body">Skip busy / final ticks</text>
+  <text x="1130" y="485" class="body">KEEP / SWITCH</text>
+  <path d="M1230 530 V576 H215 V530" class="edge"/>
+  <rect x="375" y="561" width="700" height="26" fill="#f8fafc"/>
+  <text x="390" y="580" class="label">signal.command via Kafka → target worker · episode + decision + command ID + epoch</text>
+  <text x="50" y="615" class="body">Results and transitions are separate: SWITCH result at t+8; full learning transition at t+10.</text>
+
+  <text x="50" y="658" class="section">DATA, TRAINING AND VERIFICATION</text>
+  <rect x="50" y="678" width="410" height="205" class="box" fill="#fff3df"/>
+  <text x="70" y="709" class="head">Kafka → Analytics / Archival</text>
+  <text x="70" y="739" class="body">Raw 1 s → queue / wait / crossing metrics</text>
+  <text x="70" y="768" class="body">Parquet → MinIO · stream.closed + ledger</text>
+  <text x="70" y="797" class="body">Verify sequence / count / checksums</text>
+  <text x="70" y="826" class="body">Commit manifest → eligible for FINAL metrics</text>
+  <text x="70" y="855" class="small">Missing event or producer → INCOMPLETE</text>
+  <path d="M460 775 H510" class="edge"/>
+  <rect x="510" y="678" width="350" height="205" class="box" fill="#eaf6f5"/>
+  <text x="530" y="709" class="head">PostgreSQL → API → UI</text>
+  <text x="530" y="739" class="body">Experiment / lifecycle projections</text>
+  <text x="530" y="768" class="body">PROVISIONAL vs FINAL metrics</text>
+  <text x="530" y="797" class="body">Measured window / coverage / quality</text>
+  <text x="530" y="826" class="body">Simulation done ≠ archive complete</text>
+  <text x="530" y="855" class="small">MLflow metadata uses separate database</text>
+  <rect x="910" y="678" width="440" height="205" class="box" fill="#f0eaff"/>
+  <text x="930" y="709" class="head">Trainer ↔ Environment ↔ own SUMO</text>
+  <text x="930" y="739" class="body">Shared state / mask / scheduler / reward</text>
+  <text x="930" y="768" class="body">Reward = −Σ(queue × step duration)</text>
+  <text x="930" y="797" class="body">KEEP 5 s / SWITCH 10 s · time-based discount</text>
+  <text x="930" y="826" class="body">MLflow + MinIO → pinned model → Controller</text>
+  <text x="930" y="850" class="small">Valid time-limit truncation bootstraps;</text>
+  <text x="930" y="869" class="small">failures never create fake transition data.</text>
+
+  <text x="50" y="925" class="section">EXAMPLE · SWITCH ACCEPTED AT SIMULATION TIME 120</text>
+  <rect x="50" y="945" width="1300" height="184" rx="12" fill="#fff" stroke="#c4cfdd"/>
+  <rect x="90" y="1000" width="520" height="24" fill="#50a886"/>
+  <rect x="610" y="1000" width="312" height="24" fill="#e9b949"/>
+  <rect x="922" y="1000" width="208" height="24" fill="#79bca4"/>
+  <text x="200" y="985" class="body">NS green countdown · 5 s</text>
+  <text x="667" y="985" class="body">NS yellow · 3 s</text>
+  <text x="945" y="985" class="body">EW green · 2 s</text>
+  <path d="M90 1028 V1042 M610 1028 V1042 M922 1028 V1042 M1130 1028 V1042" class="line"/>
+  <text x="90" y="1066" class="head">120</text><text x="90" y="1091" class="small">Decision + command</text>
+  <text x="570" y="1066" class="head">125</text><text x="536" y="1091" class="small">Busy snapshot; no command</text>
+  <text x="881" y="1066" class="head">128</text><text x="864" y="1091" class="small">signal.result</text>
+  <text x="1110" y="1066" class="head">130</text><text x="1100" y="1091" class="small">Transition + next decision</text>
+  <text x="50" y="1169" class="body">Command timeout: fail episode after 30 s wall-clock by default; no hidden controller fallback.</text>
+  <text x="50" y="1196" class="sub">Contracts: ModuleDescribe.md · Semantics and acceptance cases: RUNTIME_SPEC.md · Ownership: TEAM_WORK_PLAN.md</text>
+</svg>
