@@ -1,20 +1,22 @@
 # IntelliLight
 
-IntelliLight là dự án mô phỏng điều khiển đèn giao thông thông minh bằng SUMO. Hệ thống đọc tình trạng giao thông, tính toán đặc trưng và chọn hành động `KEEP` (giữ pha) hoặc `SWITCH` (chuyển pha), hướng tới giảm ùn tắc và thời gian chờ.
+IntelliLight là dự án mô phỏng điều khiển đèn giao thông bằng SUMO. Thiết kế hiện tại dự kiến dùng SUMO-RL làm environment và Stable-Baselines3 DQN làm thuật toán học cho MVP một đèn giao thông.
 
-Hệ thống quan sát mỗi 5 giây mô phỏng và chỉ yêu cầu quyết định khi pha đèn ổn định. SWITCH thực hiện đủ 5 giây countdown + 3 giây vàng; quyết định tiếp theo ở mốc quan sát sau đó. Reward huấn luyện là âm tổng thời gian xếp hàng, tính cả giai đoạn chuyển pha.
+Runner chạy đồng bộ vòng `observation → policy chọn pha xanh → env.step(action) → observation/reward mới`. State, action, reward và thời gian chuyển pha theo SUMO-RL; Kafka/Spark chỉ nhận dữ liệu sau mỗi bước khi bổ sung hạ tầng phân tích. Xem [kiến trúc đề xuất](docs/ArchitectDoc.md) và [phân tích ngắn SUMO-RL](docs/SUMO_RL_ARCHITECTURE_ANALYSIS.md).
 
-Kiến trúc dự kiến sử dụng Python 3.12, SUMO/TraCI, Kafka, Spark, FastAPI và React; bổ sung học tăng cường, lưu trữ và giám sát theo từng giai đoạn. Docker Compose là hướng triển khai môi trường dùng chung cho Windows, macOS và Linux.
-
-Hiện repository mới có tài liệu và cấu hình môi trường Python, chưa có các service hay Docker Compose để chạy toàn hệ thống.
+Repository đã có script thử nghiệm SUMO-RL + DQN; các service và Docker Compose của hệ thống tổng thể chưa được triển khai.
 
 ## Tài liệu
 
 - [Kiến trúc hệ thống](docs/ArchitectDoc.md)
+- [SUMO-RL hoạt động như thế nào?](docs/SUMO_RL_ARCHITECTURE_ANALYSIS.md)
 - [Input/output các module](docs/ModuleDescribe.md)
-- [Đặc tả vận hành v1](docs/RUNTIME_SPEC.md)
+- [Quy tắc chạy với SUMO-RL](docs/RUNTIME_SPEC.md)
 - [Sơ đồ kiến trúc hiện hành](docs/ArchitectPicture.svg)
 - [Phân công công việc](docs/TEAM_WORK_PLAN.md)
+- [Chạy RL đầu tiên](docs/RL_FIRST_RUN.md)
+- [Kết quả RL đầu tiên](docs/RL_FIRST_RESULT.md)
+- [Chạy DQN trên bản đồ Điện Biên Phủ](docs/HCM_DQN_RUN.md)
 
 ## Chuẩn bị môi trường Python
 

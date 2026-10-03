@@ -7,7 +7,11 @@ authors = [
     { name = "NguyenThanhTrinh275", email = "trinh020705@gmail.com" }
 ]
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "stable-baselines3>=2.9.0",
+    "sumo-rl",
+    "traci>=1.27.1",
+]
 
 [tool.uv]
 package = false

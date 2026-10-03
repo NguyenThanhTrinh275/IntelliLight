@@ -1,138 +1,88 @@
-# IntelliLight — Kiến trúc hệ thống
+# IntelliLight — Kiến trúc đề xuất dùng SUMO-RL
 
-## 1. Mục tiêu và phạm vi
+> Trạng thái: **thiết kế, chưa triển khai**. Tài liệu này thay thiết kế điều khiển cũ bằng vòng lặp của SUMO-RL. Quy tắc chạy nằm trong [RUNTIME_SPEC.md](RUNTIME_SPEC.md), hợp đồng module và dữ liệu nằm trong [ModuleDescribe.md](ModuleDescribe.md).
 
-IntelliLight mô phỏng điều khiển đèn giao thông thông minh bằng SUMO. Collector thu trạng thái xe, Spark tạo feature, controller chọn KEEP/SWITCH, Actuator thực thi qua Step Coordinator. Mục tiêu đánh giá là giảm tổng thời gian xếp hàng và waiting time, đồng thời theo dõi throughput.
+## 1. Quyết định kiến trúc
 
-Đây là kiến trúc cần triển khai, chưa phải hệ thống đã chạy. Quy tắc chuẩn nằm trong [RUNTIME_SPEC.md](RUNTIME_SPEC.md); payload ở [ModuleDescribe.md](ModuleDescribe.md), trách nhiệm ở [TEAM_WORK_PLAN.md](TEAM_WORK_PLAN.md).
-
-MVP dùng một giao lộ hai nhóm NS/EW, scenario không có movement xung đột, một worker/episode và controller baseline trước khi thêm DQN. Mở rộng nhiều worker vẫn phải giữ ownership, routing và cách ly episode.
-
-## 2. Sơ đồ hiện hành
-
-![Kiến trúc IntelliLight runtime-v1](ArchitectPicture.svg)
-
-Sơ đồ SVG là bản hiện hành có thể sửa bằng mã nguồn. File `ArchitectPicture.jpg` được giữ làm bản tham khảo lịch sử, không dùng để xác định contract hoặc quy tắc vận hành v1.
-
-Luồng điều khiển:
+IntelliLight dùng bản SUMO-RL trong `RL/sumo-rl` làm môi trường giao thông. Thuật toán RL dùng Stable-Baselines3 DQN cho MVP một đèn. Policy và environment chạy cùng một Runner:
 
 ```text
-React → FastAPI → Simulation Manager → SUMO Worker
-
-Worker/Collector → Kafka traffic.snapshot → Spark Feature Processing
-                 → Kafka traffic.feature → Traffic Controller
-                 → Kafka signal.command → Worker/Actuator
-
-Worker → signal.result         (hành động thực thi xong)
-Worker → control.transition    (đủ state/reward/next-state cho một quyết định)
+observation → DQN chọn pha xanh → env.step(action) → observation mới + reward
 ```
 
-Trong Worker, chỉ Coordinator gọi `simulationStep()`. Collector đọc dữ liệu; Actuator quản lý countdown/vàng, yêu cầu thay signal trên cùng luồng sở hữu TraCI. Kafka không sở hữu đồng hồ mô phỏng.
+SUMO-RL tự gọi TraCI, tiến thời gian SUMO, điều khiển đèn và tính observation/reward. Vì vậy không tách Collector, Step Coordinator, Signal Actuator và Traffic Controller thành các service trên đường ra quyết định. Kafka/Spark có thể nhận dữ liệu **sau** mỗi bước để phân tích; chúng không chọn action cho SUMO.
 
-Nhánh dữ liệu và model:
+![Sơ đồ kiến trúc đề xuất](ArchitectPicture.svg)
 
-```text
-Kafka → Spark Analytics → PostgreSQL → FastAPI → React
-Kafka → Spark Archival → Parquet/MinIO → verified manifest → final analytics
+## 2. Các module
 
-RL Trainer ↔ Training Environment ↔ SUMO instance riêng
-RL Trainer → MLflow/Model Registry → model version cố định → Controller
-Services/exporters → Prometheus → Grafana
-```
-
-## 3. Thời gian và quy tắc đèn
-
-### 3.1. Quan sát 5 giây, quyết định khi ổn định
-
-SUMO tiến từng bước 1 giây. Snapshot phát ở `0,5,10,...` giây mô phỏng; controller chỉ nhận yêu cầu quyết định ở snapshot STABLE với `decision_required=true`. Trong lúc đợi command, SUMO đứng yên; chờ quá mặc định 30 giây thực thì episode FAILED.
-
-KEEP giữ xanh 5 giây. SWITCH gồm 5 giây xanh countdown và 3 giây vàng; không có quyết định chen giữa. Ví dụ SWITCH ở 120:
-
-| Thời gian mô phỏng | Đèn và xử lý |
+| Module | Vai trò |
 |---|---|
-| 120–125 | Xanh countdown, hướng đối diện đỏ |
-| 125 | Bắt đầu vàng; snapshot busy, không yêu cầu command |
-| 125–128 | Vàng, hướng đối diện vẫn đỏ |
-| 128 | Hướng mới xanh; phát `signal.result` |
-| 130 | Xanh mới được 2 s; chốt `control.transition`, mở quyết định tiếp nếu episode còn chạy |
+| Scenario Catalog | Giữ `.net.xml`, `.rou.xml`, ID đèn, thứ tự pha/làn và phiên bản scenario. Kiểm tra trước khi chạy. |
+| Run Manager / API | Nhận cấu hình, tạo Runner cho từng run, quản lý trạng thái và truy vấn kết quả. |
+| SUMO-RL Runner | Sở hữu một `SumoEnvironment` và một phiên SUMO; gọi `reset()`/`step()`, ghi kết quả, đóng tài nguyên khi kết thúc. |
+| Policy | Fixed-time baseline, random/heuristic baseline hoặc model DQN. Với DQN, dùng Stable-Baselines3; SUMO-RL chỉ cung cấp environment. |
+| Telemetry Adapter | Chuyển dữ liệu `observation/action/reward/info` thành bản ghi có `run_id`, `step_index`, `simulation_time`. |
+| Analytics / Storage | Tùy giai đoạn: đọc bản ghi để tính và lưu kết quả; Kafka/Spark là đường mở rộng cho nhiều run. |
+| Web UI | Tạo run, xem trạng thái và biểu đồ qua API; không gọi TraCI trực tiếp. |
 
-Vì vậy, không mô tả hệ thống là “luôn có quyết định mỗi 5 giây”. Snapshot, decision, action hoàn tất và transition là các đối tượng khác nhau. `snapshot_seq` và `decision_id` thay cho một bộ đếm `decision_step` dùng chung.
+MVP có thể đặt Run Manager, Telemetry Adapter và API trong cùng ứng dụng, nhưng Runner phải là process/job riêng để cô lập phiên SUMO. Một Runner sở hữu một environment; muốn chạy nhiều run song song thì tạo nhiều Runner.
 
-### 3.2. Giới hạn tính theo đèn thực tế
+## 3. Hai luồng hoạt động
 
-- `min_green`: tối thiểu trước lúc bắt đầu vàng; countdown được tính là xanh.
-- `max_green`: tổng thời gian xanh tối đa, gồm countdown và không gồm vàng.
-- `max_red`: đỏ liên tục tối đa đến lúc hướng đó thật sự nhận xanh.
+### Huấn luyện
 
-Với xanh hiện tại g và đỏ đối diện r, SWITCH cần `min_green <= g+5 <= max_green` và `r+8 <= max_red`. KEEP chỉ hợp lệ nếu sau khi giữ thêm một hoặc nhiều nhịp để đủ min-green, vẫn có thể SWITCH trước các giới hạn. Công thức và validator cho các mốc xanh 0/2 giây nằm ở RUNTIME_SPEC mục 3.
+```text
+Scenario + seed + cấu hình environment
+  → Runner tạo SumoEnvironment(single_agent=True, ts_ids=[đèn được chọn])
+  → Stable-Baselines3 DQN.learn()
+  → lưu model + metadata scenario/state/action/reward/config
+```
 
-Controller tôn trọng action mask; Actuator kiểm tra lại trạng thái thực. Nếu chỉ một hành động hợp lệ, thực hiện hành động đó và ghi rõ override nếu khác yêu cầu. Không có hành động hợp lệ ở STABLE thì fail, không bỏ vàng hoặc nới limits. Trong busy, mask false là bình thường và không mở decision.
+### Đánh giá hoặc demo
 
-## 4. Trách nhiệm module
+```text
+Run Manager → Runner nạp scenario + model đã lưu
+  → env.reset(seed) → policy.predict(observation) → env.step(action)
+  → ghi step/result → lặp đến time limit → đóng SUMO
+```
 
-| Module | Trách nhiệm |
+`fixed_ts=True` dùng chương trình đèn sẵn trong SUMO để làm baseline. DQN train/eval phải dùng cùng thứ tự observation, phase action, reward và các tham số `delta_time`, `yellow_time`, `min_green`.
+
+## 4. State, action và reward được chọn cho MVP
+
+MVP dùng mặc định của SUMO-RL:
+
+- **State:** one-hot pha xanh, cờ đã đủ `min_green`, mật độ và hàng đợi chuẩn hóa của từng incoming lane. Độ dài là `số_pha_xanh + 1 + 2 × số_incoming_lane`.
+- **Action:** số nguyên `0..số_pha_xanh-1`, là chỉ số pha xanh đích. Chọn pha hiện tại là giữ; chọn pha khác có thể bị giữ nếu chưa đủ `min_green`.
+- **Reward:** `diff-waiting-time`, tức mức giảm tổng thời gian chờ tích lũy của xe ở các lane do đèn điều khiển (chia 100). Metric queue/waiting/arrived vẫn báo riêng để đánh giá.
+
+Không tự viết state sáu phần tử, `KEEP/SWITCH`, action mask hay reward queue-area trong MVP. Những lựa chọn đó cần custom environment/observation/reward và một phiên bản thiết kế mới nếu nhóm quyết định bổ sung.
+
+## 5. Nhiều giao lộ, kể cả ngã 3/ngã 5
+
+Một environment chứa cả bản đồ; mỗi traffic light được điều khiển có một `TrafficSignal`. SUMO-RL đọc số phase và lane của từng đèn từ `.net.xml`, vì vậy ngã 3 và ngã 5 đều có thể chạy. Chúng có thể có observation/action space khác nhau; khi mở rộng, dùng PettingZoo API và policy riêng theo đèn hoặc theo nhóm đèn có cùng shape. Không mặc định chia sẻ một DQN giữa các giao lộ khác shape.
+
+Trước khi dùng một scenario, phải xác nhận chương trình đèn trong SUMO có các green phase hợp lệ và không có movement xung đột. Logic pha động của bản SUMO-RL này không hỗ trợ all-red phức tạp; trường hợp đó cần chỉnh environment hoặc chọn scenario khác.
+
+## 6. Những gì thay đổi so với kiến trúc cũ
+
+| Trước đây | Thiết kế dùng SUMO-RL |
 |---|---|
-| Simulation Manager | Lifecycle, immutable config, worker/controller assignment, lease/epoch, start/stop/reset |
-| SUMO Worker | Một episode; journal command, producer ledger và kết quả cuối |
-| Collector | Raw mỗi bước 1 s, snapshot mỗi 5 s, crossing ID và waiting accumulator |
-| Step Coordinator | Owner duy nhất của thời gian SUMO; lịch observation, thực thi, kết thúc và reward interval |
-| Signal Actuator | Kiểm tra action, countdown/vàng và result; không tự tiến thời gian |
-| Spark Feature Processing | Snapshot tự đủ dữ liệu → queue/flags; không chờ cửa sổ analytics |
-| Traffic Controller | Baseline hoặc inference model đã ghim; bỏ qua snapshot busy/final |
-| Training Environment | Cùng state/action/reward và scheduler; chạy SUMO riêng, không tranh instance đánh giá |
-| RL Trainer | DQN/replay buffer, mask, chiết khấu theo thời gian, đánh giá baseline/model cùng điều kiện |
-| Spark Analytics | Metric tạm, coverage và batch cuối sau khi archive được xác minh |
-| Spark Archival | Parquet, đối chiếu producer ledger, commit manifest; không suy ra đầy đủ từ terminal event |
-| PostgreSQL | Experiment/lifecycle, kết quả và metadata; database/tài khoản MLflow tách biệt |
-| MinIO/S3 | Parquet, manifest và model artifact/checkpoint |
-| MLflow | Training run, metadata và model version; không đổi model của episode đang chạy |
-| FastAPI + React | Điều khiển experiment, hiển thị trạng thái đèn, kết quả tạm/cuối; API lấy dữ liệu từ PostgreSQL và đẩy WS |
-| Prometheus + Grafana | Health, latency, timeout, backlog, coverage và trạng thái lỗi |
+| Spark tạo feature rồi Kafka chuyển command đến Actuator | SUMO-RL tạo observation và thực hiện action ngay trong Runner |
+| Action `KEEP/SWITCH`, 5 giây countdown + 3 giây vàng | Action là phase index; đổi phase thì vàng bắt đầu ngay, nằm trong `delta_time` |
+| State queue theo bốn hướng, reward queue-area | State/reward mặc định theo từng lane của SUMO-RL |
+| Tự viết DQN và replay buffer | Dùng DQN của Stable-Baselines3 |
+| Nhiều event bắt buộc cho một quyết định | Một bản ghi `run.step` sau mỗi `env.step()`; mở rộng raw event khi thật sự cần |
 
-## 5. State, action và reward
+Thiết kế cũ không còn là contract thực thi. `ArchitectPicture.jpg` là hình lịch sử và không mô tả kiến trúc mới.
 
-State v1, chỉ dùng ở STABLE:
+## 7. Điều kiện để bắt đầu triển khai
 
-```text
-[queue_north, queue_south, queue_east, queue_west, phase_code, green_elapsed]
-phase_code: NS_GREEN=0, EW_GREEN=1
- action:    KEEP=0, SWITCH=1
-```
+1. Có SUMO binary, `SUMO_HOME`, Python package SUMO-RL và các dependency; pin phiên bản SUMO-RL và Stable-Baselines3.
+2. Chọn một `.net.xml` + `.rou.xml` có đúng đèn cần điều khiển; ghi rõ `ts_id`, thứ tự pha/làn.
+3. Chạy thử `reset()`/`step()` headless, kiểm tra observation shape, action count và chuyển vàng.
+4. Huấn luyện DQN, lưu model cùng metadata; chạy đánh giá trên nhiều seed và so với fixed-time baseline.
+5. Sau khi vòng RL chạy ổn mới nối telemetry với các module hạ tầng.
 
-Queue mỗi hướng bằng tổng halting count trên các incoming lanes thuộc hướng đó. Action mask `[can_keep,can_switch]` đi cùng state. Model metadata ghim thứ tự, mapping, preprocessing, runtime/config/reward version; không dùng model sai metadata.
-
-Reward `queue-area-v1` là âm tổng queue × thời lượng từng bước 1 s trong khoảng giữa hai observation quyết định:
-
-```text
-reward = -sum(total_queue_j * dt_j)
-```
-
-Worker tính reward cho cả baseline và DQN bằng hàm dùng chung với Training Environment. Ví dụ queue 50 trong 4 mẫu, 40 trong 4 mẫu, 34 trong 2 mẫu: reward=-428 xe·giây. `queue_delta=50-34=16` chỉ là metric phụ, không còn là reward.
-
-KEEP tạo interval RL 5 s; SWITCH tạo interval 10 s (gồm cả đoạn xanh mới chờ đến snapshot kế tiếp). DQN dùng `gamma_5s ** (elapsed_simulation_time/5)` và next action mask. Không dùng busy snapshot làm decision giả. Mẫu override, hủy hoặc lỗi không được đưa vào replay như một transition policy hợp lệ.
-
-## 6. Kết thúc, lỗi và tính đầy đủ
-
-Demand hết là terminal tự nhiên; horizon là truncation. Kết thúc ở observation STABLE: horizon 3600 rơi vào SWITCH bắt đầu 3595 thì đóng ở 3605. Báo cả thời lượng yêu cầu/thực tế và cửa sổ đo; không giả định 720 quyết định. Final observation phục vụ bootstrap time-limit nhưng không tạo command mới.
-
-Stop/reset đóng có trật tự; reset tạo episode/epoch mới. Lỗi SUMO, mất lease, model không tải được hoặc command timeout gây FAILED, không có fallback controller ngầm và không tạo reward giả. Mất đoạn dữ liệu khiến `total_reward=null`, có `partial_reward` và `reward_complete=false`.
-
-Command đúng worker/episode/decision/epoch mới được nhận. Trùng command không thực thi lại. Worker crash sau tác động lên SUMO làm episode fail; MVP không replay lệnh để cố tiếp tục episode cũ.
-
-Tách ba trạng thái:
-
-```text
-simulation_status: vòng đời mô phỏng
-archive_status:     đầy đủ và bền vững của event đã lưu
-analytics_status:   metric tạm hoặc đã tính trên dữ liệu xác minh
-```
-
-Worker, feature processor và controller đóng từng stream bằng ledger/`stream.closed`; Archival kiểm tra sequence/count/checksum rồi commit manifest. `episode.finished` không đồng nghĩa archive COMPLETE. Chỉ batch trên manifest hợp lệ mới được xuất FINAL; demo tắt archive chỉ có PROVISIONAL.
-
-## 7. Metric và mở rộng
-
-Throughput đếm xe thực sự qua outgoing boundary, không phải tổng số xe đang ở lane; loại trùng bằng ID, không đếm teleport. Waiting tích lũy theo từng xe trong vùng incoming lanes; báo riêng xe đã qua và xe còn chờ. Queue trung bình có trọng số thời gian; mean speed có trọng số vehicle-time. Công thức/cửa sổ/null/coverage ở RUNTIME_SPEC mục 7.
-
-Camera/CV là hướng mở rộng nguồn quan sát sau này. Để thay Collector, adapter phải cung cấp đủ contract v1, đặc biệt trạng thái đèn/giới hạn từ bộ điều khiển tín hiệu. Scheduler lockstep của SUMO không áp dụng nguyên trạng cho giao lộ thực; cần thiết kế điều khiển thời gian thực riêng.
-
-Các thành viên triển khai theo [TEAM_WORK_PLAN.md](TEAM_WORK_PLAN.md) và bộ ca nghiệm thu ở RUNTIME_SPEC mục 10. Thay đổi contract phải đồng bộ tài liệu, schema/fixture, test và model metadata.
+Khi triển khai, thêm dependency và lockfile sau khi kiểm tra tương thích. Quản lý SUMO-RL bằng package/submodule hoặc vendor source có ghim version/commit; một thư mục clone chưa được theo dõi trong Git sẽ không xuất hiện trên máy thành viên khác. Nếu vendor code, giữ giấy phép MIT của upstream.
