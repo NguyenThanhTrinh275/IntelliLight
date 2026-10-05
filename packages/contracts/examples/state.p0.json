@@ -1,0 +1,15 @@
+{
+  "schema_version": "traffic-state/v1",
+  "state_id": "fixture-p0-state-6",
+  "run_id": "fixture-run",
+  "episode_index": 0,
+  "step_index": 6,
+  "intersection_id": "fixture-p0",
+  "catalog_revision": "fixture-p0-catalog-1",
+  "time_base": "SIMULATION",
+  "sample_time_s": 30,
+  "collected_at_utc": "2026-10-06T00:00:00Z",
+  "source_id": "fixture-sumo",
+  "lane_values": [],
+  "signal": null
+}

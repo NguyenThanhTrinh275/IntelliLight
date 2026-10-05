@@ -1,138 +1,103 @@
-# IntelliLight — Kiến trúc hệ thống
+# IntelliLight — Kiến trúc Shared DQN và hạ tầng thay được model
 
-## 1. Mục tiêu và phạm vi
+Cập nhật 06/10/2026. Tài liệu phân biệt code đang chạy với kiến trúc mục tiêu. Contract chi tiết ở [ModuleDescribe](ModuleDescribe.md), model ở [DQN_MODEL_CONTRACT](DQN_MODEL_CONTRACT.md), quy tắc thực thi ở [RUNTIME_SPEC](RUNTIME_SPEC.md).
 
-IntelliLight mô phỏng điều khiển đèn giao thông thông minh bằng SUMO. Collector thu trạng thái xe, Spark tạo feature, controller chọn KEEP/SWITCH, Actuator thực thi qua Step Coordinator. Mục tiêu đánh giá là giảm tổng thời gian xếp hàng và waiting time, đồng thời theo dõi throughput.
+## 1. Mục tiêu
 
-Đây là kiến trúc cần triển khai, chưa phải hệ thống đã chạy. Quy tắc chuẩn nằm trong [RUNTIME_SPEC.md](RUNTIME_SPEC.md); payload ở [ModuleDescribe.md](ModuleDescribe.md), trách nhiệm ở [TEAM_WORK_PLAN.md](TEAM_WORK_PLAN.md).
+Hạ tầng nhận, lưu, hiển thị và vận hành nút giao có số nhánh/làn/pha khác nhau mà không hardcode bốn hướng hoặc vector 15. Model là thành phần có thể thay; mỗi release khai báo input, output, adapter và phạm vi đã kiểm chứng.
 
-MVP dùng một giao lộ hai nhóm NS/EW, scenario không có movement xung đột, một worker/episode và controller baseline trước khi thêm DQN. Mở rộng nhiều worker vẫn phải giữ ownership, routing và cách ly episode.
+Số nhánh đường không quyết định số pha xanh. Catalog đọc chương trình đèn thực tế, mapping movement/lane và transition. Với nút giao chưa có model phù hợp, hệ thống vẫn thu thập đầy đủ dữ liệu và giữ điều khiển native; nút không có tín hiệu là OBSERVE_ONLY. Mục tiêu hỗ trợ dữ liệu bất kỳ số pha không phải cam kết một DQN dùng được cho mọi nút giao.
 
-## 2. Sơ đồ hiện hành
+## 2. Implementation hiện tại
 
-![Kiến trúc IntelliLight runtime-v1](ArchitectPicture.svg)
-
-Sơ đồ SVG là bản hiện hành có thể sửa bằng mã nguồn. File `ArchitectPicture.jpg` được giữ làm bản tham khảo lịch sử, không dùng để xác định contract hoặc quy tắc vận hành v1.
-
-Luồng điều khiển:
-
-```text
-React → FastAPI → Simulation Manager → SUMO Worker
-
-Worker/Collector → Kafka traffic.snapshot → Spark Feature Processing
-                 → Kafka traffic.feature → Traffic Controller
-                 → Kafka signal.command → Worker/Actuator
-
-Worker → signal.result         (hành động thực thi xong)
-Worker → control.transition    (đủ state/reward/next-state cho một quyết định)
+```mermaid
+flowchart LR
+    C[Config JSON và scenario] --> S[scenario.py: network và route cache]
+    S --> W[TrafficWorld: một SUMO world]
+    W --> E[Encoder: 4P_max + 3]
+    E --> D[Shared DQN của SB3]
+    D --> A[KEEP hoặc NEXT]
+    A --> W
+    W --> T[JSONL tùy chọn và kết quả episode]
+    T --> R[CSV, report và biểu đồ]
 ```
 
-Trong Worker, chỉ Coordinator gọi `simulationStep()`. Collector đọc dữ liệu; Actuator quản lý countdown/vàng, yêu cầu thay signal trên cùng luồng sở hữu TraCI. Kafka không sở hữu đồng hồ mô phỏng.
+- `packages/rl/src/intellilight_rl/cli/train.py` sở hữu lifecycle; `TrafficWorld` sở hữu SUMO/TraCI/libsumo.
+- Một simulation chạy toàn network; 48 signal slots chia sẻ một mạng DQN và replay buffer, các slot tương quan trong cùng giao thông.
+- 8 đèn dưới hai pha xanh giữ program gốc; 48 đèn RL dùng program static riêng giữ native yellow/all-red, đặt thời lượng green bằng max_green.
+- Encoder dùng P_max của cả scenario; input local hiện 15, action luôn Discrete(2). Runner chưa chọn nhiều model khác shape trong một world.
+- Native baseline giữ chương trình actuated từ network, không gọi là fixed-time.
+- Telemetry `run.step` schema_version=3 và các artifact là định dạng hiện hành; chúng chưa phải traffic contract mới.
 
-Nhánh dữ liệu và model:
+API, registry/router, chuẩn traffic state, Kafka/Spark và thiết bị đèn ngoài thực tế chưa được triển khai.
 
-```text
-Kafka → Spark Analytics → PostgreSQL → FastAPI → React
-Kafka → Spark Archival → Parquet/MinIO → verified manifest → final analytics
+Source đã tách thành monorepo: RL trong `packages/rl`, schema/fixture tại `packages/contracts`, ứng dụng tại `apps/api` và `apps/web`, pipeline tại `services/data-pipeline`, cấu hình vận hành tại `infra/deploy` và `infra/monitoring`. Các phần ngoài RL/contract hiện là README định hướng. Ranh giới source, dependency và worker được mô tả ở [REPOSITORY_STRUCTURE](REPOSITORY_STRUCTURE.md).
 
-RL Trainer ↔ Training Environment ↔ SUMO instance riêng
-RL Trainer → MLflow/Model Registry → model version cố định → Controller
-Services/exporters → Prometheus → Grafana
+## 3. Kiến trúc mục tiêu
+
+```mermaid
+flowchart TB
+    CAT[Catalog: lane, movement, phase, transition] --> VAL[Validate snapshot và chất lượng]
+    SRC[Collector SUMO hoặc cảm biến] --> STATE[Traffic state chuẩn: danh sách dài tùy ý]
+    STATE --> VAL
+    VAL --> ROUTE[Router: binding theo nút giao]
+    REG[Registry: model release và adapter profile] --> ROUTE
+    ROUTE --> ENC[Observation adapter riêng từng profile]
+    ENC --> POL[Policy: DQN hoặc model khác]
+    POL --> DEC[Action decoder: operation chuẩn]
+    DEC --> ACT[Actuator: kiểm tra và thực hiện transition]
+    ACT --> SRC
+    ROUTE --> FB[Native fallback hoặc OBSERVE_ONLY]
+    FB --> ACT
+    STATE --> TEL[Telemetry bất đồng bộ]
+    ACT --> TEL
+    TEL --> DATA[Kafka, Spark và storage]
+    DATA --> API[API và UI theo catalog]
 ```
 
-## 3. Thời gian và quy tắc đèn
+Collector đọc raw state; observation adapter tính feature đúng model. Kafka/Spark phục vụ lưu trữ/phân tích ngoài vòng ra quyết định. Nếu cần replay từ dữ liệu lịch sử, runner dùng clock/replay mode rõ ràng; không coi event chậm trên Kafka là state mới để đổi đèn.
 
-### 3.1. Quan sát 5 giây, quyết định khi ổn định
+## 4. Ranh giới module
 
-SUMO tiến từng bước 1 giây. Snapshot phát ở `0,5,10,...` giây mô phỏng; controller chỉ nhận yêu cầu quyết định ở snapshot STABLE với `decision_required=true`. Trong lúc đợi command, SUMO đứng yên; chờ quá mặc định 30 giây thực thì episode FAILED.
+| Module | Trách nhiệm | Tình trạng |
+|---|---|---|
+| Catalog | Geometry, program, lane/movement/phase IDs, graph chuyển pha, calibration revision | Hiện trích một subset từ network; catalog chuẩn cần xây |
+| Collector | Snapshot raw count và trạng thái phase, timestamps/quality | Đã đọc SUMO; collector chuẩn/cảm biến chưa có |
+| Observation Adapter | Đọc profile, kiểm tra support, normalize/pad/encode | Có encoder nội bộ; adapter chuẩn chưa có |
+| Policy Runtime | Nạp artifact, predict tensor theo profile | Có SB3 DQN local |
+| Registry / Router | Pin release/binding mỗi intersection, batch cùng profile, fallback | Chưa có |
+| Actuator | Owner duy nhất của việc đổi đèn và tiến clock; validate/ghi kết quả thực | Có đường SUMO KEEP/NEXT; interface chuẩn/thiết bị chưa có |
+| Run Manager / API | Config, start/stop, process isolation, quyền truy cập | Có CLI lifecycle; API chưa có |
+| Telemetry / Analytics | Lưu raw state/decision/result, metric với đơn vị/phạm vi | Có JSONL/CSV/file; broker/Spark/storage service chưa có |
+| UI | Hiển thị danh sách giao lộ/pha theo catalog, trạng thái model/fallback | Chưa có Web UI; có report/chart local |
 
-KEEP giữ xanh 5 giây. SWITCH gồm 5 giây xanh countdown và 3 giây vàng; không có quyết định chen giữa. Ví dụ SWITCH ở 120:
+Một process chỉ sở hữu một world libsumo. Evaluate hiện dùng process pool với world riêng. Registry và inference có thể là module local trước khi tách service; một chu kỳ quyết định không phải chờ batch analytics.
 
-| Thời gian mô phỏng | Đèn và xử lý |
-|---|---|
-| 120–125 | Xanh countdown, hướng đối diện đỏ |
-| 125 | Bắt đầu vàng; snapshot busy, không yêu cầu command |
-| 125–128 | Vàng, hướng đối diện vẫn đỏ |
-| 128 | Hướng mới xanh; phát `signal.result` |
-| 130 | Xanh mới được 2 s; chốt `control.transition`, mở quyết định tiếp nếu episode còn chạy |
+## 5. Hai lớp chuẩn hóa
 
-Vì vậy, không mô tả hệ thống là “luôn có quyết định mỗi 5 giây”. Snapshot, decision, action hoàn tất và transition là các đối tượng khác nhau. `snapshot_seq` và `decision_id` thay cho một bộ đếm `decision_step` dùng chung.
+**Chuẩn giao thông:** catalog và snapshot có mảng `lanes`, `movements`, `phases`, `green_cycle`, `transitions`; không giới hạn số phần tử theo model. ID ổn định thay cho các cột north/east/south/west. Snapshot lưu raw measurements và quality; dữ liệu thiếu là null có reason.
 
-### 3.2. Giới hạn tính theo đèn thực tế
+**Chuẩn model:** profile khóa `input_shape`, adapter version, feature semantics, normalization, output decoder, timing và scope. Profile P_model=3 tạo 15 số; P_model=4 tạo 19; P_model=6 tạo 27 nếu dùng cùng họ encoder. Một model khác có thể dùng tensor/dict qua adapter riêng đã đăng ký.
 
-- `min_green`: tối thiểu trước lúc bắt đầu vàng; countdown được tính là xanh.
-- `max_green`: tổng thời gian xanh tối đa, gồm countdown và không gồm vàng.
-- `max_red`: đỏ liên tục tối đa đến lúc hướng đó thật sự nhận xanh.
+Đây là interface dữ liệu chuẩn, không phải vector chung cho mọi mạng. Model đã train giữ shape cố định. Cùng shape vẫn cần scope/semantics phù hợp; model 15 không được cắt pha của nút 4/6 pha để chạy.
 
-Với xanh hiện tại g và đỏ đối diện r, SWITCH cần `min_green <= g+5 <= max_green` và `r+8 <= max_red`. KEEP chỉ hợp lệ nếu sau khi giữ thêm một hoặc nhiều nhịp để đủ min-green, vẫn có thể SWITCH trước các giới hạn. Công thức và validator cho các mốc xanh 0/2 giây nằm ở RUNTIME_SPEC mục 3.
+## 6. Xử lý một quyết định trong hệ thống mục tiêu
 
-Controller tôn trọng action mask; Actuator kiểm tra lại trạng thái thực. Nếu chỉ một hành động hợp lệ, thực hiện hành động đó và ghi rõ override nếu khác yêu cầu. Không có hành động hợp lệ ở STABLE thì fail, không bỏ vàng hoặc nới limits. Trong busy, mask false là bình thường và không mở decision.
+1. Collector tạo snapshot với intersection_id, catalog revision, state_id, clock và quality.
+2. Validate references/freshness; router xác định binding đã pin hoặc fallback reason.
+3. Adapter kiểm tra program, timing, phase count, vùng đo, encode tensor đúng profile.
+4. Policy predict; decoder trả KEEP, ADVANCE_TO_NEXT hoặc REQUEST_PHASE theo action contract.
+5. Actuator kiểm tra state có còn đúng/deadline/transition/min-green, rồi chấp nhận hoặc từ chối. Native program giữ authority với clearance và yêu cầu ưu tiên/người đi bộ khi được tích hợp.
+6. Sau bước thành công, ghi raw state trước/sau, decision và actuation result. Consumer analytics nhận dữ liệu đã hoàn tất, system metric ghi một lần trên world.
 
-## 4. Trách nhiệm module
+Một run hỗn hợp có thể có đèn 2 pha dùng DQN15, đèn 4 pha dùng DQN19, đèn 6 pha native. Toàn bộ state vẫn cùng traffic contract. Khả năng này là chặng triển khai mới, chưa có trong CLI hiện tại.
 
-| Module | Trách nhiệm |
-|---|---|
-| Simulation Manager | Lifecycle, immutable config, worker/controller assignment, lease/epoch, start/stop/reset |
-| SUMO Worker | Một episode; journal command, producer ledger và kết quả cuối |
-| Collector | Raw mỗi bước 1 s, snapshot mỗi 5 s, crossing ID và waiting accumulator |
-| Step Coordinator | Owner duy nhất của thời gian SUMO; lịch observation, thực thi, kết thúc và reward interval |
-| Signal Actuator | Kiểm tra action, countdown/vàng và result; không tự tiến thời gian |
-| Spark Feature Processing | Snapshot tự đủ dữ liệu → queue/flags; không chờ cửa sổ analytics |
-| Traffic Controller | Baseline hoặc inference model đã ghim; bỏ qua snapshot busy/final |
-| Training Environment | Cùng state/action/reward và scheduler; chạy SUMO riêng, không tranh instance đánh giá |
-| RL Trainer | DQN/replay buffer, mask, chiết khấu theo thời gian, đánh giá baseline/model cùng điều kiện |
-| Spark Analytics | Metric tạm, coverage và batch cuối sau khi archive được xác minh |
-| Spark Archival | Parquet, đối chiếu producer ledger, commit manifest; không suy ra đầy đủ từ terminal event |
-| PostgreSQL | Experiment/lifecycle, kết quả và metadata; database/tài khoản MLflow tách biệt |
-| MinIO/S3 | Parquet, manifest và model artifact/checkpoint |
-| MLflow | Training run, metadata và model version; không đổi model của episode đang chạy |
-| FastAPI + React | Điều khiển experiment, hiển thị trạng thái đèn, kết quả tạm/cuối; API lấy dữ liệu từ PostgreSQL và đẩy WS |
-| Prometheus + Grafana | Health, latency, timeout, backlog, coverage và trạng thái lỗi |
+## 7. Kiểm chứng, phát hành và mở rộng
 
-## 5. State, action và reward
+Shape/schema hợp lệ là điều kiện kỹ thuật; còn phải kiểm chứng chất lượng điều khiển trên scenario/demand/timing thật. Registry tách release EXPERIMENTAL và APPROVED theo chế độ chạy; run train hoàn tất không tự phê duyệt model. Đổi model là thay binding tại decision boundary, giữ state/phase hiện tại, có rollback về release trước/native.
 
-State v1, chỉ dùng ở STABLE:
+Map/phase topology không hỗ trợ hiện bị factory từ chối. Thiết kế mục tiêu sẽ catalog đủ và giữ native cho phần chưa điều khiển được, thay vì bỏ qua pha. Điểm đo thiếu/clock chậm phải báo fallback. Thực tế còn cần collector, actuator thiết bị và validation riêng; file model local chưa đạt test checks theo [RESULTS](RESULTS.md).
 
-```text
-[queue_north, queue_south, queue_east, queue_west, phase_code, green_elapsed]
-phase_code: NS_GREEN=0, EW_GREEN=1
- action:    KEEP=0, SWITCH=1
-```
+## 8. Thứ tự xây dựng
 
-Queue mỗi hướng bằng tổng halting count trên các incoming lanes thuộc hướng đó. Action mask `[can_keep,can_switch]` đi cùng state. Model metadata ghim thứ tự, mapping, preprocessing, runtime/config/reward version; không dùng model sai metadata.
-
-Reward `queue-area-v1` là âm tổng queue × thời lượng từng bước 1 s trong khoảng giữa hai observation quyết định:
-
-```text
-reward = -sum(total_queue_j * dt_j)
-```
-
-Worker tính reward cho cả baseline và DQN bằng hàm dùng chung với Training Environment. Ví dụ queue 50 trong 4 mẫu, 40 trong 4 mẫu, 34 trong 2 mẫu: reward=-428 xe·giây. `queue_delta=50-34=16` chỉ là metric phụ, không còn là reward.
-
-KEEP tạo interval RL 5 s; SWITCH tạo interval 10 s (gồm cả đoạn xanh mới chờ đến snapshot kế tiếp). DQN dùng `gamma_5s ** (elapsed_simulation_time/5)` và next action mask. Không dùng busy snapshot làm decision giả. Mẫu override, hủy hoặc lỗi không được đưa vào replay như một transition policy hợp lệ.
-
-## 6. Kết thúc, lỗi và tính đầy đủ
-
-Demand hết là terminal tự nhiên; horizon là truncation. Kết thúc ở observation STABLE: horizon 3600 rơi vào SWITCH bắt đầu 3595 thì đóng ở 3605. Báo cả thời lượng yêu cầu/thực tế và cửa sổ đo; không giả định 720 quyết định. Final observation phục vụ bootstrap time-limit nhưng không tạo command mới.
-
-Stop/reset đóng có trật tự; reset tạo episode/epoch mới. Lỗi SUMO, mất lease, model không tải được hoặc command timeout gây FAILED, không có fallback controller ngầm và không tạo reward giả. Mất đoạn dữ liệu khiến `total_reward=null`, có `partial_reward` và `reward_complete=false`.
-
-Command đúng worker/episode/decision/epoch mới được nhận. Trùng command không thực thi lại. Worker crash sau tác động lên SUMO làm episode fail; MVP không replay lệnh để cố tiếp tục episode cũ.
-
-Tách ba trạng thái:
-
-```text
-simulation_status: vòng đời mô phỏng
-archive_status:     đầy đủ và bền vững của event đã lưu
-analytics_status:   metric tạm hoặc đã tính trên dữ liệu xác minh
-```
-
-Worker, feature processor và controller đóng từng stream bằng ledger/`stream.closed`; Archival kiểm tra sequence/count/checksum rồi commit manifest. `episode.finished` không đồng nghĩa archive COMPLETE. Chỉ batch trên manifest hợp lệ mới được xuất FINAL; demo tắt archive chỉ có PROVISIONAL.
-
-## 7. Metric và mở rộng
-
-Throughput đếm xe thực sự qua outgoing boundary, không phải tổng số xe đang ở lane; loại trùng bằng ID, không đếm teleport. Waiting tích lũy theo từng xe trong vùng incoming lanes; báo riêng xe đã qua và xe còn chờ. Queue trung bình có trọng số thời gian; mean speed có trọng số vehicle-time. Công thức/cửa sổ/null/coverage ở RUNTIME_SPEC mục 7.
-
-Camera/CV là hướng mở rộng nguồn quan sát sau này. Để thay Collector, adapter phải cung cấp đủ contract v1, đặc biệt trạng thái đèn/giới hạn từ bộ điều khiển tín hiệu. Scheduler lockstep của SUMO không áp dụng nguyên trạng cho giao lộ thực; cần thiết kế điều khiển thời gian thực riêng.
-
-Các thành viên triển khai theo [TEAM_WORK_PLAN.md](TEAM_WORK_PLAN.md) và bộ ca nghiệm thu ở RUNTIME_SPEC mục 10. Thay đổi contract phải đồng bộ tài liệu, schema/fixture, test và model metadata.
+[ROADMAP](ROADMAP.md) chốt việc theo thứ tự: traffic contract + fixtures → catalog/collector → adapter parity với vector cũ → router/fallback → nhiều model → API/UI/BigData → đánh giá thực tế. Không cần đoán trước sẽ có bao nhiêu model; cần pin contract và khả năng kiểm tra support trước inference.

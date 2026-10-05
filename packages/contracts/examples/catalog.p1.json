@@ -1,0 +1,70 @@
+{
+  "schema_version": "traffic-catalog/v1",
+  "catalog_revision": "fixture-p1-catalog-1",
+  "calibration_revision": "fixture-calibration-1",
+  "intersection_id": "fixture-p1",
+  "network_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "controller_type": "SIGNALIZED",
+  "program_id": "fixture-native",
+  "lanes": [
+    {
+      "lane_id": "in0",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "in0-full"
+    },
+    {
+      "lane_id": "out0",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "out0-full"
+    }
+  ],
+  "movements": [
+    {
+      "movement_id": "m0",
+      "incoming_lane_id": "in0",
+      "outgoing_lane_id": "out0"
+    }
+  ],
+  "phases": [
+    {
+      "phase_id": "g0",
+      "kind": "GREEN",
+      "duration_s": 120,
+      "served_movement_ids": [
+        "m0"
+      ]
+    },
+    {
+      "phase_id": "y0",
+      "kind": "YELLOW",
+      "duration_s": 3,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "r0",
+      "kind": "ALL_RED",
+      "duration_s": 1,
+      "served_movement_ids": []
+    }
+  ],
+  "green_cycle": [
+    "g0"
+  ],
+  "transitions": [
+    {
+      "from_green_phase_id": "g0",
+      "to_green_phase_id": "g0",
+      "via_phase_ids": [
+        "y0",
+        "r0"
+      ]
+    }
+  ],
+  "timing": {
+    "min_green_s": 10,
+    "max_green_s": 120,
+    "decision_interval_s": 5
+  }
+}

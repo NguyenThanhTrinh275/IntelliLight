@@ -1,13 +1,21 @@
 [project]
 name = "intellilight"
 version = "0.1.0"
-description = "Add your description here"
+description = "IntelliLight monorepo for traffic control, RL and platform services"
 readme = "README.md"
 authors = [
     { name = "NguyenThanhTrinh275", email = "trinh020705@gmail.com" }
 ]
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "intellilight-rl",
+]
 
 [tool.uv]
 package = false
+
+[tool.uv.workspace]
+members = ["packages/rl"]
+
+[tool.uv.sources]
+intellilight-rl = { workspace = true }

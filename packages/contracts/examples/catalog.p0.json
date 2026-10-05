@@ -1,0 +1,15 @@
+{
+  "schema_version": "traffic-catalog/v1",
+  "catalog_revision": "fixture-p0-catalog-1",
+  "calibration_revision": "fixture-calibration-1",
+  "intersection_id": "fixture-p0",
+  "network_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "controller_type": "UNSIGNALIZED",
+  "program_id": null,
+  "lanes": [],
+  "movements": [],
+  "phases": [],
+  "green_cycle": [],
+  "transitions": [],
+  "timing": null
+}

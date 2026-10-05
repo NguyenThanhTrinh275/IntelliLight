@@ -1,0 +1,77 @@
+{
+  "schema_version": "traffic-state/v1",
+  "state_id": "fixture-p4-state-6",
+  "run_id": "fixture-run",
+  "episode_index": 0,
+  "step_index": 6,
+  "intersection_id": "fixture-p4",
+  "catalog_revision": "fixture-p4-catalog-1",
+  "time_base": "SIMULATION",
+  "sample_time_s": 30,
+  "collected_at_utc": "2026-10-06T00:00:00Z",
+  "source_id": "fixture-sumo",
+  "lane_values": [
+    {
+      "lane_id": "in0",
+      "vehicle_count": 8,
+      "halting_count": 4,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    },
+    {
+      "lane_id": "out0",
+      "vehicle_count": 12,
+      "halting_count": 0,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    },
+    {
+      "lane_id": "in1",
+      "vehicle_count": 14,
+      "halting_count": 10,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    },
+    {
+      "lane_id": "out1",
+      "vehicle_count": 2,
+      "halting_count": 0,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    },
+    {
+      "lane_id": "in2",
+      "vehicle_count": 6,
+      "halting_count": 2,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    },
+    {
+      "lane_id": "out2",
+      "vehicle_count": 8,
+      "halting_count": 0,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    },
+    {
+      "lane_id": "in3",
+      "vehicle_count": 10,
+      "halting_count": 6,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    },
+    {
+      "lane_id": "out3",
+      "vehicle_count": 4,
+      "halting_count": 0,
+      "sample_time_s": 30,
+      "quality": "VALID"
+    }
+  ],
+  "signal": {
+    "current_phase_id": "g0",
+    "reference_green_phase_id": "g0",
+    "phase_elapsed_s": 30,
+    "quality": "VALID"
+  }
+}

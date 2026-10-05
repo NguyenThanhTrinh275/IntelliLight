@@ -1,0 +1,16 @@
+{
+  "schema_version": "actuation-result/v1",
+  "decision_id": "fixture-p2-decision-6",
+  "state_id": "fixture-p2-state-6",
+  "run_id": "fixture-run",
+  "episode_index": 0,
+  "step_index": 6,
+  "intersection_id": "fixture-p2",
+  "catalog_revision": "fixture-p2-catalog-1",
+  "time_base": "SIMULATION",
+  "result_time_s": 30,
+  "status": "ACCEPTED",
+  "reason_code": "APPLIED",
+  "operation_applied": "ADVANCE_TO_NEXT",
+  "phase_after_id": "y0"
+}
