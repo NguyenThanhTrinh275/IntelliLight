@@ -1,39 +1,95 @@
 # IntelliLight
 
-IntelliLight là dự án mô phỏng điều khiển đèn giao thông bằng SUMO. Thiết kế hiện tại dự kiến dùng SUMO-RL làm environment và Stable-Baselines3 DQN làm thuật toán học cho MVP một đèn giao thông.
+IntelliLight là monorepo cho điều khiển giao thông, với module RL mô phỏng bằng **Shared DQN của Stable-Baselines3** và các phần dành cho API, frontend, pipeline dữ liệu, deploy/monitoring. Runner hiện tại dùng `TrafficWorld` tự triển khai trên SUMO qua `libsumo`/TraCI; SUMO-RL là extra cho thử nghiệm cũ.
 
-Runner chạy đồng bộ vòng `observation → policy chọn pha xanh → env.step(action) → observation/reward mới`. State, action, reward và thời gian chuyển pha theo SUMO-RL; Kafka/Spark chỉ nhận dữ liệu sau mỗi bước khi bổ sung hạ tầng phân tích. Xem [kiến trúc đề xuất](docs/ArchitectDoc.md) và [phân tích ngắn SUMO-RL](docs/SUMO_RL_ARCHITECTURE_ANALYSIS.md).
+Một phiên SUMO chạy cả bản đồ. Một mạng DQN dùng chung trọng số và replay buffer, nhận observation riêng từng đèn, rồi chọn `KEEP` hoặc `NEXT`. Trên scenario Điện Biên Phủ hiện có 56 đèn: 48 đèn được DQN điều khiển, 8 đèn có dưới hai pha xanh giữ chương trình gốc.
 
-Repository đã có script thử nghiệm SUMO-RL + DQN; các service và Docker Compose của hệ thống tổng thể chưa được triển khai.
+## Trạng thái và hướng mở rộng
+
+| Phần | Trạng thái ngày 06/10/2026 |
+|---|---|
+| Catalog từ network, route cache, train/evaluate/view/audit/benchmark/plot | Đã có CLI và code trong repository |
+| Package RL riêng, uv workspace và thư mục API/web/data/infra | Đã sắp xếp; các ứng dụng ngoài RL mới có README định hướng |
+| Observation `4 × P_max + 3`, hai action KEEP/NEXT, checkpoint, báo cáo | Đã có; model lưu hiện tại nhận 15 giá trị |
+| Contract dữ liệu theo danh sách pha/làn, schema và ví dụ | Đã đặc tả trong `docs/`; chưa được runner phát ra |
+| Adapter theo model, model registry/router, nhiều model khác shape trong một run | Thiết kế cần triển khai |
+| API, Web UI, Kafka/Spark, container và thiết bị đèn thực tế | Chưa triển khai |
+
+**Số nhánh đường không quyết định số pha xanh.** Ngã tư có thể có 2, 3 hoặc 4 pha xanh tùy chương trình đèn. Với encoder hiện tại, map có tối đa 3 pha xanh tạo input 15; tối đa 4 pha tạo input 19; tối đa 6 pha tạo input 27. Mỗi model MLP đã train có kích thước input cố định.
+
+Thiết kế mở rộng dùng hai lớp:
+
+1. **Dữ liệu chuẩn cho hạ tầng:** catalog và snapshot có danh sách pha/làn/movement dài tùy số lượng; giữ đủ dữ liệu của mọi nút giao.
+2. **Input riêng của model:** observation adapter đọc model profile để tạo vector/tensor đúng shape, thứ tự và cách chuẩn hóa mà model đã học.
+
+Thêm một model mới sẽ bổ sung profile và adapter khi cần, thay vì đổi định dạng dữ liệu của Kafka/API/UI. Nút giao chưa có model tương thích tiếp tục chạy chương trình gốc và báo lý do. Chuẩn dữ liệu nhận được mọi số pha không đồng nghĩa model 15 giá trị có thể điều khiển mọi số pha. Xem [kiến trúc](docs/ArchitectDoc.md) và [contract model](docs/DQN_MODEL_CONTRACT.md).
+
+## Chạy hiện tại
+
+Cần Python 3.12, [uv](https://docs.astral.sh/uv/getting-started/installation/), binary SUMO có `sumo`, `sumo-gui` và `duarouter` trên `PATH`. Package `libsumo` trong môi trường Python không thay thế `duarouter`.
+
+```bash
+uv python install 3.12
+uv sync --locked
+sumo --version
+duarouter --version
+uv run intellilight-rl audit
+uv run intellilight-rl train
+```
+
+`audit` kiểm tra/trích catalog và dựng route strict; không phải chứng nhận an toàn chương trình đèn. Root là uv workspace với `package = false`; package `intellilight-rl` được cài editable và cung cấp các lệnh `intellilight-rl`, `intellilight-predict`.
+
+Runner tạo thư mục run riêng trong `outputs/`; ghi đường dẫn ở dòng `[OUTPUT]`. `train` mặc định chạy 30 episodes × 600 giây, quyết định mỗi 5 giây. Tất cả CLI, cách dùng model và điều kiện tương thích nằm trong [hướng dẫn DQN](docs/DQN_GUIDE.md).
+
+Thử trực tiếp mạng đã lưu bằng vector mẫu, không mở SUMO:
+
+```bash
+uv run intellilight-predict --model outputs/<run_id>/best_model.zip
+```
+
+Thay `<run_id>` bằng thư mục đã train trên máy; model và output không đi kèm bản clone vì được Git bỏ qua. Cấu hình hiện tại ở [packages/rl/configs/shared_dqn.json](packages/rl/configs/shared_dqn.json).
 
 ## Tài liệu
 
-- [Kiến trúc hệ thống](docs/ArchitectDoc.md)
-- [SUMO-RL hoạt động như thế nào?](docs/SUMO_RL_ARCHITECTURE_ANALYSIS.md)
-- [Input/output các module](docs/ModuleDescribe.md)
-- [Quy tắc chạy với SUMO-RL](docs/RUNTIME_SPEC.md)
-- [Sơ đồ kiến trúc hiện hành](docs/ArchitectPicture.svg)
-- [Phân công công việc](docs/TEAM_WORK_PLAN.md)
-- [Chạy RL đầu tiên](docs/RL_FIRST_RUN.md)
-- [Kết quả RL đầu tiên](docs/RL_FIRST_RESULT.md)
-- [Chạy DQN trên bản đồ Điện Biên Phủ](docs/HCM_DQN_RUN.md)
+| Tài liệu | Nội dung |
+|---|---|
+| [ArchitectDoc](docs/ArchitectDoc.md) | Kiến trúc hiện tại và thiết kế hạ tầng độc lập với model |
+| [ModuleDescribe](docs/ModuleDescribe.md) | Contract catalog/state/decision, đơn vị, kiểm tra dữ liệu và tích hợp BigData |
+| [DQN_MODEL_CONTRACT](docs/DQN_MODEL_CONTRACT.md) | Vector 15, công thức tổng quát, model profile, chọn model và adapter |
+| [RUNTIME_SPEC](docs/RUNTIME_SPEC.md) | Đồng hồ, KEEP/NEXT, chuyển pha, reward, lifecycle và telemetry hiện tại |
+| [DQN_GUIDE](docs/DQN_GUIDE.md) | Cài đặt, train, evaluate, view, dự đoán trực tiếp và đổi map |
+| [RESULTS](docs/RESULTS.md) | Bằng chứng train/test hiện có và giới hạn kết quả |
+| [ROADMAP](docs/ROADMAP.md) | Các bước triển khai contract và nhiều model, tiêu chí nghiệm thu |
+| [TEAM_WORK_PLAN](docs/TEAM_WORK_PLAN.md) | Phân công theo ranh giới module và thứ tự tích hợp |
+| [REPOSITORY_STRUCTURE](docs/REPOSITORY_STRUCTURE.md) | Cấu trúc monorepo, dependency, chỗ thêm code và lệnh sau migration |
+| [Schema dữ liệu](packages/contracts/schemas/traffic-contract.v1.schema.json) | JSON Schema cho contract mục tiêu, chưa tích hợp vào runtime |
+| [Ví dụ contract](packages/contracts/examples/README.md) | Catalog/state 0, 1, 2, 4, 6 pha, profile model và decision minh họa |
 
-## Chuẩn bị môi trường Python
+## Source và dữ liệu
 
-Cài Git và [uv](https://docs.astral.sh/uv/getting-started/installation/), sau đó:
-
-```bash
-git clone https://github.com/NguyenThanhTrinh275/IntelliLight.git
-cd IntelliLight
-git switch dev
-uv python install 3.12
-uv sync --locked
-uv run python --version
+```text
+apps/
+  api/                  # FastAPI: quản lý run, model, catalog (chưa triển khai)
+  web/                  # React: dashboard (chưa triển khai)
+packages/
+  rl/                   # Package Python RL đang chạy: source, CLI, config
+  contracts/            # Schema và fixture dùng chung cho RL/API/UI/data
+services/
+  data-pipeline/        # Consumer và job phân tích dữ liệu (chưa triển khai)
+infra/
+  deploy/               # Cấu hình build/container/deploy (chưa triển khai)
+  monitoring/           # Dashboard, scrape và alert (chưa triển khai)
+experiments/rl/         # Thử nghiệm SUMO-RL cũ
+scenarios/hcm_dien_bien_phu/
+outputs/                # Model, cache, log đã sinh; Git bỏ qua
+docs/
 ```
 
-Project gốc đang dùng `package = false`: uv quản lý dependency, chưa có lệnh ứng dụng `intellilight`. Các lệnh trên chỉ chuẩn bị môi trường. Hướng dẫn chạy từng service và Docker sẽ được bổ sung khi có implementation.
+Code RL được import bằng `intellilight_rl`; các lệnh CLI nằm trong package, không cần chỉnh `sys.path`. API/worker tương lai dùng lại package thay vì chép thuật toán. Contract không phụ thuộc Torch/SUMO. React quản lý dependency Node riêng; pipeline Spark có thể dùng môi trường riêng khi cần. Xem [cấu trúc chi tiết và đường dẫn cũ → mới](docs/REPOSITORY_STRUCTURE.md).
 
-Commit `pyproject.toml`, `.python-version` và `uv.lock` khi có thay đổi tương ứng. Không commit `.venv/`, `.env`, cache, dữ liệu chạy mô phỏng hoặc model lớn; cần cấu hình `.gitignore` trước khi thêm chúng.
+Kết quả local hiện tại hoàn tất train nhưng **chưa đạt các kiểm tra cải thiện trên test**; xem [RESULTS](docs/RESULTS.md). Map mới hoặc input cùng shape chưa bảo đảm model tương thích hoặc tổng quát hóa tốt.
+
+Commit source, config, docs, `.python-version`, các `pyproject.toml` và `uv.lock`. `.gitignore` loại môi trường Python, build/cache, `node_modules/`, `.env` và `outputs/`; `.env.example` được phép commit. Model phát hành cần được quản lý như artifact có version/checksum.
 
 ## Quy trình quản lý source code
 

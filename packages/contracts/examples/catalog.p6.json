@@ -1,0 +1,300 @@
+{
+  "schema_version": "traffic-catalog/v1",
+  "catalog_revision": "fixture-p6-catalog-1",
+  "calibration_revision": "fixture-calibration-1",
+  "intersection_id": "fixture-p6",
+  "network_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "controller_type": "SIGNALIZED",
+  "program_id": "fixture-native",
+  "lanes": [
+    {
+      "lane_id": "in0",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "in0-full"
+    },
+    {
+      "lane_id": "out0",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "out0-full"
+    },
+    {
+      "lane_id": "in1",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "in1-full"
+    },
+    {
+      "lane_id": "out1",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "out1-full"
+    },
+    {
+      "lane_id": "in2",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "in2-full"
+    },
+    {
+      "lane_id": "out2",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "out2-full"
+    },
+    {
+      "lane_id": "in3",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "in3-full"
+    },
+    {
+      "lane_id": "out3",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "out3-full"
+    },
+    {
+      "lane_id": "in4",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "in4-full"
+    },
+    {
+      "lane_id": "out4",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "out4-full"
+    },
+    {
+      "lane_id": "in5",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "in5-full"
+    },
+    {
+      "lane_id": "out5",
+      "lane_length_m": 150,
+      "measurement_length_m": 150,
+      "counting_zone_id": "out5-full"
+    }
+  ],
+  "movements": [
+    {
+      "movement_id": "m0",
+      "incoming_lane_id": "in0",
+      "outgoing_lane_id": "out0"
+    },
+    {
+      "movement_id": "m1",
+      "incoming_lane_id": "in1",
+      "outgoing_lane_id": "out1"
+    },
+    {
+      "movement_id": "m2",
+      "incoming_lane_id": "in2",
+      "outgoing_lane_id": "out2"
+    },
+    {
+      "movement_id": "m3",
+      "incoming_lane_id": "in3",
+      "outgoing_lane_id": "out3"
+    },
+    {
+      "movement_id": "m4",
+      "incoming_lane_id": "in4",
+      "outgoing_lane_id": "out4"
+    },
+    {
+      "movement_id": "m5",
+      "incoming_lane_id": "in5",
+      "outgoing_lane_id": "out5"
+    }
+  ],
+  "phases": [
+    {
+      "phase_id": "g0",
+      "kind": "GREEN",
+      "duration_s": 120,
+      "served_movement_ids": [
+        "m0"
+      ]
+    },
+    {
+      "phase_id": "y0",
+      "kind": "YELLOW",
+      "duration_s": 3,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "r0",
+      "kind": "ALL_RED",
+      "duration_s": 1,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "g1",
+      "kind": "GREEN",
+      "duration_s": 120,
+      "served_movement_ids": [
+        "m1"
+      ]
+    },
+    {
+      "phase_id": "y1",
+      "kind": "YELLOW",
+      "duration_s": 3,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "r1",
+      "kind": "ALL_RED",
+      "duration_s": 1,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "g2",
+      "kind": "GREEN",
+      "duration_s": 120,
+      "served_movement_ids": [
+        "m2"
+      ]
+    },
+    {
+      "phase_id": "y2",
+      "kind": "YELLOW",
+      "duration_s": 3,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "r2",
+      "kind": "ALL_RED",
+      "duration_s": 1,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "g3",
+      "kind": "GREEN",
+      "duration_s": 120,
+      "served_movement_ids": [
+        "m3"
+      ]
+    },
+    {
+      "phase_id": "y3",
+      "kind": "YELLOW",
+      "duration_s": 3,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "r3",
+      "kind": "ALL_RED",
+      "duration_s": 1,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "g4",
+      "kind": "GREEN",
+      "duration_s": 120,
+      "served_movement_ids": [
+        "m4"
+      ]
+    },
+    {
+      "phase_id": "y4",
+      "kind": "YELLOW",
+      "duration_s": 3,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "r4",
+      "kind": "ALL_RED",
+      "duration_s": 1,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "g5",
+      "kind": "GREEN",
+      "duration_s": 120,
+      "served_movement_ids": [
+        "m5"
+      ]
+    },
+    {
+      "phase_id": "y5",
+      "kind": "YELLOW",
+      "duration_s": 3,
+      "served_movement_ids": []
+    },
+    {
+      "phase_id": "r5",
+      "kind": "ALL_RED",
+      "duration_s": 1,
+      "served_movement_ids": []
+    }
+  ],
+  "green_cycle": [
+    "g0",
+    "g1",
+    "g2",
+    "g3",
+    "g4",
+    "g5"
+  ],
+  "transitions": [
+    {
+      "from_green_phase_id": "g0",
+      "to_green_phase_id": "g1",
+      "via_phase_ids": [
+        "y0",
+        "r0"
+      ]
+    },
+    {
+      "from_green_phase_id": "g1",
+      "to_green_phase_id": "g2",
+      "via_phase_ids": [
+        "y1",
+        "r1"
+      ]
+    },
+    {
+      "from_green_phase_id": "g2",
+      "to_green_phase_id": "g3",
+      "via_phase_ids": [
+        "y2",
+        "r2"
+      ]
+    },
+    {
+      "from_green_phase_id": "g3",
+      "to_green_phase_id": "g4",
+      "via_phase_ids": [
+        "y3",
+        "r3"
+      ]
+    },
+    {
+      "from_green_phase_id": "g4",
+      "to_green_phase_id": "g5",
+      "via_phase_ids": [
+        "y4",
+        "r4"
+      ]
+    },
+    {
+      "from_green_phase_id": "g5",
+      "to_green_phase_id": "g0",
+      "via_phase_ids": [
+        "y5",
+        "r5"
+      ]
+    }
+  ],
+  "timing": {
+    "min_green_s": 10,
+    "max_green_s": 120,
+    "decision_interval_s": 5
+  }
+}
