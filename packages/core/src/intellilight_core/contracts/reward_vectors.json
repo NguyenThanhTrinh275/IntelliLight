@@ -1,0 +1,103 @@
+{
+  "spec": {
+    "lane_role": "in",
+    "phase_agg": "max",
+    "tls_agg": "mean",
+    "sign": -1
+  },
+  "cases": [
+    {
+      "name": "architecture_example",
+      "queue_ratio": {
+        "a1": 0.25,
+        "a2": 0.1,
+        "b1": 0.35,
+        "c1": 0.2,
+        "c2": 0.05
+      },
+      "phase_lanes": [
+        [
+          "a1",
+          "a2"
+        ],
+        [
+          "b1"
+        ],
+        [
+          "c1",
+          "c2"
+        ]
+      ],
+      "expected": -0.26666666666666666
+    },
+    {
+      "name": "lane_shared_by_two_phases",
+      "queue_ratio": {
+        "shared": 0.6,
+        "x": 0.2,
+        "y": 0.1
+      },
+      "phase_lanes": [
+        [
+          "shared",
+          "x"
+        ],
+        [
+          "shared",
+          "y"
+        ]
+      ],
+      "expected": -0.6
+    },
+    {
+      "name": "empty_intersection",
+      "queue_ratio": {
+        "a": 0.0,
+        "b": 0.0
+      },
+      "phase_lanes": [
+        [
+          "a"
+        ],
+        [
+          "b"
+        ]
+      ],
+      "expected": 0.0
+    },
+    {
+      "name": "full_jam",
+      "queue_ratio": {
+        "a": 1.0,
+        "b": 1.0,
+        "c": 1.0
+      },
+      "phase_lanes": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "c"
+        ]
+      ],
+      "expected": -1.0
+    },
+    {
+      "name": "one_phase_queued",
+      "queue_ratio": {
+        "a": 0.5,
+        "b": 0.0
+      },
+      "phase_lanes": [
+        [
+          "a"
+        ],
+        [
+          "b"
+        ]
+      ],
+      "expected": -0.25
+    }
+  ]
+}
