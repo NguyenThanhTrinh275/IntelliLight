@@ -214,6 +214,8 @@ Worker ghi ba nguồn mà một thành phố thật có: cảm biến dưới m�
 
 Hai cột mới so với bản cũ: `prob` là xác suất chính sách đã chọn hành động đó (1,0 với native; 1 − ε/2 hoặc ε/2 với ε-greedy), cần cho ước lượng ngoài chính sách. `queue_ratio` do worker tính sẵn để state, reward và streaming dùng chung một định nghĩa.
 
+Kiểu và đơn vị chính xác nằm trong `intellilight_core.schema` và tệp `contracts/bronze_schema.json`. Bronze giữ đơn vị của SUMO (D-012): `occupancy` theo %, `mean_speed` theo m/s và là null khi detector không có xe. Trong `signal_decision` (D-013): `sim_time` nằm trên lưới 5 giây; `phase_index` là vị trí trong danh sách `green_phases()`, không phải chỉ số pha của `tlLogic`; `action_requested` chỉ có giá trị khi `mode` là `model` hoặc `random`; `rejected_reason` là null, `min_green` hoặc `max_green`; `green_elapsed` tính bằng giây nguyên; `obs` có đúng 5 × P\_max + 3 phần tử hữu hạn.
+
 Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa độ, số pha xanh) và `dim_lane` (mã làn, đèn, vai trò `role` là `in` hoặc `out`, các pha phục vụ, chiều dài, chiều dài detector). Một làn có thể có hai dòng: `out` của đèn này và `in` của đèn kế. Reward chỉ dùng các dòng `in`; `downstream_occupancy` dùng các dòng `out`.
 
 ### Silver và gold
@@ -313,6 +315,8 @@ transitions = (dec.join(reward, ["run_id", "tls_id", "t_next"])
 
 Repartition theo (`run_id`, `tls_id`) trước phép window, broadcast bảng tĩnh, đọc theo phân vùng `generation`, gom tệp đầu ra khoảng 128 MB.
 
+Bản tham chiếu của reward là `intellilight_core.reward.reward()` (D-011). Spark dựng biểu thức từ `REWARD_SPEC` (`lane_role = in`, `phase_agg = max`, `tls_agg = mean`, `sign = −1`) chứ không tự đặt công thức, và test của job `etl` phải cho đúng mọi trường hợp trong `contracts/reward_vectors.json`.
+
 ### Nguồn dữ liệu cho mỗi thế hệ
 
 - `transitions` của 3 thế hệ thu thập gần nhất, chỉ các đèn có `n_green_phases` ≥ 2 trong `dim_tls` (lọc theo đèn, không lọc theo `mode`, vì dữ liệu native của đèn nhiều pha vẫn là bài học).
@@ -344,15 +348,19 @@ Một model dùng chung cho mọi đèn, học offline từ `transitions` bằng
 
 ### Hợp đồng model
 
-Mỗi model đi kèm `metadata.json`: phiên bản, thế hệ, P\_max, thứ tự đặc trưng, quy tắc xoay pha, hằng số chuẩn hóa, thuật toán, và chữ ký là hash của các trường trên. Worker và Policy Service từ chối model có chữ ký khác cách chúng tính state.
+Mỗi model đi kèm `metadata.json`: phiên bản, thế hệ, thuật toán, và hợp đồng state gồm P\_max, thứ tự đặc trưng theo pha, đặc trưng chung, quy tắc xoay pha, hằng số chuẩn hóa. Chữ ký chỉ là hash của hợp đồng state (sha256 của JSON chuẩn tắc, 12 ký tự hex), không gồm phiên bản, thế hệ hay thuật toán, để client tính được chữ ký mà không cần biết model nào đang chạy (D-009). Worker và Policy Service từ chối model có chữ ký khác cách chúng tính state. Định nghĩa đầy đủ: `intellilight_core.model`, tệp `contracts/model_metadata.schema.json`.
 
 ```json
-{"version": "v3", "generation": 3, "p_max": 3, "algo": "discrete_cql",
+{"version": "v3", "generation": 3, "algo": "discrete_cql", "p_max": 3,
  "feature_order": ["phase_exists", "queue_max", "occupancy", "speed_ratio",
                    "downstream_occupancy"],
- "phase_rotation": "current_first", "norm": {"max_green": 120},
- "signature": "a3f9c1"}
+ "global_features": ["green_elapsed_ratio", "past_min_green", "n_phases_ratio"],
+ "phase_rotation": "current_first",
+ "norm": {"decision_period_s": 5, "min_green_s": 10, "max_green_s": 120},
+ "signature": "6af438e23b66"}
 ```
+
+Đi kèm còn có `model.npz` (mảng `W0, b0, W1, b1, W2, b2` dạng float32), `bindings.json` (mã đèn → `model` hoặc `native`) và con trỏ `models/current.json` (`version`, `generation`, `promoted_at`).
 
 ### Model lúc phục vụ không tự học
 
@@ -416,9 +424,12 @@ Mỗi đèn ở chế độ live gửi state lên Policy Service qua mạng và 
 - **Output:** hành động, nguồn, xác suất, phiên bản model.
 
 ```json
-request:  {"tls_id": "A", "state": [1, 0.45, 0.30, 0.15, "..."], "signature": "a3f9c1"}
+request:  {"tls_id": "A", "state": [1, 0.45, 0.30, 0.15, "..."], "signature": "6af438e23b66"}
 response: {"action": "NEXT", "source": "model", "prob": 0.95, "model_version": "v3"}
+response: {"action": "NATIVE", "source": "override", "prob": 1.0, "model_version": null}
 ```
+
+Hợp đồng (D-010): `action` ∈ {`KEEP`, `NEXT`, `NATIVE`}; `source` ∈ {`model`, `explore`, `binding`, `override`}. `NATIVE` được trả đúng khi nguồn là `binding` hoặc `override`, luôn với `prob` = 1,0. Mã đèn không có trong `bindings.json` cũng trả `NATIVE` với nguồn `binding`. Lệch chữ ký trả 409; sai chiều state hoặc request sai dạng trả 422; thân lỗi là `{"error", "detail"}`. OpenAPI đầy đủ: `contracts/policy_service.openapi.json` trong `intellilight_core`.
 
 Mỗi request: kiểm tra chữ ký; tra `bindings.json` (đèn gán native thì trả native); tra bảng `overrides` (đang bị ghi đè thì trả native); chạy model bằng numpy; nếu bật khám phá an toàn thì đổi hành động với xác suất ε\_live và ghi lại xác suất đó.
 

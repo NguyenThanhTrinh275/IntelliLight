@@ -17,9 +17,9 @@ Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và
 
 ## Bất biến – không được phá
 
-1. State, `queue_ratio` và reward chỉ được tính trong `packages/core`. Không viết lại công thức ở nơi khác.
+1. State, `queue_ratio` và reward chỉ được tính trong `packages/core`. Không viết lại công thức ở nơi khác. Spark dựng reward từ `REWARD_SPEC` và phải qua `contracts/reward_vectors.json` (D-011).
 2. Worker ghi đúng vector state đã đưa vào model; Spark không tính lại state.
-3. Không đổi schema bronze, `metadata.json` hay OpenAPI của Policy Service nếu không được yêu cầu rõ. Nếu phải đổi: sửa schema trong `core`, sửa test hợp đồng, ghi rõ trong mô tả PR.
+3. Không đổi schema bronze, `metadata.json` hay OpenAPI của Policy Service nếu không được yêu cầu rõ. Nếu phải đổi: sửa schema trong `core`, chạy `make contracts` và commit các tệp golden trong `intellilight_core/contracts/`, sửa test hợp đồng, ghi rõ trong mô tả PR.
 4. Hành động trong log là `action_applied` (hành động thật sự xảy ra), không phải `action_requested`.
 5. Reward của quyết định lúc t lấy hàng chờ ở thời điểm quyết định kế tiếp của cùng đèn. Bỏ dòng cuối mỗi run.
 6. Bộ điều khiển đèn là nơi duy nhất đổi đèn. Luôn giữ min green 10 s, max green 120 s, pha vàng và đỏ toàn phần của chương trình native.
@@ -32,6 +32,7 @@ Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và
 
 - `make test` – test đơn vị và test hợp đồng (phải xanh trước khi báo xong).
 - `make lint` – ruff check và format.
+- `make contracts` – sinh lại các tệp golden của hợp đồng; `make test` báo đỏ nếu tệp golden cũ.
 - `make sim-smoke` – chạy kịch bản SUMO nhỏ 2–3 đèn trong vài giây.
 - `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop.
 - `make gen G=<n>` – chạy một thế hệ trên kind/EKS.
