@@ -216,7 +216,7 @@ Hai cột mới so với bản cũ: `prob` là xác suất chính sách đã ch�
 
 Kiểu và đơn vị chính xác nằm trong `intellilight_core.schema` và tệp `contracts/bronze_schema.json`. Bronze giữ đơn vị của SUMO (D-012): `occupancy` theo %, `mean_speed` theo m/s và là null khi detector không có xe. Trong `signal_decision` (D-013): `sim_time` nằm trên lưới 5 giây; `phase_index` là vị trí trong danh sách `green_phases()`, không phải chỉ số pha của `tlLogic`; `action_requested` chỉ có giá trị khi `mode` là `model` hoặc `random`; `rejected_reason` là null, `min_green` hoặc `max_green`; `green_elapsed` tính bằng giây nguyên; `obs` có đúng 5 × P\_max + 3 phần tử hữu hạn.
 
-Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa độ, số pha xanh) và `dim_lane` (mã làn, đèn, vai trò `role` là `in` hoặc `out`, các pha phục vụ, chiều dài, chiều dài detector). Một làn có thể có hai dòng: `out` của đèn này và `in` của đèn kế. Reward chỉ dùng các dòng `in`; `downstream_occupancy` dùng các dòng `out`.
+Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa độ, số pha xanh `n_green_phases`, loại chương trình native `native_type`) và `dim_lane` (mã làn, đèn, vai trò `role` là `in` hoặc `out`, các pha phục vụ, chiều dài, chiều dài detector, mã detector `detector_id`). Một làn có thể có hai dòng: `out` của đèn này và `in` của đèn kế. Reward chỉ dùng các dòng `in`; `downstream_occupancy` dùng các dòng `out`.
 
 ### Silver và gold
 
@@ -336,7 +336,7 @@ Một model dùng chung cho mọi đèn, học offline từ `transitions` bằng
 | Bước quyết định | 5 giây mô phỏng, mỗi đèn một quyết định khi đang ở pha xanh |
 | Action | 0 = KEEP, 1 = NEXT (ngữ nghĩa ở mục Simulation Worker) |
 | Nguồn đo | Detector E2 phủ cả làn vào, tối đa 150 m; `queue_ratio` = jam\_length\_m / detector\_len\_m, kẹp trong \[0, 1\]. Detector E2 trên làn ra, phủ từ đầu làn, tối đa 150 m, cho `downstream_occupancy` |
-| State | Với mỗi pha p ≤ P\_max: pha có tồn tại không (`phase_exists`); `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình; tốc độ trung bình / tốc độ cho phép; `downstream_occupancy` = trung bình occupancy / 100 (kẹp \[0, 1\]) của các làn ra mà pha p cho xe đi vào. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 5 × P\_max + 3 |
+| State | Với mỗi pha p ≤ P\_max: pha có tồn tại không (`phase_exists`); `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình / 100; trung bình của tốc độ / tốc độ cho phép theo làn (làn không có xe tính là 1); `downstream_occupancy` = trung bình occupancy / 100 (kẹp \[0, 1\]) của các làn ra mà pha p cho xe đi vào. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 5 × P\_max + 3 |
 | Thứ tự pha trong state | Xoay vòng để pha đang xanh luôn đứng đầu, pha kế đứng thứ hai. Cùng một vị trí luôn mang cùng ý nghĩa ở mọi ngã tư, model dùng chung học dễ hơn. Pha thiếu điền 0 |
 | P\_max | Số pha xanh lớn nhất trong các đèn có ít nhất 2 pha xanh của vùng bản đồ (3 pha → 18 chiều, 4 pha → 23 chiều) |
 | Reward | Công thức ở mục Từ log đến bài học; Spark tính, đổi công thức không cần chạy lại mô phỏng |
@@ -670,11 +670,11 @@ Quay video dự phòng toàn bộ demo trước ngày thuyết trình, phòng kh
 
 ## Cấu trúc repo và thứ tự implement
 
-Xây theo lát cắt dọc: chạy trọn vòng lặp nhỏ trên laptop trước, rồi mới lên cloud và mở rộng. Mọi đường dẫn lưu trữ đi qua `fsspec`, nên cùng code chạy với `file://` trên máy và `s3://` trên cloud.
+Xây theo lát cắt dọc: chạy trọn vòng lặp nhỏ trên laptop trước, rồi mới lên cloud và mở rộng. Mọi đường dẫn lưu trữ đi qua `fsspec`, nên cùng code chạy với `file://` trên máy và `s3://` trên cloud. Gốc data lake đọc từ biến môi trường `INTELLILIGHT_LAKE_URL` (ví dụ `file://$PWD/data` trên máy); `intellilight_core.storage.LakeLayout` dựng mọi đường dẫn theo Bố cục bucket.
 
 ```text
 intellilight/
-  packages/core/              # schema, ID, features.encode(), queue_ratio, đọc ghi model, lưu trữ fsspec
+  packages/core/              # schema, ID, features.encode(), queue_ratio, reward, đọc ghi model, API act, lưu trữ fsspec, contracts/
   services/
     sim-worker/               # Scenario Builder, bộ điều khiển đèn, worker, Live Simulator, Replay
     spark-jobs/               # etl.py, analytics.py, streaming.py (tùy chọn)
@@ -698,11 +698,22 @@ intellilight/
 3. OpenAPI của Policy Service.
 4. Ngữ nghĩa pha và hành động, công thức `queue_ratio` và reward, quy ước thời gian (mục Simulation Worker và Từ log đến bài học).
 
+Cả bốn đã được viết thành code trong `intellilight_core` ở mốc 1:
+
+| Hợp đồng | Module | Tệp golden trong `intellilight_core/contracts/` |
+| --- | --- | --- |
+| Schema bronze và bảng tĩnh | `schema.py` (kiểu, đơn vị, luật miền giá trị), `storage.py` | `bronze_schema.json` |
+| `metadata.json` và chữ ký | `model.py` | `model_metadata.schema.json` |
+| OpenAPI của Policy Service | `api.py` | `policy_service.openapi.json` |
+| Pha, hành động, state, reward, thời gian | `phases.py`, `features.py`, `reward.py`, `config.py` | `reward_vectors.json` |
+
+Đổi hợp đồng thì chạy `make contracts`, commit các tệp golden và ghi rõ trong mô tả PR; `make test` báo đỏ nếu tệp golden cũ hơn code.
+
 ### Các mốc
 
 | # | Mốc | Tuần | Người | Xong khi |
 | --- | --- | --- | --- | --- |
-| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt |
+| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`, chờ nhóm duyệt |
 | 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng |
 | 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật; cập nhật ước tính dữ liệu và chi phí |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU |
