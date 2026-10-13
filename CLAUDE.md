@@ -56,6 +56,7 @@ Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và
 ## Chỗ dễ sai – kiểm tra kỹ
 
 - Lệch một bước thời gian khi ghép `transitions` (code vẫn chạy, reward sai). Quyết định và `lane_obs` cùng lưới 5 s; `dt` luôn là bội số của 5.
+- Ghép `lane_obs` với `dim_lane` theo (`lane_id`, `tls_id`) và chỉ lấy `role = "in"` cho reward. Một làn có thể vừa là làn ra của đèn này vừa là làn vào của đèn kế; ghép chỉ theo `lane_id` sẽ trộn hai đèn.
 - Đổi pha giữa chương trình `native` và `rl` không đúng biên pha xanh.
 - Thống kê bootstrap của cổng thăng cấp và ngưỡng teleport khi giá trị gốc bằng 0.
 

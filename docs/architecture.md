@@ -117,7 +117,7 @@ Xong khi: run native mức `high` chạy hết 4500 giây mô phỏng với số
 Các bước:
 
 1. **Phân tích bản đồ** bằng `sumolib`: đèn, các pha xanh, làn nào được pha nào phục vụ.
-2. **Detector:** một detector vùng làn (E2) trên mỗi làn vào có đèn, phủ cả chiều dài làn, tối đa 150 m, chu kỳ 5 giây. Detector dài để hàng chờ dài không bị kẹp ở 1 đúng lúc kẹt nặng. Ngưỡng tính kẹt dùng mặc định của SUMO, kiểm tra lại ở tuần 1.
+2. **Detector:** một detector vùng làn (E2) trên mỗi làn vào có đèn, phủ cả chiều dài làn, tối đa 150 m, chu kỳ 5 giây. Detector dài để hàng chờ dài không bị kẹp ở 1 đúng lúc kẹt nặng. Ngưỡng tính kẹt dùng mặc định của SUMO, kiểm tra lại ở tuần 1. Thêm một detector E2 trên mỗi làn ra của đèn được điều khiển, phủ từ đầu làn (ngay sau ngã tư), tối đa 150 m, chu kỳ 5 giây, để đo `downstream_occupancy`; nếu làn ra cũng là làn vào của đèn kế và hai detector phủ cùng đoạn thì dùng chung một detector.
 3. **Loại xe:** `motorcycle`, `passenger`, `bus`, `truck` theo cơ cấu `hcm`, xe máy chiếm đa số. Tỷ lệ là giả định, ghi trong `scenario.json`.
 4. **Lượng xe:** hồ sơ tăng lên giờ cao điểm rồi giảm; ba mức `low`, `mid`, `high` = 0,6; 1,0; 1,4 lần hồ sơ gốc. Có số đếm xe thật thì dùng để hiệu chỉnh.
 5. **Tuyến xe:** `randomTrips.py --seed <route_seed>` sinh chuyến, `duarouter` tính tuyến và loại chuyến không đi được. Có số đếm theo cạnh thì dùng `routeSampler.py`.
@@ -214,7 +214,7 @@ Worker ghi ba nguồn mà một thành phố thật có: cảm biến dưới m�
 
 Hai cột mới so với bản cũ: `prob` là xác suất chính sách đã chọn hành động đó (1,0 với native; 1 − ε/2 hoặc ε/2 với ε-greedy), cần cho ước lượng ngoài chính sách. `queue_ratio` do worker tính sẵn để state, reward và streaming dùng chung một định nghĩa.
 
-Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa độ, số pha xanh) và `dim_lane` (mã làn, đèn, các pha phục vụ, chiều dài, chiều dài detector).
+Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa độ, số pha xanh) và `dim_lane` (mã làn, đèn, vai trò `role` là `in` hoặc `out`, các pha phục vụ, chiều dài, chiều dài detector). Một làn có thể có hai dòng: `out` của đèn này và `in` của đèn kế. Reward chỉ dùng các dòng `in`; `downstream_occupancy` dùng các dòng `out`.
 
 ### Silver và gold
 
@@ -299,7 +299,7 @@ dec = (decisions
        .withColumn("dt", F.col("t_next") - F.col("sim_time")))
 
 reward = (lane_obs
-          .join(F.broadcast(lane_phase), "lane_id")    # dim_lane trải thành (lane_id, tls_id, phase)
+          .join(F.broadcast(lane_phase), ["lane_id", "tls_id"])  # dim_lane, role = "in", trải thành (lane_id, tls_id, phase)
           .groupBy("run_id", "tls_id", "sim_time", "phase")
           .agg(F.max("queue_ratio").alias("q_phase"))
           .groupBy("run_id", "tls_id", "sim_time")
@@ -331,13 +331,13 @@ Một model dùng chung cho mọi đèn, học offline từ `transitions` bằng
 | --- | --- |
 | Bước quyết định | 5 giây mô phỏng, mỗi đèn một quyết định khi đang ở pha xanh |
 | Action | 0 = KEEP, 1 = NEXT (ngữ nghĩa ở mục Simulation Worker) |
-| Nguồn đo | Detector E2 phủ cả làn vào, tối đa 150 m; `queue_ratio` = jam\_length\_m / detector\_len\_m, kẹp trong \[0, 1\] |
-| State | Với mỗi pha p ≤ P\_max: pha có tồn tại không (`phase_exists`); `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình; tốc độ trung bình / tốc độ cho phép. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 4 × P\_max + 3 |
+| Nguồn đo | Detector E2 phủ cả làn vào, tối đa 150 m; `queue_ratio` = jam\_length\_m / detector\_len\_m, kẹp trong \[0, 1\]. Detector E2 trên làn ra, phủ từ đầu làn, tối đa 150 m, cho `downstream_occupancy` |
+| State | Với mỗi pha p ≤ P\_max: pha có tồn tại không (`phase_exists`); `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình; tốc độ trung bình / tốc độ cho phép; `downstream_occupancy` = trung bình occupancy / 100 (kẹp \[0, 1\]) của các làn ra mà pha p cho xe đi vào. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 5 × P\_max + 3 |
 | Thứ tự pha trong state | Xoay vòng để pha đang xanh luôn đứng đầu, pha kế đứng thứ hai. Cùng một vị trí luôn mang cùng ý nghĩa ở mọi ngã tư, model dùng chung học dễ hơn. Pha thiếu điền 0 |
-| P\_max | Số pha xanh lớn nhất trong các đèn có ít nhất 2 pha xanh của vùng bản đồ (3 pha → 15 chiều, 4 pha → 19 chiều) |
+| P\_max | Số pha xanh lớn nhất trong các đèn có ít nhất 2 pha xanh của vùng bản đồ (3 pha → 18 chiều, 4 pha → 23 chiều) |
 | Reward | Công thức ở mục Từ log đến bài học; Spark tính, đổi công thức không cần chạy lại mô phỏng |
 | Chiết khấu | γ = 0,9 cho mỗi 5 giây; một bài học có dt giây dùng γ mũ dt/5 |
-| Model | MLP (4 × P\_max + 3) → 128 → 128 → 2, ReLU |
+| Model | MLP (5 × P\_max + 3) → 128 → 128 → 2, ReLU |
 | Huấn luyện | Khởi tạo lại từ đầu mỗi thế hệ để tái lập được. Ưu tiên thư viện d3rlpy (có sẵn Discrete CQL và Double DQN cho dữ liệu offline); không ổn thì tự viết khoảng 250 dòng PyTorch. Mốc khởi đầu: lr 1e-3, batch 512, target cập nhật mỗi 1000 bước, 50.000 bước gradient, hệ số phạt CQL α = 1,0 |
 | Khám phá | ε-greedy lúc thu thập: 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05; thi luôn ε = 0. Live dùng khám phá an toàn ở mục Nối nhánh Live |
 | Suy luận | Trọng số xuất ra `model.npz`; worker và Policy Service tính bằng numpy (ba phép nhân ma trận), không cần PyTorch |
@@ -348,7 +348,8 @@ Mỗi model đi kèm `metadata.json`: phiên bản, thế hệ, P\_max, thứ t�
 
 ```json
 {"version": "v3", "generation": 3, "p_max": 3, "algo": "discrete_cql",
- "feature_order": ["phase_exists", "queue_max", "occupancy", "speed_ratio"],
+ "feature_order": ["phase_exists", "queue_max", "occupancy", "speed_ratio",
+                   "downstream_occupancy"],
  "phase_rotation": "current_first", "norm": {"max_green": 120},
  "signature": "a3f9c1"}
 ```
@@ -758,7 +759,7 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Bảy quyết định phải chốt trong tuần 1–2; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md`.
+Sáu quyết định phải chốt trong tuần 1–2; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
@@ -768,4 +769,3 @@ Bảy quyết định phải chốt trong tuần 1–2; mọi quyết định kh
 | Tài khoản dùng được EKS và loại máy đã chọn không | Mốc 4 | Người 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Có tìm được số đếm xe dùng được không | Người 1 | Tuần 1–2 |
 | Huấn luyện bằng d3rlpy hay tự viết | Thử ở mốc 6 | Người 4 | Tuần 2 |
-| Có thêm `downstream_occupancy` vào state không (D-007) | Thảo luận nhóm; đổi chiều state và chữ ký model | Người 2 | Trước khi làm hợp đồng ở mốc 1 |
