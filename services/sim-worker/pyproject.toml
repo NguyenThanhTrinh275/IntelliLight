@@ -1,0 +1,18 @@
+[project]
+name = "intellilight-sim-worker"
+version = "0.1.0"
+description = "Scenario Builder, signal controller, Simulation Worker and Live Simulator"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "intellilight-core",
+]
+
+[tool.uv.sources]
+intellilight-core = { workspace = true }
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
