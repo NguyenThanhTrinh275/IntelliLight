@@ -1,0 +1,168 @@
+{
+  "components": {
+    "schemas": {
+      "ActRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "signature": {
+            "description": "compute_signature() of the caller",
+            "pattern": "^[0-9a-f]{12}$",
+            "title": "Signature",
+            "type": "string"
+          },
+          "state": {
+            "items": {
+              "type": "number"
+            },
+            "minItems": 1,
+            "title": "State",
+            "type": "array"
+          },
+          "tls_id": {
+            "minLength": 1,
+            "title": "Tls Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tls_id",
+          "state",
+          "signature"
+        ],
+        "title": "ActRequest",
+        "type": "object"
+      },
+      "ActResponse": {
+        "additionalProperties": false,
+        "description": "KEEP/NEXT from the model (source model or explore), or NATIVE from bindings/overrides.",
+        "properties": {
+          "action": {
+            "enum": [
+              "KEEP",
+              "NEXT",
+              "NATIVE"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "prob": {
+            "description": "Probability the policy chose this action",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Prob",
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "model",
+              "explore",
+              "binding",
+              "override"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "source",
+          "prob",
+          "model_version"
+        ],
+        "title": "ActResponse",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "signature_mismatch",
+              "bad_state_dim",
+              "invalid_request"
+            ],
+            "title": "Error",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "IntelliLight Policy Service",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/act": {
+      "post": {
+        "operationId": "act",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActRequest"
+              }
+            }
+          },
+          "description": "State of one light",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActResponse"
+                }
+              }
+            },
+            "description": "Action to apply"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Signature differs from the loaded model"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Malformed request or wrong state length"
+          }
+        },
+        "summary": "KEEP, NEXT or NATIVE for one light at a decision point"
+      }
+    }
+  }
+}

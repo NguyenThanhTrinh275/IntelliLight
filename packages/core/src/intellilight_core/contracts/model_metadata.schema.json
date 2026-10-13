@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "Norm": {
+      "additionalProperties": false,
+      "properties": {
+        "decision_period_s": {
+          "title": "Decision Period S",
+          "type": "integer"
+        },
+        "max_green_s": {
+          "title": "Max Green S",
+          "type": "integer"
+        },
+        "min_green_s": {
+          "title": "Min Green S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "decision_period_s",
+        "min_green_s",
+        "max_green_s"
+      ],
+      "title": "Norm",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "algo": {
+      "enum": [
+        "discrete_cql",
+        "double_dqn"
+      ],
+      "title": "Algo",
+      "type": "string"
+    },
+    "feature_order": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Feature Order",
+      "type": "array"
+    },
+    "generation": {
+      "minimum": 0,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "global_features": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Global Features",
+      "type": "array"
+    },
+    "norm": {
+      "$ref": "#/$defs/Norm"
+    },
+    "p_max": {
+      "minimum": 2,
+      "title": "P Max",
+      "type": "integer"
+    },
+    "phase_rotation": {
+      "title": "Phase Rotation",
+      "type": "string"
+    },
+    "signature": {
+      "title": "Signature",
+      "type": "string"
+    },
+    "version": {
+      "pattern": "^v\\d+$",
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "generation",
+    "algo",
+    "p_max",
+    "feature_order",
+    "global_features",
+    "phase_rotation",
+    "norm",
+    "signature"
+  ],
+  "title": "ModelMetadata",
+  "type": "object"
+}
