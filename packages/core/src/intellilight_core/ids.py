@@ -1,0 +1,76 @@
+"""Identifiers and seed sets (architecture: Scenario Builder, Ba quy tắc giữ so sánh công bằng)."""
+
+from __future__ import annotations
+
+import re
+from enum import StrEnum
+
+
+class Demand(StrEnum):
+    LOW = "low"
+    MID = "mid"
+    HIGH = "high"
+
+
+class Stage(StrEnum):
+    COLLECT = "collect"
+    EVAL = "eval"
+    TEST = "test"
+    LIVE = "live"
+
+
+class Mode(StrEnum):
+    """Who decided the action logged in signal_decision."""
+
+    MODEL = "model"
+    RANDOM = "random"
+    NATIVE = "native"
+    FALLBACK = "fallback"
+    OVERRIDE = "override"
+
+
+SEED_RANGES: dict[Stage, range] = {
+    Stage.COLLECT: range(1, 1000),
+    Stage.EVAL: range(1001, 1009),
+    Stage.TEST: range(2001, 2009),
+}
+
+_SCENARIO_RE = re.compile(r"^([a-z0-9]+)-(low|mid|high)-([a-z0-9]+)-r(\d+)$")
+_RUN_RE = re.compile(r"^g(\d+)-(collect|eval|test|live)-(\d{3,})$")
+
+
+def format_scenario_id(map_id: str, demand: Demand, mix: str, route_seed: int) -> str:
+    scenario_id = f"{map_id}-{Demand(demand)}-{mix}-r{route_seed}"
+    parse_scenario_id(scenario_id)
+    return scenario_id
+
+
+def parse_scenario_id(scenario_id: str) -> tuple[str, Demand, str, int]:
+    match = _SCENARIO_RE.match(scenario_id)
+    if not match:
+        raise ValueError(f"malformed scenario_id: {scenario_id!r}")
+    map_id, demand, mix, seed = match.groups()
+    return map_id, Demand(demand), mix, int(seed)
+
+
+def format_run_id(generation: int, stage: Stage, index: int) -> str:
+    if generation < 0 or index < 0:
+        raise ValueError("generation and index must be non-negative")
+    return f"g{generation}-{Stage(stage)}-{index:03d}"
+
+
+def parse_run_id(run_id: str) -> tuple[int, Stage, int]:
+    match = _RUN_RE.match(run_id)
+    if not match:
+        raise ValueError(f"malformed run_id: {run_id!r}")
+    generation, stage, index = match.groups()
+    return int(generation), Stage(stage), int(index)
+
+
+def check_seed(stage: Stage, seed: int) -> None:
+    """Collection, evaluation and final-test seeds must never overlap."""
+    allowed = SEED_RANGES.get(Stage(stage))
+    if allowed is None:
+        raise ValueError(f"stage {stage} has no fixed seed set")
+    if seed not in allowed:
+        raise ValueError(f"seed {seed} outside {stage} range {allowed.start}-{allowed.stop - 1}")

@@ -1,0 +1,54 @@
+"""Constants shared by every service. Change them here, never inline."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
+
+class CoreConfig(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    # Decision grid and safety limits (architecture: Simulation Worker)
+    decision_period_s: int = 5
+    min_green_s: int = 10
+    max_green_s: int = 120
+
+    # RL (architecture: Thiết kế RL)
+    gamma: float = 0.9
+
+    # Detectors (architecture: Scenario Builder)
+    detector_max_len_m: float = 150.0
+
+    # Run layout (architecture: Ba quy tắc giữ so sánh công bằng)
+    warmup_s: int = 900
+    measure_s: int = 3600
+    time_to_teleport_s: int = 300
+    demand_factors: dict[str, float] = {"low": 0.6, "mid": 1.0, "high": 1.4}
+
+    # Exploration (architecture: Chính sách theo thế hệ, Nối nhánh Live)
+    epsilon_first: float = 0.30
+    epsilon_step: float = 0.05
+    epsilon_min: float = 0.05
+    random_next_prob: float = 0.3
+    epsilon_live: float = 0.05
+
+    @model_validator(mode="after")
+    def _check(self) -> CoreConfig:
+        if self.decision_period_s <= 0:
+            raise ValueError("decision_period_s must be positive")
+        if not 0 < self.min_green_s <= self.max_green_s:
+            raise ValueError("require 0 < min_green_s <= max_green_s")
+        if not 0 < self.gamma < 1:
+            raise ValueError("gamma must be in (0, 1)")
+        return self
+
+
+CONFIG = CoreConfig()
+
+
+def collect_epsilon(generation: int, config: CoreConfig = CONFIG) -> float:
+    """Epsilon for collection runs; generation 0 uses native/random policies instead."""
+    if generation < 1:
+        raise ValueError("epsilon-greedy collection starts at generation 1")
+    epsilon = config.epsilon_first - config.epsilon_step * (generation - 1)
+    return round(max(config.epsilon_min, epsilon), 10)
