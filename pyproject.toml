@@ -1,8 +1,7 @@
 [project]
 name = "intellilight"
 version = "0.1.0"
-description = "IntelliLight monorepo for traffic control, RL and platform services"
-readme = "README.md"
+description = "IntelliLight RL algorithms and SUMO scenarios"
 authors = [
     { name = "NguyenThanhTrinh275", email = "trinh020705@gmail.com" }
 ]
