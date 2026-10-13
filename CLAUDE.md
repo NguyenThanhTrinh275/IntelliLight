@@ -1,0 +1,64 @@
+# IntelliLight – hướng dẫn cho Claude
+
+Pipeline học và triển khai model RL điều khiển đèn giao thông, kiểm chứng trên SUMO, chạy trên Kubernetes (AWS EKS).
+Tài liệu kiến trúc đầy đủ: `docs/architecture.md`. Đọc mục liên quan trước khi sửa bất kỳ module nào.
+Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và bài học: `docs/legacy-audit.md`.
+
+## Bản đồ repo
+
+- `packages/core/` – phần dùng chung: schema bronze, `features` (state, `queue_ratio`), reward, đọc ghi model, lưu trữ fsspec. Mọi dịch vụ import từ đây.
+- `services/sim-worker/` – Scenario Builder, bộ điều khiển đèn, Simulation Worker, Live Simulator, Replay Producer (cần SUMO).
+- `services/spark-jobs/` – `etl.py`, `analytics.py`, `streaming.py`.
+- `services/trainer/` – Discrete CQL / Double DQN offline và lệnh `promote`.
+- `services/policy-service/` – FastAPI `POST /v1/act`.
+- `services/backend/`, `services/web/` – API cho web và giao diện.
+- `infra/terraform/`, `infra/helm/`, `infra/local/` – hạ tầng; không sửa khi đang làm code ứng dụng.
+- `tests/e2e/` – test trọn vòng. `experiments/` – kết quả thí nghiệm và script vẽ biểu đồ.
+
+## Bất biến – không được phá
+
+1. State, `queue_ratio` và reward chỉ được tính trong `packages/core`. Không viết lại công thức ở nơi khác.
+2. Worker ghi đúng vector state đã đưa vào model; Spark không tính lại state.
+3. Không đổi schema bronze, `metadata.json` hay OpenAPI của Policy Service nếu không được yêu cầu rõ. Nếu phải đổi: sửa schema trong `core`, sửa test hợp đồng, ghi rõ trong mô tả PR.
+4. Hành động trong log là `action_applied` (hành động thật sự xảy ra), không phải `action_requested`.
+5. Reward của quyết định lúc t lấy hàng chờ ở thời điểm quyết định kế tiếp của cùng đèn. Bỏ dòng cuối mỗi run.
+6. Bộ điều khiển đèn là nơi duy nhất đổi đèn. Luôn giữ min green 10 s, max green 120 s, pha vàng và đỏ toàn phần của chương trình native.
+7. Mọi đường dẫn lưu trữ đi qua fsspec. Không hard-code `s3://`, tên bucket hay đường dẫn máy cá nhân.
+8. Worker ghi vào thư mục của chính run và ghi `_SUCCESS` sau cùng; chạy lại chỉ ghi đè đúng thư mục đó.
+9. Policy Service không đọc Kafka hay data lake; chỉ đọc `models/` và bảng `overrides`.
+10. Không đưa khóa truy cập, mật khẩu hay token vào code, image hay test.
+
+## Lệnh
+
+- `make test` – test đơn vị và test hợp đồng (phải xanh trước khi báo xong).
+- `make lint` – ruff check và format.
+- `make sim-smoke` – chạy kịch bản SUMO nhỏ 2–3 đèn trong vài giây.
+- `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop.
+- `make gen G=<n>` – chạy một thế hệ trên kind/EKS.
+
+## Cách làm việc
+
+- Mỗi phiên làm đúng một mốc trong `docs/architecture.md` (mục Cấu trúc repo và thứ tự implement).
+- Trước khi code: đọc mục kiến trúc liên quan, đề xuất kế hoạch ngắn (file sẽ tạo hoặc sửa, test sẽ viết), chờ duyệt.
+- Viết test trước, rồi code đến khi test xanh. Dùng các ví dụ số trong tài liệu làm test (ví dụ reward −0,27).
+- Trước khi kết thúc: chạy `make lint`, `make test`, và tự chạy dòng "Xong khi" của mốc.
+- Không thêm thư viện mới khi chưa hỏi. Không sửa file ngoài thư mục của mốc trừ khi cần và đã nói rõ.
+- Gặp chỗ tài liệu mơ hồ hoặc mâu thuẫn: dừng lại và hỏi, không tự đoán.
+
+## Quy ước code
+
+- Python 3.12, quản lý bằng uv workspace; mỗi dịch vụ khai báo `intellilight-core` là phụ thuộc nội bộ.
+- Tên import: `intellilight_core` cho `packages/core`, `intellilight_<dịch vụ>` cho mỗi dịch vụ (ví dụ `intellilight_sim_worker`). Không dùng tên trần `core`.
+- Kiểu dữ liệu rõ ràng (type hints); schema bảng bằng pyarrow, cấu hình và payload bằng Pydantic.
+- Hằng số (min green, max green, chu kỳ 5 s, γ…) đặt trong cấu hình của `core`, không rải trong code.
+- Suy luận model bằng numpy đọc `model.npz`; không import PyTorch ở worker hay Policy Service.
+
+## Chỗ dễ sai – kiểm tra kỹ
+
+- Lệch một bước thời gian khi ghép `transitions` (code vẫn chạy, reward sai). Quyết định và `lane_obs` cùng lưới 5 s; `dt` luôn là bội số của 5.
+- Đổi pha giữa chương trình `native` và `rl` không đúng biên pha xanh.
+- Thống kê bootstrap của cổng thăng cấp và ngưỡng teleport khi giá trị gốc bằng 0.
+
+## Ngôn ngữ
+- Code, comment, docstring, commit message, tên nhánh: tiếng Anh.
+- Trả lời, giải thích kế hoạch, mô tả PR: tiếng Việt.

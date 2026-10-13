@@ -156,6 +156,8 @@ Worker chạy một lần SUMO; cứ 5 giây mô phỏng, nó hỏi chính sách
 - **Pha xanh** là pha trong `tlLogic` có ít nhất một ký tự `G` hoặc `g` và không có `y`. Hàm `green_phases(tlLogic)` trả danh sách pha xanh theo thứ tự gốc; pha vàng và đỏ toàn phần giữa hai pha xanh lấy từ native.
 - **Hai chương trình mỗi đèn.** `native` là chương trình gốc. `rl` là chương trình static do worker nắm toàn quyền bằng `setPhase` và `setPhaseDuration`. Chuyển giữa hai chương trình bằng `setProgram`, chỉ tại biên pha xanh, để không cắt ngang pha vàng.
 - **KEEP** gia hạn pha xanh hiện tại thêm 5 giây. **NEXT** bắt đầu chuỗi chuyển tiếp: vàng, đỏ toàn phần, rồi pha xanh kế. Trong lúc chuyển tiếp, đèn không nhận quyết định và không sinh dòng `signal_decision`.
+- **Lưới 5 giây:** quyết định và `lane_obs` cùng nằm trên lưới `sim_time` chia hết cho 5. Sau NEXT, quyết định kế tiếp là mốc lưới đầu tiên mà đèn đã ở pha xanh mới, nên `dt` luôn là bội số của 5 (chuyển tiếp 4 giây cho dt = 5, chuyển tiếp 6 giây cho dt = 10).
+- **Đèn chỉ có một pha xanh:** luôn gán `native` trong `bindings.json`, vẫn ghi log với `mode = native`, nhưng không vào `transitions` và không tính vào P\_max.
 - **Ràng buộc an toàn:** min green 10 giây, max green 120 giây, giống nhau cho mọi đèn. Chạm max green thì bộ điều khiển tự chuyển pha.
 - **Nhãn hành động khi model không quyết định** (native, fallback, override): NEXT nếu chỉ số pha xanh đổi trong bước 5 giây, ngược lại KEEP. Nhờ vậy dữ liệu native cũng thành bài học.
 - **Kiểm thử bắt buộc** trên đèn 2, 3 và 4 pha trước khi chạy hàng loạt.
@@ -258,14 +260,14 @@ Trainer chỉ đọc một bảng, `gold.transitions`, mỗi dòng gồm state, 
 | Khóa | `run_id`, `tls_id`, `sim_time` của `signal_decision` | Dùng để ghép mọi bảng |
 | state | `obs` của dòng quyết định lúc t | Vector đúng như đã đưa vào model |
 | action | `action_applied` của dòng lúc t | Hành động thật sự xảy ra, không phải hành động đề nghị |
-| next\_state | `obs` của dòng quyết định kế tiếp cùng đèn, lúc t\_next | Thường t + 5; dài hơn nếu đèn vừa qua pha vàng |
+| next\_state | `obs` của dòng quyết định kế tiếp cùng đèn, lúc t\_next | t\_next = t + 5k với k ≥ 1; k > 1 khi đèn vừa qua chuyển tiếp dài hơn 4 giây |
 | reward | `queue_ratio` các làn của đèn lúc t\_next, gộp theo pha qua `dim_lane` | Công thức bên dưới |
-| dt | t\_next − t | Để chiết khấu theo thời gian thật |
+| dt | t\_next − t | Bội số của 5; để chiết khấu theo thời gian thật |
 | mode, prob | Dòng lúc t | Lọc theo nguồn, ước lượng ngoài chính sách |
 
 ### Quy ước thời gian (đã chốt)
 
-Dòng `lane_obs` lúc t tổng hợp khoảng (t − 5, t\]. Quyết định lúc t dùng `lane_obs` lúc t để tính state. Reward của quyết định đó lấy `lane_obs` ở thời điểm của quyết định kế tiếp, tức là hậu quả ngay sau hành động. Dòng cuối mỗi run không có bước kế tiếp nên bị bỏ.
+Mọi `sim_time` của `signal_decision` và `lane_obs` chia hết cho 5. Dòng `lane_obs` lúc t tổng hợp khoảng (t − 5, t\]. Quyết định lúc t dùng `lane_obs` lúc t để tính state. Reward của quyết định đó lấy `lane_obs` ở thời điểm của quyết định kế tiếp, tức là hậu quả ngay sau hành động. Dòng cuối mỗi run không có bước kế tiếp nên bị bỏ.
 
 ### Công thức reward
 
@@ -278,9 +280,11 @@ P là các pha xanh của đèn; một làn được nhiều pha phục vụ th�
 ### Ví dụ số
 
 - Giây 600, `signal_decision`: đèn A, state = \[1; 0,45; 0,30; ...\], action\_applied = NEXT, mode = model, prob = 0,95.
-- Giây 605, `signal_decision`: đèn A, state = \[0; 0,25; ...\] (dòng kế tiếp).
+- Giây 600–604: vàng 3 giây, đỏ toàn phần 1 giây; pha xanh mới bắt đầu lúc 604.
+- Giây 605, `signal_decision`: đèn A, state = \[1; 0,25; ...\] (dòng kế tiếp, mốc lưới đầu tiên ở pha xanh mới; sau khi xoay, pha mới đứng đầu nên `phase_exists` = 1).
 - Giây 605, `lane_obs`: hàng chờ lớn nhất theo pha là 0,25; 0,35; 0,20. Trung bình 0,267, nên reward = −0,27.
 - Bài học: (A, 600, state lúc 600, NEXT, −0,27, state lúc 605, dt = 5).
+- Nếu chuyển tiếp dài 6 giây, pha xanh mới bắt đầu lúc 606, quyết định kế tiếp lúc 610, reward lấy `lane_obs` lúc 610 và dt = 10.
 
 ### PySpark
 
@@ -311,7 +315,7 @@ Repartition theo (`run_id`, `tls_id`) trước phép window, broadcast bảng t�
 
 ### Nguồn dữ liệu cho mỗi thế hệ
 
-- `transitions` của 3 thế hệ thu thập gần nhất.
+- `transitions` của 3 thế hệ thu thập gần nhất, chỉ các đèn có `n_green_phases` ≥ 2 trong `dim_tls` (lọc theo đèn, không lọc theo `mode`, vì dữ liệu native của đèn nhiều pha vẫn là bài học).
 - Log live trong `bronze/live/` từ lần thăng cấp trước, bỏ mọi sự kiện có `replayed = true`.
 - Không dùng log của kỳ thi và tập kiểm tra cuối, để model không học trên đề thi.
 
@@ -328,9 +332,9 @@ Một model dùng chung cho mọi đèn, học offline từ `transitions` bằng
 | Bước quyết định | 5 giây mô phỏng, mỗi đèn một quyết định khi đang ở pha xanh |
 | Action | 0 = KEEP, 1 = NEXT (ngữ nghĩa ở mục Simulation Worker) |
 | Nguồn đo | Detector E2 phủ cả làn vào, tối đa 150 m; `queue_ratio` = jam\_length\_m / detector\_len\_m, kẹp trong \[0, 1\] |
-| State | Với mỗi pha p ≤ P\_max: đang xanh không; `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình; tốc độ trung bình / tốc độ cho phép. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 4 × P\_max + 3 |
+| State | Với mỗi pha p ≤ P\_max: pha có tồn tại không (`phase_exists`); `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình; tốc độ trung bình / tốc độ cho phép. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 4 × P\_max + 3 |
 | Thứ tự pha trong state | Xoay vòng để pha đang xanh luôn đứng đầu, pha kế đứng thứ hai. Cùng một vị trí luôn mang cùng ý nghĩa ở mọi ngã tư, model dùng chung học dễ hơn. Pha thiếu điền 0 |
-| P\_max | Số pha xanh lớn nhất trong vùng bản đồ (3 pha → 15 chiều, 4 pha → 19 chiều) |
+| P\_max | Số pha xanh lớn nhất trong các đèn có ít nhất 2 pha xanh của vùng bản đồ (3 pha → 15 chiều, 4 pha → 19 chiều) |
 | Reward | Công thức ở mục Từ log đến bài học; Spark tính, đổi công thức không cần chạy lại mô phỏng |
 | Chiết khấu | γ = 0,9 cho mỗi 5 giây; một bài học có dt giây dùng γ mũ dt/5 |
 | Model | MLP (4 × P\_max + 3) → 128 → 128 → 2, ReLU |
@@ -344,7 +348,7 @@ Mỗi model đi kèm `metadata.json`: phiên bản, thế hệ, P\_max, thứ t�
 
 ```json
 {"version": "v3", "generation": 3, "p_max": 3, "algo": "discrete_cql",
- "feature_order": ["is_green", "queue_max", "occupancy", "speed_ratio"],
+ "feature_order": ["phase_exists", "queue_max", "occupancy", "speed_ratio"],
  "phase_rotation": "current_first", "norm": {"max_green": 120},
  "signature": "a3f9c1"}
 ```
@@ -512,7 +516,7 @@ Hệ thống có 16 thành phần: 11 là code nhóm tự viết, 5 là phần m
 | Spark `etl` | Bắt buộc | SparkApplication qua Spark Operator | `bronze/`, `bronze/live/`, bảng tĩnh | `silver/`, `gold.transitions` | Số executor |
 | Spark `analytics` | Bắt buộc | SparkApplication qua Spark Operator | bronze của kỳ thi, `silver/` | Các bảng gold, tóm tắt vào Postgres | Số executor |
 | Trainer | Bắt buộc | Job một pod CPU, pool `batch` | `gold.transitions` | `model.npz`, `metadata.json`, `bindings.json`, dòng `models` | Số vCPU |
-| Promoter | Bắt buộc | Bước container trong Argo | `gold.promotion_decision` | `models/current.json`, trạng thái trong `models` | Không cần |
+| Promoter | Bắt buộc | Lệnh `promote` của image `trainer`, chạy như một bước container trong Argo | `gold.promotion_decision` | `models/current.json`, trạng thái trong `models` | Không cần |
 | Policy Service | Bắt buộc | Deployment + HPA, pool `system` | `POST /v1/act`, `models/`, `overrides` | Hành động, xác suất, phiên bản | 1 đến 8 bản sao |
 | Live Simulator | Bắt buộc | Deployment một pod | Một kịch bản, phản hồi của Policy Service | `bronze/live/`, ảnh chụp cho Backend, sự kiện Kafka | Không |
 | Backend API | Nên có | Deployment FastAPI | Thao tác web, Postgres, ảnh chụp live | Workflow trên Argo, WebSocket, `overrides` | 1 đến 2 bản sao |
@@ -662,10 +666,9 @@ intellilight/
   services/
     sim-worker/               # Scenario Builder, bộ điều khiển đèn, worker, Live Simulator, Replay
     spark-jobs/               # etl.py, analytics.py, streaming.py (tùy chọn)
-    trainer/                  # Discrete CQL và Double DQN offline
+    trainer/                  # Discrete CQL và Double DQN offline; lệnh promote (bước thăng cấp trong Argo)
     policy-service/           # FastAPI, POST /v1/act
     backend/                  # FastAPI: API cho web, tạo workflow, WebSocket
-    promoter/                 # bước thăng cấp trong Argo
     web/                      # Vite React
   scenarios/<map>/            # net.xml, scenarios.yaml
   infra/terraform/            # bootstrap/, data/, cluster/, platform/
@@ -755,7 +758,7 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Sáu quyết định phải chốt trong tuần 1–2; mọi quyết định khác trong tài liệu đã chốt.
+Bảy quyết định phải chốt trong tuần 1–2; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
@@ -765,3 +768,4 @@ Sáu quyết định phải chốt trong tuần 1–2; mọi quyết định kh�
 | Tài khoản dùng được EKS và loại máy đã chọn không | Mốc 4 | Người 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Có tìm được số đếm xe dùng được không | Người 1 | Tuần 1–2 |
 | Huấn luyện bằng d3rlpy hay tự viết | Thử ở mốc 6 | Người 4 | Tuần 2 |
+| Có thêm `downstream_occupancy` vào state không (D-007) | Thảo luận nhóm; đổi chiều state và chữ ký model | Người 2 | Trước khi làm hợp đồng ở mốc 1 |
