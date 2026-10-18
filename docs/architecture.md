@@ -106,13 +106,17 @@ Bản đồ phải chạy ổn trước mọi thứ khác, vì nó quyết đị
 3. Đọc thuộc tính `type` của `tlLogic`: `actuated` (khó thắng) hay `static`. Gọi đúng tên trên slide. Đọc luôn `minDur` của các pha xanh native: ở `dbp`, 48 trong 106 pha xanh có `minDur` 5 hoặc 7 giây, ngắn hơn min green 10 giây của dự án.
 4. Chạy một run native ở mức `high`. Nếu cả mạng kẹt cứng hoặc teleport nhiều, hạ hồ sơ nhu cầu.
 
-Hiện trạng 18/10: `scenarios/dbp` có 56 đèn, tất cả `actuated`. Chạy thử native 4500 giây với xe ngẫu nhiên (`randomTrips.py`, 1 xe mỗi giây) cho 372 teleport, khoảng 8% số xe, trong đó gần một nửa là loại `yield` và `wrongLane`. Hai loại này thường do nối làn sai và nút gộp lỗi, nên bước 2 là bắt buộc trước khi chỉnh nhu cầu.
+Hiện trạng 18/10 (mốc 2 xong, D-036): dùng thẳng bản đồ `dbp` 56 đèn, tất cả `actuated`; 48 đèn có từ 2 pha xanh trở lên. `scenarios/dbp/net.xml.gz` là bản đã chỉnh trong `netedit` sau `netconvert` (tắt quay đầu, bỏ phần lớn cạnh chỉ cho người đi bộ); dựng lại từ OSM bằng `osm.netccfg` cho cùng 56 đèn và cùng chương trình nhưng nhiều cạnh hơn, còn lọc cạnh bằng `--keep-edges.by-vclass` làm đổi mã đèn, nên bản đã chỉnh là bản gốc và mọi sửa sau này phải giữ mã đèn.
+
+- Chạy thử với xe ngẫu nhiên đều khắp mạng (1 xe mỗi giây, kể cả xuất phát trong hẻm) kẹt cứng: 372–534 teleport, khoảng 8–12% số xe, gần một nửa là `yield` và `wrongLane`. Với nhu cầu xuất phát chủ yếu ở rìa bản đồ (D-036), mức `high` của hồ sơ gốc 2400 xe mỗi giờ không kẹt, nên không cần sửa nút để đạt mốc 2. Mạng nằm sát ngưỡng gãy: hồ sơ gốc 2700 (cao hơn 12%) đã vượt 1% teleport ở 2 trong 8 kịch bản thi, từ 3000 trở lên thì kẹt cứng. Mạng vẫn có lỗi dữ liệu OSM (ví dụ cạnh dài 0 m, Hai Bà Trưng chỉ 1 làn mỗi chiều); nút có teleport nhiều nhất nằm trong báo cáo.
+- Detector theo D-019: số làn vào dưới 50 m giảm từ 65 xuống 8; cả 8 có lý do (6 làn của đèn một pha xanh trên Nam Kỳ Khởi Nghĩa, cách nhau 8–11 m, luôn chạy native; 2 làn trên vòng xoay Lê Duẩn – Phạm Ngọc Thạch).
+- Run native mức `high` trên 8 kịch bản thi (seed 1001–1008): teleport tối đa 0,06%, mọi xe đến đích, W trung bình 65–122 giây, mỗi run khoảng 4 giây thật bằng binary `sumo`. Báo cáo đầy đủ: `experiments/m2_map/dbp/report.md`, sinh bằng `make map-check`.
 
 Xong khi: run native mức `high` chạy hết 4500 giây mô phỏng với số teleport dưới ngưỡng nhóm tự đặt (đề xuất dưới 1% số xe); có báo cáo phân bố chiều dài detector, và không làn vào nào có detector dưới 50 m trừ khi ghi rõ lý do (D-019).
 
 ### Scenario Builder
 
-- **Input:** `net.xml` (đường, làn, nút, chương trình đèn) và `scenarios.yaml` (bản đồ, ba mức lưu lượng, cơ cấu xe).
+- **Input:** `net.xml` (đường, làn, nút, chương trình đèn) và `scenarios.toml` (bản đồ, hồ sơ nhu cầu gốc, cơ cấu xe; đọc bằng `tomllib` có sẵn, D-036).
 - **Output một lần cho mỗi bản đồ:** `dim_tls`, `dim_lane`, `bindings.json` mặc định, `detectors.add.xml`.
 - **Output mỗi kịch bản:** `scenarios/<scenario_id>/` gồm `routes.rou.xml`, `vtypes.add.xml`, `scenario.json`. Kịch bản đã có thì bỏ qua.
 
@@ -121,7 +125,7 @@ Các bước:
 1. **Phân tích bản đồ** bằng `sumolib`: đèn, các pha xanh, làn nào được pha nào phục vụ.
 2. **Detector:** một detector vùng làn (E2) trên mỗi làn vào có đèn, chu kỳ 5 giây. Detector là `laneAreaDetector` nhiều làn (thuộc tính `lanes`): bắt đầu từ vạch dừng, nối ngược dòng qua các làn liên tiếp đến đủ 150 m hoặc đến đèn phía trước. Khi gặp làn có nhiều làn phía trước nhập vào, chọn làn có kết nối đi thẳng (`dir = s`); không có thì dừng nối ở đó (D-019). Detector dài để hàng chờ dài không bị kẹp ở 1 đúng lúc kẹt nặng, và để làn OSM ngắn (ở `dbp`, 65 trong 245 làn vào ngắn hơn 50 m) không làm `queue_ratio` chạm 1 với vài xe. Ngưỡng tính kẹt dùng mặc định của SUMO, kiểm tra lại ở tuần 1. Thêm một detector E2 trên mỗi làn ra của đèn được điều khiển, nối xuôi dòng từ đầu làn (ngay sau ngã tư) theo cùng quy tắc, tối đa 150 m, chu kỳ 5 giây, để đo `downstream_occupancy`; nếu làn ra cũng là làn vào của đèn kế và hai detector phủ cùng đoạn thì dùng chung một detector.
 3. **Loại xe:** `motorcycle`, `passenger`, `bus`, `truck` theo cơ cấu `hcm`, xe máy chiếm đa số. Tỷ lệ là giả định, ghi trong `scenario.json`.
-4. **Lượng xe:** hồ sơ tăng lên giờ cao điểm rồi giảm; ba mức `low`, `mid`, `high` = 0,6; 1,0; 1,4 lần hồ sơ gốc. Có số đếm xe thật thì dùng để hiệu chỉnh. Thêm mức `shifted` chỉ dùng cho thí nghiệm E8b: hệ số 1,0, giờ cao điểm lệch 30 phút và một hướng chính tăng 50% (D-032).
+4. **Lượng xe:** hồ sơ tăng lên giờ cao điểm rồi giảm; ba mức `low`, `mid`, `high` = 0,6; 1,0; 1,4 lần hồ sơ gốc. Hồ sơ gốc của `dbp` (D-036): 2400 xe mỗi giờ nhân 9 hệ số theo từng khoảng 500 giây (0,6 lên 1,0 ở giữa rồi xuống 0,65), chuyến đi xuất phát và kết thúc chủ yếu ở rìa bản đồ (`--fringe-factor 10`), dài tối thiểu 300 m. Có số đếm xe thật thì dùng để hiệu chỉnh. Thêm mức `shifted` chỉ dùng cho thí nghiệm E8b: hệ số 1,0, giờ cao điểm lệch 30 phút và một hướng chính tăng 50% (D-032).
 5. **Tuyến xe:** `randomTrips.py --seed <route_seed>` sinh chuyến, `duarouter` tính tuyến và loại chuyến không đi được. Có số đếm theo cạnh thì dùng `routeSampler.py`.
 
 Mã kịch bản: `{bản đồ}-{mức lưu lượng}-{cơ cấu xe}-r{route_seed}`, ví dụ `dbp-high-hcm-r101`.
@@ -253,7 +257,7 @@ T là số giây mô phỏng thật sự ghi log (với `probe` là từ giây 9
 ### Bố cục bucket
 
 ```text
-static/<map>/net.xml, detectors.add.xml, dim_tls.parquet, dim_lane.parquet
+static/<map>/net.xml, detectors.add.xml, dim_tls.parquet, dim_lane.parquet, bindings.json  (+ _SUCCESS)
 scenarios/<scenario_id>/routes.rou.xml, vtypes.add.xml, scenario.json
 runs/generation=<g>/manifest.json
 bronze/<table>/generation=<g>/run_id=<r>/part-00000.parquet  (+ _SUCCESS)
@@ -610,7 +614,7 @@ Hệ thống có 16 thành phần: 11 là code nhóm tự viết, 5 là phần m
 
 | Thành phần | Tầng | Chạy dưới dạng | Input | Output | Co giãn |
 | --- | --- | --- | --- | --- | --- |
-| Scenario Builder | Bắt buộc | Bước 0 của workflow, pool `batch` | `net.xml`, `scenarios.yaml` | `static/`, `scenarios/`, `manifest.json` | Không cần |
+| Scenario Builder | Bắt buộc | Bước 0 của workflow, pool `batch` | `net.xml`, `scenarios.toml` | `static/`, `scenarios/`, `manifest.json` | Không cần |
 | Simulation Worker | Bắt buộc | Indexed Job, pool `batch` | Dòng manifest, kịch bản, model | 5 bảng bronze + `_SUCCESS` | Số pod song song |
 | Spark `etl` | Bắt buộc | SparkApplication qua Spark Operator | `bronze/`, `bronze/live/`, bảng tĩnh | `silver/`, `gold.transitions` | Số executor |
 | Spark `analytics` | Bắt buộc | SparkApplication qua Spark Operator | bronze của kỳ thi, `silver/` | Các bảng gold, tóm tắt vào Postgres | Số executor |
@@ -790,7 +794,7 @@ intellilight/
     policy-service/           # FastAPI, POST /v1/act
     backend/                  # FastAPI: API cho web, tạo workflow, WebSocket
     web/                      # Vite React
-  scenarios/<map>/            # net.xml, scenarios.yaml
+  scenarios/<map>/            # net.xml.gz, scenarios.toml, source/
   infra/terraform/            # bootstrap/, data/, cluster/, platform/
   infra/helm/intellilight/    # chart + WorkflowTemplate generation
   infra/local/                # kind + MinIO
@@ -834,7 +838,7 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | # | Mốc | Tuần | Người | Xong khi |
 | --- | --- | --- | --- | --- |
 | 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10: xong.** D-001..D-035 đã chốt; lần nâng hợp đồng merge vào `dev` (PR #3), 253 test; nhóm đã duyệt hợp đồng |
-| 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do |
+| 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do. **18/10: xong** (D-036): 8/8 kịch bản thi mức `high` dưới 0,06% teleport; 8 làn vào dưới 50 m đều có lý do; `experiments/m2_map/dbp/report.md` |
 | 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở) |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU |
 | 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh |
@@ -907,13 +911,13 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-035); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-036); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
 | Bật mô hình làn con cho xe máy không | Thời gian một run ở mốc 3 và ngân sách | Người 1, 5 | Tuần 1 |
 | Tài khoản dùng được EKS và loại máy đã chọn ở `us-east-1` không | Mốc 4 | Người 5 | Tuần 1 |
-| Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Có tìm được số đếm xe dùng được không | Người 1 | Tuần 1–2 |
+| Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Đang dùng hồ sơ tự dựng (D-036). Nếu tìm được số đếm xe dùng được thì thay bằng `routeSampler.py` và hiệu chỉnh lại mức gốc | Người 1 | Tuần 1–2 |
 | Cài `libsumo` vào môi trường `uv` thế nào | Hiện chỉ import được bằng Python hệ thống với `PYTHONPATH=/usr/share/sumo/tools`; chọn cách cài là thêm thư viện, phải hỏi nhóm | Người 2 | Trước mốc 3 |
 | Gán nhãn bước native đổi pha trước min green | Ở `dbp`, 48 trong 106 pha xanh native có `minDur` 5 hoặc 7 giây, nên native hay đổi pha trong khoảng bị ép (D-016) | Người 2, 4 | Trước mốc 5 |
 | d3rlpy 2.x có chiết khấu γ^k theo từng dòng không | Thử ở mốc 6 (D-017) | Người 4 | Tuần 2 |

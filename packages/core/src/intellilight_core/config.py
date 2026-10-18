@@ -24,6 +24,8 @@ class CoreConfig(BaseModel):
     measure_s: int = 3600
     cooldown_max_s: int = 900  # drain phase after the measured window (D-018)
     time_to_teleport_s: int = 300
+    # Map check (milestone 2): native runs at level high stay below this share of teleports
+    map_max_teleport_share: float = 0.01
     # "shifted" is the E8b profile: factor 1.0 on a shifted demand curve (D-032)
     demand_factors: dict[str, float] = {"low": 0.6, "mid": 1.0, "high": 1.4, "shifted": 1.0}
 

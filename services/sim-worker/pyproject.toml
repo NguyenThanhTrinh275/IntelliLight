@@ -5,6 +5,9 @@ description = "Scenario Builder, signal controller, Simulation Worker and Live S
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "intellilight-core",
+    "fsspec>=2024.6",
+    "pyarrow>=17.0",
+    "pydantic>=2.7",
 ]
 
 [tool.uv.sources]

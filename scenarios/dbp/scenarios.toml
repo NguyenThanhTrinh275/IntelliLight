@@ -1,0 +1,24 @@
+# Scenario Builder input for map dbp (architecture: Scenario Builder; D-036).
+
+map_id = "dbp"
+net = "net.xml.gz"
+
+[demand]
+# Self-built profile until real counts exist (architecture: Quyết định còn mở). Vehicles per hour
+# inserted over [0, warmup_s + measure_s), one value per equal interval, peak in the middle.
+# Rate of a level = base_rate_veh_h x CONFIG.demand_factors[level] x profile[i].
+# Calibrated 18/10/2026 on the 8 evaluation seeds at high (x1.4): base 2400 gives at most 0.06%
+# teleports and 65-122 s mean wait; 2700 fails 2 of 8 seeds (>1%) and 3000+ gridlocks. The margin
+# leaves room for policies worse than native (experiments/m2_map/dbp).
+base_rate_veh_h = 2400
+profile = [0.6, 0.75, 0.9, 1.0, 1.0, 0.95, 0.85, 0.75, 0.65]
+# Trips start and end mostly at the map boundary instead of inside alleys
+fringe_factor = 10.0
+min_distance_m = 300.0
+
+[mixes.hcm]
+# Assumed shares; motorcycles dominate (architecture: Scenario Builder, Loại xe)
+motorcycle = 0.78
+passenger = 0.18
+bus = 0.02
+truck = 0.02
