@@ -19,4 +19,10 @@ def test_golden_files_ship_with_the_package(name: str) -> None:
 
 
 def test_reward_vectors_ship_with_the_package() -> None:
-    assert load_contract("reward_vectors.json")["cases"]
+    vectors = load_contract("reward_vectors.json")
+    assert vectors["step_cases"]
+    assert vectors["lesson_cases"]
+
+
+def test_event_schema_is_a_golden_file() -> None:
+    assert "event_schema.json" in generated()

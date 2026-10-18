@@ -10,6 +10,20 @@
             "title": "Signature",
             "type": "string"
           },
+          "sim_time": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Simulated time of the caller, compared with overrides.until_sim_time",
+            "title": "Sim Time"
+          },
           "state": {
             "items": {
               "type": "number"

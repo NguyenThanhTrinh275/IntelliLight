@@ -10,7 +10,7 @@ from typing import Any
 
 from intellilight_core.api import build_openapi
 from intellilight_core.model import ModelMetadata
-from intellilight_core.schema import describe
+from intellilight_core.schema import describe, describe_events
 
 CONTRACT_DIR = Path(__file__).parent
 
@@ -18,6 +18,7 @@ CONTRACT_DIR = Path(__file__).parent
 def generated() -> dict[str, Any]:
     return {
         "bronze_schema.json": describe(),
+        "event_schema.json": describe_events(),
         "model_metadata.schema.json": ModelMetadata.model_json_schema(),
         "policy_service.openapi.json": build_openapi(),
     }

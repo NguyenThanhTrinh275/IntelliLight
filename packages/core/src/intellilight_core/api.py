@@ -1,4 +1,4 @@
-"""Policy Service contract: POST /v1/act (D-010).
+"""Policy Service contract: POST /v1/act (D-010, D-026).
 
 The FastAPI app in services/policy-service must serve exactly build_openapi()'s paths.
 """
@@ -23,6 +23,11 @@ class ActRequest(BaseModel):
     state: list[float] = Field(min_length=1)
     signature: str = Field(
         pattern=r"^[0-9a-f]{12}$", description="compute_signature() of the caller"
+    )
+    sim_time: int | None = Field(
+        default=None,
+        ge=0,
+        description="Simulated time of the caller, compared with overrides.until_sim_time",
     )
 
 

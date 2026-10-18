@@ -11,6 +11,15 @@ def test_documented_request() -> None:
         {"tls_id": "A", "state": [1, 0.45, 0.30, 0.15], "signature": SIG}
     )
     assert req.state == [1.0, 0.45, 0.30, 0.15]
+    assert req.sim_time is None
+
+
+def test_request_with_sim_time() -> None:
+    # D-026: Live sends sim_time so auto overrides expire in simulated time
+    req = ActRequest.model_validate(
+        {"tls_id": "A", "state": [1.0], "signature": SIG, "sim_time": 600}
+    )
+    assert req.sim_time == 600
 
 
 @pytest.mark.parametrize(
@@ -21,6 +30,8 @@ def test_documented_request() -> None:
         {"tls_id": "A", "state": [float("nan")], "signature": SIG},
         {"tls_id": "A", "state": [1.0], "signature": "a3f9c1"},
         {"tls_id": "A", "state": [1.0], "signature": SIG, "extra": 1},
+        {"tls_id": "A", "state": [1.0], "signature": SIG, "sim_time": -5},
+        {"tls_id": "A", "state": [1.0], "signature": SIG, "sim_time": 600.5},
     ],
 )
 def test_bad_requests(payload: dict) -> None:
@@ -71,3 +82,6 @@ def test_openapi_document() -> None:
     body = post["requestBody"]["content"]["application/json"]["schema"]
     assert body == {"$ref": "#/components/schemas/ActRequest"}
     assert {"ActRequest", "ActResponse", "ErrorResponse"} <= set(doc["components"]["schemas"])
+    request = doc["components"]["schemas"]["ActRequest"]
+    assert "sim_time" in request["properties"]
+    assert "sim_time" not in request["required"]

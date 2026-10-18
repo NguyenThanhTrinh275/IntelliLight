@@ -1,6 +1,7 @@
 import pytest
 
 from intellilight_core.ids import (
+    SEED_RANGES,
     Demand,
     Stage,
     check_seed,
@@ -25,6 +26,17 @@ def test_scenario_id_rejects_malformed(bad: str) -> None:
         parse_scenario_id(bad)
 
 
+def test_shifted_scenario_id() -> None:
+    # D-032: E8b demand profile keeps the scenario_id format
+    assert format_scenario_id("dbp", Demand.SHIFTED, "hcm", 3001) == "dbp-shifted-hcm-r3001"
+    assert parse_scenario_id("dbp-shifted-hcm-r1001") == ("dbp", Demand.SHIFTED, "hcm", 1001)
+
+
+def test_live_run_id_round_trip() -> None:
+    assert format_run_id(2, Stage.LIVE, 4) == "g2-live-004"
+    assert parse_run_id("g2-live-004") == (2, Stage.LIVE, 4)
+
+
 def test_run_id_round_trip() -> None:
     run_id = format_run_id(3, Stage.COLLECT, 17)
     assert run_id == "g3-collect-017"
@@ -45,6 +57,8 @@ def test_run_id_rejects_unknown_stage() -> None:
         (Stage.EVAL, 1008),
         (Stage.TEST, 2001),
         (Stage.TEST, 2008),
+        (Stage.LIVE, 3001),
+        (Stage.LIVE, 3999),
     ],
 )
 def test_seed_in_stage_range(stage: Stage, seed: int) -> None:
@@ -60,8 +74,20 @@ def test_seed_in_stage_range(stage: Stage, seed: int) -> None:
         (Stage.EVAL, 2001),
         (Stage.TEST, 1001),
         (Stage.TEST, 2009),
+        (Stage.LIVE, 3000),
+        (Stage.LIVE, 4000),
+        (Stage.LIVE, 1001),
     ],
 )
 def test_seed_outside_stage_range(stage: Stage, seed: int) -> None:
     with pytest.raises(ValueError):
         check_seed(stage, seed)
+
+
+def test_seed_sets_are_disjoint() -> None:
+    # D-022: live logs must never contain collection, evaluation or final-test scenarios
+    assert set(SEED_RANGES) == set(Stage)
+    stages = list(SEED_RANGES)
+    for i, a in enumerate(stages):
+        for b in stages[i + 1 :]:
+            assert not set(SEED_RANGES[a]) & set(SEED_RANGES[b]), (a, b)

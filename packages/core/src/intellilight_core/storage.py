@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import io
 import os
-from datetime import date
+from datetime import UTC, date, datetime
 
 import fsspec
 import pyarrow as pa
 import pyarrow.parquet as pq
 from fsspec.core import url_to_fs
 
-from .ids import parse_run_id
+from .ids import Stage, parse_run_id
 from .schema import BRONZE_TABLES, SCHEMAS, validate
 
 LAKE_URL_ENV = "INTELLILIGHT_LAKE_URL"
@@ -66,9 +66,17 @@ class LakeLayout:
             f"run_id={run_id}",
         )
 
-    def bronze_live_dir(self, table: str, day: date) -> str:
+    def bronze_live_dir(self, table: str, day: date, run_id: str) -> str:
+        """One Live round per run_id, so etl windows never span two rounds (D-022)."""
+        if parse_run_id(run_id)[1] is not Stage.LIVE:
+            raise ValueError(f"bronze/live holds live runs only, got {run_id!r}")
         return join(
-            self.root, "bronze", "live", self._bronze_table(table), f"date={day.isoformat()}"
+            self.root,
+            "bronze",
+            "live",
+            self._bronze_table(table),
+            f"date={day.isoformat()}",
+            f"run_id={run_id}",
         )
 
     def silver_dir(self, table: str, generation: int) -> str:
@@ -84,6 +92,13 @@ class LakeLayout:
 
     def current_pointer(self) -> str:
         return join(self.root, "models", "current.json")
+
+    def history_pointer(self, promoted_at: datetime) -> str:
+        """Copy of current.json taken before a promotion or rollback replaces it (D-025)."""
+        if promoted_at.utcoffset() is None:
+            raise ValueError("promoted_at must be timezone-aware")
+        stamp = promoted_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return join(self.root, "models", "history", f"{stamp}.json")
 
     def streaming_checkpoints(self) -> str:
         return join(self.root, "checkpoints", "streaming")

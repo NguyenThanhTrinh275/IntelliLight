@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from intellilight_core.config import CONFIG, CoreConfig, collect_epsilon
+from intellilight_core.ids import Demand
 
 
 def test_documented_constants() -> None:
@@ -13,7 +14,12 @@ def test_documented_constants() -> None:
     assert CONFIG.warmup_s == 900
     assert CONFIG.measure_s == 3600
     assert CONFIG.time_to_teleport_s == 300
-    assert CONFIG.demand_factors == {"low": 0.6, "mid": 1.0, "high": 1.4}
+    assert CONFIG.cooldown_max_s == 900
+    assert CONFIG.demand_factors == {"low": 0.6, "mid": 1.0, "high": 1.4, "shifted": 1.0}
+
+
+def test_every_demand_has_a_factor() -> None:
+    assert set(CONFIG.demand_factors) == {d.value for d in Demand}
 
 
 def test_config_is_frozen() -> None:
