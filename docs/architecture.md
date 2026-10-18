@@ -1,6 +1,6 @@
 # IntelliLight – Kiến trúc triển khai (bản hoàn chỉnh)
 
-Oct 13, 2026 · @Trinh
+Oct 13, 2026 · @Trinh · cập nhật 18/10/2026 theo D-014..D-034
 
 ## Tổng quan
 
@@ -10,7 +10,7 @@ IntelliLight là một pipeline học và triển khai model RL điều khiển 
 
 ### Ba ý cốt lõi
 
-1. **Ba đường tách biệt, đèn không bao giờ chờ dữ liệu.** Đường điều khiển trả KEEP hoặc NEXT trong mili giây; mất kết nối thì đèn chạy chương trình gốc (native). Đường học chạy theo lô, hàng giờ. Đường giám sát (tùy chọn) tính ùn tắc mỗi phút. Học và điều khiển nối nhau ở hai điểm: tệp model đi xuống, log live đi lên.
+1. **Ba đường tách biệt, đèn không bao giờ chờ dữ liệu.** Đường điều khiển trả KEEP hoặc NEXT trong mili giây; mất kết nối thì đèn chạy chương trình gốc (native). Đường học chạy theo lô, hàng giờ, mỗi thế hệ chạy xong thì dừng. Đường giám sát (tầng nên có) tính ùn tắc mỗi phút. Học và điều khiển nối nhau ở hai điểm: tệp model đi xuống, log live đi lên.
 2. **Big data là nguyên liệu của RL, không phải phần phụ.** Model học từ bảng `transitions` do Spark tạo ra. Model chỉ được triển khai khi Spark chứng minh nó tốt hơn. Bỏ Spark thì hệ thống không học được và không chọn được model.
 3. **Mọi thứ chạy theo thế hệ và mọi thứ đo được.** Một thế hệ là một workflow 7 bước. Mỗi bước là một Job Kubernetes co giãn được, ghi lại thời gian, tài nguyên và chi phí.
 
@@ -22,28 +22,28 @@ IntelliLight là một pipeline học và triển khai model RL điều khiển 
 
 ## Phạm vi, nhóm và lịch
 
-Nhóm 6 người, hạn nộp 12/12/2026, tức khoảng 8,5 tuần tính từ 13/10. Phạm vi giữ đủ lõi, cắt phần phụ, và chừa 1,5 tuần cuối cho chạy thật, slide và dự phòng.
+Nhóm 6 người, hạn nộp 12/12/2026, tức khoảng 8,5 tuần tính từ 13/10. Đồ án dùng chung cho hai môn Cloud Computing và Big Data, do cùng một thầy chấm. Phạm vi giữ đủ lõi, cắt phần phụ, và chừa 1,5 tuần cuối cho chạy thật, slide và dự phòng.
 
 ### Phạm vi ba tầng
 
 | Tầng | Gồm | Ghi chú |
 | --- | --- | --- |
 | Bắt buộc | Vòng học 7 bước trên Argo; Policy Service, Live Simulator, fallback; EKS, Terraform, Helm, Prometheus + Grafana; thí nghiệm E1, E2, E3, E4, E5, E6, E8 | Phải chạy trọn trước khi làm tầng sau |
-| Nên có | Web 2 màn hình (Thế hệ, Live), màn Kết quả và Chi phí dùng Grafana; ghi đè tay; CI/CD; nối Live với vòng học; thí nghiệm E7 | Làm nếu cột mốc 2 đúng hạn |
-| Cắt hoặc chờ | Streaming (Kafka, Spark Streaming, Replay Producer, E9); mô hình làn con cho xe máy; Web 4 màn hình đầy đủ | Streaming chỉ làm nếu thầy yêu cầu, hỏi trong tuần 1 |
+| Nên có | Web 2 màn hình (Thế hệ, Live), màn Kết quả và Chi phí dùng Grafana; ghi đè tay; CI/CD; nối Live với vòng học; streaming (Kafka, Spark Streaming, Replay Producer); thí nghiệm E7, E8b, E9 | Làm nếu cột mốc 2 đúng hạn. Streaming bắt đầu sau cột mốc 1 (D-033) |
+| Cắt hoặc chờ | Mô hình làn con cho xe máy; Web 4 màn hình đầy đủ | |
 
 ### Chia việc
 
 | Người | Phụ trách | Thí nghiệm |
 | --- | --- | --- |
-| 1 | Chuẩn bị bản đồ, Scenario Builder, bộ điều khiển đèn | không |
-| 2 | Simulation Worker, thư viện `features`, `PolicyClient`, schema log; kiêm trưởng nhóm kỹ thuật | không |
-| 3 | Spark `etl` và `analytics` | E3, E7 |
-| 4 | Trainer, thống kê kỳ thi, điều kiện thăng cấp | E8 |
+| 1 | Chuẩn bị bản đồ, Scenario Builder, bộ điều khiển đèn; từ tuần 4: Kafka (Strimzi), Replay Producer, phần phát sự kiện của Live Simulator | không |
+| 2 | Simulation Worker, thư viện `features`, `PolicyClient`, schema log và schema sự kiện; kiêm trưởng nhóm kỹ thuật | không |
+| 3 | Spark `etl` và `analytics`; từ tuần 5: Spark Streaming (`streaming.py`) | E3, E7, E9 |
+| 4 | Trainer, FQE, thống kê kỳ thi, điều kiện thăng cấp | E8, E8b |
 | 5 | Terraform, EKS, Helm, Argo, CI/CD, ngân sách | E1, E4, E6 |
-| 6 | Policy Service, Live Simulator, Backend, Web, metric Prometheus | E2, E5 |
+| 6 | Policy Service, Live Simulator, Backend, Web (cả phần hiển thị streaming), metric Prometheus | E2, E5, E8b |
 
-Trưởng nhóm kỹ thuật giữ các hợp đồng chung (schema log, `metadata.json`, OpenAPI của Policy Service) và lo tích hợp. Người 1 và 2 bận nhất ở 3 tuần đầu; người 5 và 6 bận nhất ở giữa. Nếu thầy yêu cầu streaming, người 3 và 6 nhận từ tuần 6.
+Trưởng nhóm kỹ thuật giữ các hợp đồng chung (schema log, schema sự kiện, `metadata.json`, OpenAPI của Policy Service) và lo tích hợp. Người 1 và 2 bận nhất ở 3 tuần đầu; người 5 và 6 bận nhất ở giữa. Vì vậy streaming được giao cho người 1, 2 và 3, người 6 chỉ làm phần hiển thị (D-033).
 
 ### Lịch
 
@@ -67,7 +67,7 @@ Hệ thống là một vòng lặp tự cải thiện có kiểm soát: model hi
 
 ### Ba đường
 
-|  | Điều khiển (online) | Giám sát (streaming, tùy chọn) | Học (batch) |
+|  | Điều khiển (online) | Giám sát (streaming, tầng nên có) | Học (batch) |
 | --- | --- | --- | --- |
 | Câu hỏi trả lời | Đèn này giữ pha hay chuyển pha ngay bây giờ? | Ngã tư nào đang kẹt phút này? | Model nào tốt hơn, tốt hơn ở đâu? |
 | Độ trễ cần đạt | Mili giây | Vài giây đến một phút | Một thế hệ (hàng giờ) |
@@ -88,8 +88,8 @@ Ngoài hai điểm này, Policy Service không bao giờ đọc Kafka hay data l
 ### Một dòng dữ liệu đi hết vòng
 
 1. Worker, giây 600: ghi `signal_decision` của đèn A gồm state, hành động NEXT, nguồn `model`, xác suất 0,95.
-2. Worker, giây 605: ghi `lane_obs` với tỷ lệ hàng chờ từng làn của A.
-3. Spark `etl`: ghép hai dòng thành một bài học (state, NEXT, reward −0,27, next\_state) trong `gold.transitions`.
+2. Worker, giây 605, 610, 615: ghi `lane_obs` với tỷ lệ hàng chờ từng làn của A. Lúc 605 và 610 pha xanh mới chưa đủ min green nên đó là mốc bị ép, không hỏi model; lúc 615 là quyết định kế tiếp.
+3. Spark `etl`: ghép thành một bài học (state lúc 600, NEXT, reward −0,68, state lúc 615, dt = 15) trong `gold.transitions`. Reward là tổng có chiết khấu của hàng chờ tại 605, 610 và 615.
 4. Trainer: học từ hàng triệu bài học, ra `model.npz` ứng viên.
 5. Kỳ thi: ứng viên, model hiện tại và native chạy 24 kịch bản chưa từng thấy.
 6. Spark `analytics`: tính KPI, so sánh ghép cặp, ra `promotion_decision`.
@@ -101,12 +101,14 @@ Bản đồ phải chạy ổn trước mọi thứ khác, vì nó quyết đị
 
 ### Chuẩn bị bản đồ (mốc mới, tuần 1)
 
-1. Cắt vùng từ OpenStreetMap bằng `netconvert`, bắt đầu với 5–10 đèn.
-2. Sửa đèn bị đoán sai và ngã tư gộp lỗi bằng `netedit`, kiểm tra mọi làn vào có đường ra.
-3. Đọc thuộc tính `type` của `tlLogic`: `actuated` (khó thắng) hay `static`. Gọi đúng tên trên slide.
+1. Cắt vùng từ OpenStreetMap bằng `netconvert` với `--geometry.remove --junctions.join` (D-019), bắt đầu với 5–10 đèn.
+2. Sửa đèn bị đoán sai và ngã tư gộp lỗi bằng `netedit`, kiểm tra mọi làn vào có đường ra. Bước này chạy sau `netconvert`, vì `--junctions.join` có thể đổi mã đèn.
+3. Đọc thuộc tính `type` của `tlLogic`: `actuated` (khó thắng) hay `static`. Gọi đúng tên trên slide. Đọc luôn `minDur` của các pha xanh native: ở `dbp`, 48 trong 106 pha xanh có `minDur` 5 hoặc 7 giây, ngắn hơn min green 10 giây của dự án.
 4. Chạy một run native ở mức `high`. Nếu cả mạng kẹt cứng hoặc teleport nhiều, hạ hồ sơ nhu cầu.
 
-Xong khi: run native mức `high` chạy hết 4500 giây mô phỏng với số teleport dưới ngưỡng nhóm tự đặt (đề xuất dưới 1% số xe).
+Hiện trạng 18/10: `scenarios/dbp` có 56 đèn, tất cả `actuated`. Chạy thử native 4500 giây với xe ngẫu nhiên (`randomTrips.py`, 1 xe mỗi giây) cho 372 teleport, khoảng 8% số xe, trong đó gần một nửa là loại `yield` và `wrongLane`. Hai loại này thường do nối làn sai và nút gộp lỗi, nên bước 2 là bắt buộc trước khi chỉnh nhu cầu.
+
+Xong khi: run native mức `high` chạy hết 4500 giây mô phỏng với số teleport dưới ngưỡng nhóm tự đặt (đề xuất dưới 1% số xe); có báo cáo phân bố chiều dài detector, và không làn vào nào có detector dưới 50 m trừ khi ghi rõ lý do (D-019).
 
 ### Scenario Builder
 
@@ -117,9 +119,9 @@ Xong khi: run native mức `high` chạy hết 4500 giây mô phỏng với số
 Các bước:
 
 1. **Phân tích bản đồ** bằng `sumolib`: đèn, các pha xanh, làn nào được pha nào phục vụ.
-2. **Detector:** một detector vùng làn (E2) trên mỗi làn vào có đèn, phủ cả chiều dài làn, tối đa 150 m, chu kỳ 5 giây. Detector dài để hàng chờ dài không bị kẹp ở 1 đúng lúc kẹt nặng. Ngưỡng tính kẹt dùng mặc định của SUMO, kiểm tra lại ở tuần 1. Thêm một detector E2 trên mỗi làn ra của đèn được điều khiển, phủ từ đầu làn (ngay sau ngã tư), tối đa 150 m, chu kỳ 5 giây, để đo `downstream_occupancy`; nếu làn ra cũng là làn vào của đèn kế và hai detector phủ cùng đoạn thì dùng chung một detector.
+2. **Detector:** một detector vùng làn (E2) trên mỗi làn vào có đèn, chu kỳ 5 giây. Detector là `laneAreaDetector` nhiều làn (thuộc tính `lanes`): bắt đầu từ vạch dừng, nối ngược dòng qua các làn liên tiếp đến đủ 150 m hoặc đến đèn phía trước. Khi gặp làn có nhiều làn phía trước nhập vào, chọn làn có kết nối đi thẳng (`dir = s`); không có thì dừng nối ở đó (D-019). Detector dài để hàng chờ dài không bị kẹp ở 1 đúng lúc kẹt nặng, và để làn OSM ngắn (ở `dbp`, 65 trong 245 làn vào ngắn hơn 50 m) không làm `queue_ratio` chạm 1 với vài xe. Ngưỡng tính kẹt dùng mặc định của SUMO, kiểm tra lại ở tuần 1. Thêm một detector E2 trên mỗi làn ra của đèn được điều khiển, nối xuôi dòng từ đầu làn (ngay sau ngã tư) theo cùng quy tắc, tối đa 150 m, chu kỳ 5 giây, để đo `downstream_occupancy`; nếu làn ra cũng là làn vào của đèn kế và hai detector phủ cùng đoạn thì dùng chung một detector.
 3. **Loại xe:** `motorcycle`, `passenger`, `bus`, `truck` theo cơ cấu `hcm`, xe máy chiếm đa số. Tỷ lệ là giả định, ghi trong `scenario.json`.
-4. **Lượng xe:** hồ sơ tăng lên giờ cao điểm rồi giảm; ba mức `low`, `mid`, `high` = 0,6; 1,0; 1,4 lần hồ sơ gốc. Có số đếm xe thật thì dùng để hiệu chỉnh.
+4. **Lượng xe:** hồ sơ tăng lên giờ cao điểm rồi giảm; ba mức `low`, `mid`, `high` = 0,6; 1,0; 1,4 lần hồ sơ gốc. Có số đếm xe thật thì dùng để hiệu chỉnh. Thêm mức `shifted` chỉ dùng cho thí nghiệm E8b: hệ số 1,0, giờ cao điểm lệch 30 phút và một hướng chính tăng 50% (D-032).
 5. **Tuyến xe:** `randomTrips.py --seed <route_seed>` sinh chuyến, `duarouter` tính tuyến và loại chuyến không đi được. Có số đếm theo cạnh thì dùng `routeSampler.py`.
 
 Mã kịch bản: `{bản đồ}-{mức lưu lượng}-{cơ cấu xe}-r{route_seed}`, ví dụ `dbp-high-hcm-r101`.
@@ -137,8 +139,8 @@ Bước 0 còn ghi `runs/generation=<g>/manifest.json`, liệt kê tham số c�
 ### Ba quy tắc giữ so sánh công bằng
 
 - **Hai loại seed.** `route_seed` quyết định xe nào đi đường nào; `sumo_seed` quyết định hành vi ngẫu nhiên của tài xế. So sánh theo cặp chỉ hợp lệ khi cả hai giống nhau.
-- **Ba tập seed tách biệt.** Thu thập dùng seed 1–999, sinh mới mỗi thế hệ. Đánh giá dùng 24 kịch bản cố định: 3 mức × seed 1001–1008. Tập kiểm tra cuối dùng seed 2001–2008, chỉ chạy một lần sau thế hệ cuối để báo cáo kết quả không bị chọn lệch.
-- **Warm-up và teleport.** Mỗi run gồm 900 giây warm-up và 3600 giây đo; KPI chỉ tính xe xuất phát sau warm-up. Xe kẹt quá 300 giây bị SUMO teleport đi, nên số teleport là KPI và là điều kiện thăng cấp.
+- **Bốn tập seed tách biệt.** Thu thập dùng seed 1–999, sinh mới mỗi thế hệ. Đánh giá dùng 24 kịch bản cố định: 3 mức × seed 1001–1008. Tập kiểm tra cuối dùng seed 2001–2008, chỉ chạy một lần sau thế hệ cuối để báo cáo kết quả không bị chọn lệch. Live dùng seed 3001–3999, để log live không đưa đề thi vào dữ liệu học (D-022).
+- **Warm-up, giai đoạn xả và teleport.** Mỗi run gồm 900 giây warm-up, 3600 giây đo, rồi giai đoạn xả tối đa 900 giây: không sinh xe mới, dừng sớm khi mạng trống. KPI chỉ tính xe có giờ xuất phát dự kiến (`depart` − `depart_delay`) trong [900, 4500); xe chưa xong khi dừng được tính thời gian đến lúc dừng, xe chưa chen được vào mạng vẫn bị tính thời gian chờ chèn (D-018). Xe kẹt quá 300 giây bị SUMO teleport đi, nên số teleport, tính cả giai đoạn xả, là KPI và là điều kiện thăng cấp.
 
 ### Xe máy
 
@@ -156,29 +158,34 @@ Worker chạy một lần SUMO; cứ 5 giây mô phỏng, nó hỏi chính sách
 - **Pha xanh** là pha trong `tlLogic` có ít nhất một ký tự `G` hoặc `g` và không có `y`. Hàm `green_phases(tlLogic)` trả danh sách pha xanh theo thứ tự gốc; pha vàng và đỏ toàn phần giữa hai pha xanh lấy từ native.
 - **Hai chương trình mỗi đèn.** `native` là chương trình gốc. `rl` là chương trình static do worker nắm toàn quyền bằng `setPhase` và `setPhaseDuration`. Chuyển giữa hai chương trình bằng `setProgram`, chỉ tại biên pha xanh, để không cắt ngang pha vàng.
 - **KEEP** gia hạn pha xanh hiện tại thêm 5 giây. **NEXT** bắt đầu chuỗi chuyển tiếp: vàng, đỏ toàn phần, rồi pha xanh kế. Trong lúc chuyển tiếp, đèn không nhận quyết định và không sinh dòng `signal_decision`.
-- **Lưới 5 giây:** quyết định và `lane_obs` cùng nằm trên lưới `sim_time` chia hết cho 5. Sau NEXT, quyết định kế tiếp là mốc lưới đầu tiên mà đèn đã ở pha xanh mới, nên `dt` luôn là bội số của 5 (chuyển tiếp 4 giây cho dt = 5, chuyển tiếp 6 giây cho dt = 10).
+- **Lưới 5 giây:** quyết định và `lane_obs` cùng nằm trên lưới `sim_time` chia hết cho 5, nên `dt` luôn là bội số của 5.
+- **Điểm quyết định và mốc bị ép (D-016):** một mốc lưới trong pha xanh chỉ là **điểm quyết định** khi cả hai hành động đều hợp lệ: `green_elapsed` ≥ min green (NEXT hợp lệ) và `green_elapsed` + 5 ≤ max green (KEEP hợp lệ). Mốc còn lại là **mốc bị ép**: worker không hỏi chính sách, bộ điều khiển áp dụng hành động duy nhất hợp lệ (KEEP trước min green, NEXT khi chạm max green), và vẫn ghi một dòng `signal_decision` với `forced_reason` = `min_green` hoặc `max_green`, `action_requested` = null, `prob` = 1,0. Sau NEXT, quyết định kế là mốc lưới đầu tiên đã qua min green ở pha mới: NEXT lúc 600, pha mới xanh lúc 604, các mốc 605 và 610 bị ép, quyết định kế lúc 615 (dt = 15).
 - **Đèn chỉ có một pha xanh:** luôn gán `native` trong `bindings.json`, vẫn ghi log với `mode = native`, nhưng không vào `transitions` và không tính vào P\_max.
 - **Ràng buộc an toàn:** min green 10 giây, max green 120 giây, giống nhau cho mọi đèn. Chạm max green thì bộ điều khiển tự chuyển pha.
-- **Nhãn hành động khi model không quyết định** (native, fallback, override): NEXT nếu chỉ số pha xanh đổi trong bước 5 giây, ngược lại KEEP. Nhờ vậy dữ liệu native cũng thành bài học.
+- **Nhãn hành động khi model không quyết định** (native, fallback, override): NEXT nếu chỉ số pha xanh đổi trong bước 5 giây, ngược lại KEEP. Nhờ vậy dữ liệu native cũng thành bài học. `forced_reason` của các dòng này tính theo cùng quy tắc từ `green_elapsed`. Native actuated có thể đổi pha trước 10 giây, tức trong khoảng bị ép; cách gán nhãn các bước đó còn mở (mục Quyết định còn mở).
 - **Kiểm thử bắt buộc** trên đèn 2, 3 và 4 pha trước khi chạy hàng loạt.
 
 ### Ba bộ phận bên trong worker
 
 1. **Thư viện `features`** là nơi duy nhất tính vector state và tỷ lệ hàng chờ. Worker ghi đúng vector đã dùng vào log; Spark không tính lại state.
-2. **`PolicyClient`** nhận state, trả hành động kèm xác suất đã chọn nó. Chế độ `local` nạp `model.npz` vào tiến trình (thu thập, thi); chế độ `remote` gọi Policy Service (Live). Với xác suất ε nó chọn ngẫu nhiên.
-3. **Bộ điều khiển đèn** là nơi duy nhất đổi đèn. Nó kiểm tra min green, max green, chuyển tiếp vàng và đỏ, rồi chấp nhận hoặc từ chối. Lệnh bị từ chối hiện qua `action_applied` khác `action_requested`.
+2. **`PolicyClient`** nhận state, trả hành động kèm xác suất đã chọn nó. Chế độ `local` nạp `model.npz` vào tiến trình (thu thập, thi); chế độ `remote` gọi Policy Service (Live). Với xác suất ε nó chọn ngẫu nhiên. RNG của ε-greedy và của chính sách ngẫu nhiên thế hệ 0 được seed bằng 8 byte đầu của sha256 của chuỗi `run_id`, ký tự `\0`, `tls_id`, mỗi đèn một `numpy.random.Generator`, để chạy lại cùng run cho đúng cùng dữ liệu (D-027).
+3. **Bộ điều khiển đèn** là nơi duy nhất đổi đèn. Nó kiểm tra min green, max green, chuyển tiếp vàng và đỏ, rồi chấp nhận hoặc từ chối. Vì worker chỉ hỏi chính sách ở điểm quyết định, `rejected_reason` bình thường luôn null; một giá trị khác null là dấu hiệu lỗi (D-016).
 
 ### Chu trình mỗi 5 giây, với mỗi đèn
 
 1. Đọc detector qua `libsumo` (chạy SUMO ngay trong tiến trình Python, nhanh hơn TraCI qua socket).
 2. `features` tính `queue_ratio` từng làn và vector state.
-3. `PolicyClient` trả hành động đề nghị và xác suất `prob`.
-4. Bộ điều khiển chấp nhận hoặc từ chối.
-5. Ghi một dòng `signal_decision` và các dòng `lane_obs` của đèn đó.
+3. Nếu là điểm quyết định, `PolicyClient` trả hành động đề nghị và xác suất `prob`. Nếu là mốc bị ép, bỏ qua bước này.
+4. Bộ điều khiển chấp nhận hoặc từ chối đề nghị, hoặc áp dụng hành động bị ép.
+5. Ghi một dòng `signal_decision` (có `forced_reason`) và các dòng `lane_obs` của đèn đó.
 
 ### Dữ liệu từng xe
 
 Dữ liệu xe (`probe`, `trip`) lấy từ output có sẵn của SUMO (`--fcd-output`, `--tripinfo-output`, `--statistic-output`), không hỏi từng xe qua API. Nếu bản SUMO dùng hỗ trợ ghi thẳng CSV hoặc Parquet thì dùng; nếu không, worker đọc XML theo luồng rồi ghi Parquet theo lô sau khi run xong. Chu kỳ ghi `probe` (1 giây) là núm chính điều chỉnh khối lượng.
+
+Theo D-018: bật `--tripinfo-output.write-unfinished` và `--tripinfo-output.write-undeparted` (cả hai có trong SUMO 1.27.1), để `trip` có cả xe chưa đến đích và xe chưa chen được vào mạng khi run dừng. `probe` chỉ ghi từ giây 900, vì warm-up không dùng cho KPI. Số xe được sinh ra, đã vào mạng và còn chờ chèn lấy từ `--statistic-output`.
+
+SUMO ghi xe chưa chen được vào mạng với `depart` = −1, `arrival` = −1, `duration` = 0 và `departDelay` là thời gian đã chờ; xe chưa tới đích có `arrival` = −1 và `duration` tính đến lúc dừng. Worker đổi −1 thành null (như `mean_speed`, D-012), nên `trip.depart` và `trip.arrival` đều cho phép null; `finished` = có `arrival`. Giờ xuất phát dự kiến là `depart` − `depart_delay`, hoặc lúc dừng − `depart_delay` với xe chưa vào mạng.
 
 ### Chính sách theo thế hệ
 
@@ -188,7 +195,12 @@ Dữ liệu xe (`probe`, `trip`) lấy từ output có sẵn của SUMO (`--fcd-
 
 ### Ghi đúng một lần
 
-Worker ghi vào thư mục của chính run và ghi `_SUCCESS` sau cùng. Pod bị Spot thu hồi rồi chạy lại sẽ ghi đè đúng thư mục đó, nên không bao giờ có dữ liệu trùng.
+Worker ghi vào thư mục của chính run và ghi `_SUCCESS` sau cùng. Pod bị Spot thu hồi rồi chạy lại sẽ ghi đè đúng thư mục đó, nên không bao giờ có dữ liệu trùng. Cụ thể (D-014):
+
+- S3 không có thư mục để ghi đè, nên khi bắt đầu, worker xóa toàn bộ prefix `run_id=<r>/` của mọi bảng (`reset_dir`).
+- Mỗi bảng ghi tên file tất định: `part-00000.parquet`, `part-00001.parquet`, … Với tên ngẫu nhiên, file của lần chạy bị thu hồi sẽ còn sót cạnh file của lần chạy lại.
+- `_SUCCESS` ghi sau cùng (`mark_success`).
+- Indexed Job đặt `podReplacementPolicy: Failed`, để pod thay thế chỉ khởi động khi pod cũ đã dừng hẳn và không còn ghi vào thư mục vừa bị xóa.
 
 ## Dữ liệu
 
@@ -206,17 +218,24 @@ Worker ghi ba nguồn mà một thành phố thật có: cảm biến dưới m�
 
 | Bảng | Một dòng là | Cột chính |
 | --- | --- | --- |
-| `signal_decision` | Một đèn tại một bước quyết định | run\_id, sim\_time, tls\_id, mode (model, random, native, fallback, override), obs, action\_requested, action\_applied, prob, rejected\_reason, phase\_index, green\_elapsed |
+| `signal_decision` | Một đèn tại một mốc lưới trong pha xanh (điểm quyết định hoặc mốc bị ép) | run\_id, sim\_time, tls\_id, mode (model, random, native, fallback, override), obs, action\_requested, action\_applied, prob, rejected\_reason, phase\_index, green\_elapsed, forced\_reason, applied\_sim\_time, model\_version |
 | `lane_obs` | Một làn có đèn tại mỗi 5 giây | run\_id, sim\_time, lane\_id, tls\_id, jam\_length\_m, detector\_len\_m, queue\_ratio, occupancy, mean\_speed, vehicle\_count |
 | `probe` | Một xe tại mỗi giây | run\_id, sim\_time, veh\_id, vtype, edge\_id, lane\_id, pos, speed, x, y |
-| `trip` | Một xe đã xong chuyến | run\_id, veh\_id, vtype, depart, arrival, duration, waiting\_time, time\_loss, route\_length |
-| `run_meta` | Một run | run\_id, generation, stage (collect, eval, test, live), policy, model\_version, scenario\_id, demand, mix, route\_seed, sumo\_seed, epsilon, warmup\_s, duration\_s, n\_teleports, sim\_speed, pod, thời gian bắt đầu và kết thúc |
+| `trip` | Một xe được sinh ra: đã đến đích, chưa đến đích, hoặc chưa chen được vào mạng khi run dừng | run\_id, veh\_id, vtype, depart (null nếu chưa vào mạng), arrival (null nếu chưa đến đích), duration, waiting\_time, time\_loss, route\_length, depart\_delay, finished |
+| `run_meta` | Một run | run\_id, generation, stage (collect, eval, test, live), policy, model\_version, scenario\_id, demand, mix, route\_seed, sumo\_seed, epsilon, warmup\_s, duration\_s, cooldown\_s, n\_teleports, n\_inserted, n\_pending\_insert, sim\_speed, pod, thời gian bắt đầu và kết thúc |
 
 Hai cột mới so với bản cũ: `prob` là xác suất chính sách đã chọn hành động đó (1,0 với native; 1 − ε/2 hoặc ε/2 với ε-greedy), cần cho ước lượng ngoài chính sách. `queue_ratio` do worker tính sẵn để state, reward và streaming dùng chung một định nghĩa.
 
-Kiểu và đơn vị chính xác nằm trong `intellilight_core.schema` và tệp `contracts/bronze_schema.json`. Bronze giữ đơn vị của SUMO (D-012): `occupancy` theo %, `mean_speed` theo m/s và là null khi detector không có xe. Trong `signal_decision` (D-013): `sim_time` nằm trên lưới 5 giây; `phase_index` là vị trí trong danh sách `green_phases()`, không phải chỉ số pha của `tlLogic`; `action_requested` chỉ có giá trị khi `mode` là `model` hoặc `random`; `rejected_reason` là null, `min_green` hoặc `max_green`; `green_elapsed` tính bằng giây nguyên; `obs` có đúng 5 × P\_max + 3 phần tử hữu hạn.
+Kiểu và đơn vị chính xác nằm trong `intellilight_core.schema` và tệp `contracts/bronze_schema.json`. Bronze giữ đơn vị của SUMO (D-012): `occupancy` theo %, `mean_speed` theo m/s và là null khi detector không có xe. Trong `signal_decision` (D-013): `sim_time` nằm trên lưới 5 giây; `phase_index` là vị trí trong danh sách `green_phases()`, không phải chỉ số pha của `tlLogic`; `action_requested` chỉ có giá trị khi `mode` là `model` hoặc `random` và mốc không bị ép; `rejected_reason` là null, `min_green` hoặc `max_green`; `green_elapsed` tính bằng giây nguyên; `obs` có đúng 5 × P\_max + 3 phần tử hữu hạn.
 
-Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa độ, số pha xanh `n_green_phases`, loại chương trình native `native_type`) và `dim_lane` (mã làn, đèn, vai trò `role` là `in` hoặc `out`, các pha phục vụ, chiều dài, chiều dài detector, mã detector `detector_id`). Một làn có thể có hai dòng: `out` của đèn này và `in` của đèn kế. Reward chỉ dùng các dòng `in`; `downstream_occupancy` dùng các dòng `out`.
+Các cột thêm theo D-016, D-018, D-020, D-021, gom vào một lần nâng `bronze_schema.json`:
+
+- `forced_reason` ∈ {null, `min_green`, `max_green`}: mốc bị ép, không hỏi chính sách (D-016).
+- `applied_sim_time`: lúc hành động thật sự được áp dụng ở Live, có thể trễ so với `sim_time`; null ngoài Live (D-020).
+- `model_version` của `signal_decision`: model đưa ra quyết định; null khi `mode` là `native`, `random`, `fallback` hoặc `override`. Worker lấy từ `metadata.json`, Live Simulator lấy từ response của Policy Service (D-021).
+- `trip.depart_delay`, `trip.finished`; `run_meta.n_inserted`, `n_pending_insert`, `cooldown_s` (D-018).
+
+Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa độ, số pha xanh `n_green_phases`, loại chương trình native `native_type`) và `dim_lane` (mã làn, đèn, vai trò `role` là `in` hoặc `out`, các pha phục vụ, chiều dài, chiều dài detector, mã detector `detector_id`, danh sách làn detector phủ `detector_lanes` theo D-019). Một làn có thể có hai dòng: `out` của đèn này và `in` của đèn kế. Reward chỉ dùng các dòng `in`; `downstream_occupancy` dùng các dòng `out`.
 
 ### Silver và gold
 
@@ -225,11 +244,11 @@ Hai bảng tĩnh sinh một lần từ `net.xml`: `dim_tls` (mã đèn, tọa đ
 
 ### Ước tính khối lượng
 
-```latex
-rows_{run} \approx T \cdot \bar{V} + \frac{T}{5}(L + N) + trips
-```
+$$
+\text{rows}_{\text{run}} \approx T \cdot \bar{V} + \frac{T}{5}\,(L + N) + \text{trips}
+$$
 
-T là số giây mô phỏng, V̄ là số xe đồng thời trung bình, L là số làn có đèn, N là số đèn. Với giả định T = 3600, V̄ = 800, L = 300, N = 30: khoảng 3,1 triệu dòng mỗi run, khoảng 420 triệu dòng mỗi thế hệ 136 run, phần lớn là `probe`. `transitions` chỉ khoảng vài triệu dòng mỗi thế hệ. Đây là giả định; tuần 1 phải đếm lại từ một run thật.
+T là số giây mô phỏng thật sự ghi log (với `probe` là từ giây 900 tới lúc dừng, gồm cả giai đoạn xả), V̄ là số xe đồng thời trung bình, L là số làn có đèn, N là số đèn. Với giả định T = 3600, V̄ = 800, L = 300, N = 30: khoảng 3,1 triệu dòng mỗi run, khoảng 420 triệu dòng mỗi thế hệ 136 run, phần lớn là `probe`. `transitions` chỉ khoảng vài triệu dòng mỗi thế hệ. Đây là giả định; tuần 1 phải đếm lại từ một run thật.
 
 ### Bố cục bucket
 
@@ -237,85 +256,128 @@ T là số giây mô phỏng, V̄ là số xe đồng thời trung bình, L là 
 static/<map>/net.xml, detectors.add.xml, dim_tls.parquet, dim_lane.parquet
 scenarios/<scenario_id>/routes.rou.xml, vtypes.add.xml, scenario.json
 runs/generation=<g>/manifest.json
-bronze/<table>/generation=<g>/run_id=<r>/part-*.parquet  (+ _SUCCESS)
-bronze/live/<table>/date=<d>/part-*.parquet
+bronze/<table>/generation=<g>/run_id=<r>/part-00000.parquet  (+ _SUCCESS)
+bronze/live/<table>/date=<d>/run_id=<r>/part-00000.parquet  (+ _SUCCESS)
 silver/<table>/generation=<g>/...
 gold/<table>/generation=<g>/...
 models/<version>/model.npz, metadata.json, bindings.json
 models/current.json
+models/history/<promoted_at>.json
 checkpoints/streaming/
 reports/results.csv
 ```
 
 ### Postgres
 
-Postgres chỉ giữ siêu dữ liệu và bảng nhỏ cho web: `generations`, `runs`, `models` (trạng thái candidate, current, rejected), `promotions`, `kpi_summary`, `hotspot_summary`, `overrides`, và `live_congestion`, `alerts` nếu có streaming. Bucket là nguồn sự thật duy nhất; mất Postgres thì một job sync dựng lại từ bucket.
+Postgres chỉ giữ siêu dữ liệu và bảng nhỏ cho web: `generations`, `runs`, `models` (trạng thái candidate, current, rejected), `promotions` (gồm cả các lần rollback kèm lý do), `kpi_summary`, `hotspot_summary`, `overrides` (`tls_id`, `reason`, `until`, `until_sim_time`), và `live_congestion`, `alerts` của streaming. Bucket là nguồn sự thật duy nhất; mất Postgres thì một job sync dựng lại từ bucket.
 
 ## Từ log đến bài học
 
-Trainer chỉ đọc một bảng, `gold.transitions`, mỗi dòng gồm state, action, reward và next\_state. Job Spark `etl` tạo bảng này bằng cách ghép mỗi quyết định với quyết định kế tiếp của cùng đèn và với hàng chờ đo được ở thời điểm đó.
+Trainer chỉ đọc một bảng, `gold.transitions`, mỗi dòng gồm state, action, reward và next\_state. Job Spark `etl` tạo bảng này bằng cách ghép mỗi điểm quyết định với điểm quyết định kế tiếp của cùng đèn và với hàng chờ đo được ở mọi mốc lưới giữa hai điểm đó.
 
 ### Mỗi cột lấy từ đâu
 
 | Cột của bài học | Lấy từ | Ghi chú |
 | --- | --- | --- |
-| Khóa | `run_id`, `tls_id`, `sim_time` của `signal_decision` | Dùng để ghép mọi bảng |
+| Khóa | `run_id`, `tls_id`, `sim_time` của dòng `signal_decision` có `forced_reason` null | Dùng để ghép mọi bảng; mốc bị ép không thành bài học (D-016) |
 | state | `obs` của dòng quyết định lúc t | Vector đúng như đã đưa vào model |
 | action | `action_applied` của dòng lúc t | Hành động thật sự xảy ra, không phải hành động đề nghị |
-| next\_state | `obs` của dòng quyết định kế tiếp cùng đèn, lúc t\_next | t\_next = t + 5k với k ≥ 1; k > 1 khi đèn vừa qua chuyển tiếp dài hơn 4 giây |
-| reward | `queue_ratio` các làn của đèn lúc t\_next, gộp theo pha qua `dim_lane` | Công thức bên dưới |
-| dt | t\_next − t | Bội số của 5; để chiết khấu theo thời gian thật |
+| next\_state | `obs` của điểm quyết định kế tiếp cùng đèn, lúc t\_next | t\_next = t + 5k với k ≥ 1; các mốc bị ép ở giữa được gộp vào bước. Sau NEXT luôn có k ≥ 3, vì pha mới phải qua min green |
+| reward | `queue_ratio` các làn vào của đèn tại mọi mốc trong (t, t\_next], gộp theo pha qua `dim_lane`, cộng có chiết khấu | Công thức bên dưới (D-015) |
+| dt | t\_next − t | Bội số của 5 |
+| n\_steps | k = dt / 5 | Trainer chiết khấu bằng γ^k (D-017) |
 | mode, prob | Dòng lúc t | Lọc theo nguồn, ước lượng ngoài chính sách |
+| source | `sim` hoặc `live` | Nguồn của bài học (thay đổi 3 ở mục Nối nhánh Live); E8b chọn nguồn theo cột này |
 
 ### Quy ước thời gian (đã chốt)
 
-Mọi `sim_time` của `signal_decision` và `lane_obs` chia hết cho 5. Dòng `lane_obs` lúc t tổng hợp khoảng (t − 5, t\]. Quyết định lúc t dùng `lane_obs` lúc t để tính state. Reward của quyết định đó lấy `lane_obs` ở thời điểm của quyết định kế tiếp, tức là hậu quả ngay sau hành động. Dòng cuối mỗi run không có bước kế tiếp nên bị bỏ.
+Mọi `sim_time` của `signal_decision` và `lane_obs` chia hết cho 5. Dòng `lane_obs` lúc t tổng hợp khoảng (t − 5, t\]. Quyết định lúc t dùng `lane_obs` lúc t để tính state. Chỉ dòng có `forced_reason` null là điểm quyết định (D-016). Reward của quyết định lúc t gộp `lane_obs` tại mọi mốc lưới trong (t, t\_next\], với t\_next là điểm quyết định kế tiếp của cùng đèn. Như vậy mỗi 5 giây đều bị tính đúng một lần, kể cả lúc chuyển tiếp (D-015). Dòng cuối mỗi run không có bước kế tiếp nên bị bỏ.
 
 ### Công thức reward
 
-```latex
-r_t = -\frac{1}{|P|}\sum_{p \in P} \max_{l \in lanes(p)} queue\_ratio_l(t_{next})
-```
+Reward tại một mốc lưới τ:
 
-P là các pha xanh của đèn; một làn được nhiều pha phục vụ thì có mặt trong mỗi pha đó. Hàng chờ càng ngắn, reward càng gần 0. Đo theo chiều dài nên tự đúng với xe máy, không cần hệ số quy đổi.
+$$
+r(\tau) = -\frac{1}{|P|} \sum_{p \in P} \; \max_{l \in \text{lanes}(p)} \text{queue\_ratio}_l(\tau)
+$$
+
+Reward của một bài học dài k = dt / 5 bước (D-015):
+
+$$
+R_t = \sum_{j=1}^{k} \gamma^{\,j-1}\, r(t + 5j)
+$$
+
+Target của Trainer là R\_t + γ^k · max\_a Q(s\_next, a).
+
+P là các pha xanh của đèn; một làn được nhiều pha phục vụ thì có mặt trong mỗi pha đó. Hàng chờ càng ngắn, reward càng gần 0. Đo theo chiều dài nên tự đúng với xe máy, không cần hệ số quy đổi. Bài học dài k bước bị phạt đủ k mốc; nếu chỉ lấy r(t\_next) thì NEXT và chuyển tiếp dài trông rẻ hơn thật, và model sẽ đổi pha quá nhiều.
 
 ### Ví dụ số
 
 - Giây 600, `signal_decision`: đèn A, state = \[1; 0,45; 0,30; ...\], action\_applied = NEXT, mode = model, prob = 0,95.
 - Giây 600–604: vàng 3 giây, đỏ toàn phần 1 giây; pha xanh mới bắt đầu lúc 604.
-- Giây 605, `signal_decision`: đèn A, state = \[1; 0,25; ...\] (dòng kế tiếp, mốc lưới đầu tiên ở pha xanh mới; sau khi xoay, pha mới đứng đầu nên `phase_exists` = 1).
-- Giây 605, `lane_obs`: hàng chờ lớn nhất theo pha là 0,25; 0,35; 0,20. Trung bình 0,267, nên reward = −0,27.
-- Bài học: (A, 600, state lúc 600, NEXT, −0,27, state lúc 605, dt = 5).
-- Nếu chuyển tiếp dài 6 giây, pha xanh mới bắt đầu lúc 606, quyết định kế tiếp lúc 610, reward lấy `lane_obs` lúc 610 và dt = 10.
+- Giây 605, `signal_decision`: mốc bị ép (`green_elapsed` = 1 < 10), `forced_reason` = `min_green`, action\_applied = KEEP, action\_requested = null, prob = 1,0. State = \[1; 0,25; ...\] vẫn được ghi; sau khi xoay, pha mới đứng đầu nên `phase_exists` = 1.
+- Giây 605, `lane_obs`: hàng chờ lớn nhất theo pha là 0,25; 0,35; 0,20. Trung bình 0,267, nên r(605) = −0,27.
+- Giây 610: mốc bị ép (`green_elapsed` = 6). Hàng chờ lớn nhất theo pha 0,20; 0,30; 0,25, nên r(610) = −0,25.
+- Giây 615: điểm quyết định (`green_elapsed` = 11). Hàng chờ lớn nhất theo pha 0,15; 0,30; 0,24, nên r(615) = −0,23.
+- Reward của bài học: R = −0,267 + 0,9 × (−0,25) + 0,81 × (−0,23) = −0,678, làm tròn −0,68.
+- Bài học: (A, 600, state lúc 600, NEXT, −0,68, state lúc 615, dt = 15, n\_steps = 3). Target = −0,68 + 0,729 × max\_a Q(state lúc 615, a).
+- Nếu lúc 615 model chọn KEEP, quyết định kế lúc 620, k = 1 và reward chỉ là r(620).
+- Nếu chuyển tiếp dài 11 giây, pha xanh mới bắt đầu lúc 611; mốc 615 và 620 bị ép, quyết định kế lúc 625, dt = 25, k = 5.
 
 ### PySpark
 
 ```python
 from pyspark.sql import Window, functions as F
 
+from intellilight_core.reward import REWARD_SPEC
+
+spec = REWARD_SPEC.as_dict()   # lane_role, phase_agg, tls_agg, sign, step_agg, gamma (D-011, D-015)
+gamma = spec["gamma"]          # = CONFIG.gamma
+
+# Điểm quyết định: bỏ mốc bị ép (D-016)
+points = decisions.filter(F.col("forced_reason").isNull())
 w = Window.partitionBy("run_id", "tls_id").orderBy("sim_time")
-dec = (decisions
+dec = (points
        .withColumn("next_state", F.lead("obs").over(w))
        .withColumn("t_next", F.lead("sim_time").over(w))
        .filter(F.col("next_state").isNotNull())
-       .withColumn("dt", F.col("t_next") - F.col("sim_time")))
+       .withColumn("dt", F.col("t_next") - F.col("sim_time"))
+       .withColumn("n_steps", (F.col("dt") / 5).cast("int")))
 
-reward = (lane_obs
-          .join(F.broadcast(lane_phase), ["lane_id", "tls_id"])  # dim_lane, role = "in", trải thành (lane_id, tls_id, phase)
-          .groupBy("run_id", "tls_id", "sim_time", "phase")
-          .agg(F.max("queue_ratio").alias("q_phase"))
-          .groupBy("run_id", "tls_id", "sim_time")
-          .agg((-F.avg("q_phase")).alias("reward"))
-          .withColumnRenamed("sim_time", "t_next"))
+# r(τ) tại mọi mốc lưới
+step_reward = (lane_obs
+               .join(F.broadcast(lane_phase), ["lane_id", "tls_id"])  # dim_lane, role = "in", trải thành (lane_id, tls_id, phase)
+               .groupBy("run_id", "tls_id", "sim_time", "phase")
+               .agg(F.max("queue_ratio").alias("q_phase"))
+               .groupBy("run_id", "tls_id", "sim_time")
+               .agg((-F.avg("q_phase")).alias("r"))
+               .withColumnRenamed("sim_time", "step_time"))
 
-transitions = (dec.join(reward, ["run_id", "tls_id", "t_next"])
+# Mỗi mốc τ thuộc về điểm quyết định gần nhất trước nó, tức τ nằm trong (t, t_next]
+w_owner = (Window.partitionBy("run_id", "tls_id").orderBy("step_time")
+           .rowsBetween(Window.unboundedPreceding, -1))
+marks = points.select("run_id", "tls_id", F.col("sim_time").alias("step_time"),
+                      F.col("sim_time").alias("t_mark"))
+owned = (step_reward
+         .join(marks, ["run_id", "tls_id", "step_time"], "left")
+         .withColumn("t", F.last("t_mark", ignorenulls=True).over(w_owner))
+         .filter(F.col("t").isNotNull()))
+
+reward = (owned
+          .withColumn("j", ((F.col("step_time") - F.col("t")) / 5).cast("int"))
+          .groupBy("run_id", "tls_id", F.col("t").alias("sim_time"))
+          .agg(F.sum(F.pow(F.lit(gamma), F.col("j") - 1) * F.col("r")).alias("reward")))
+
+transitions = (dec.join(reward, ["run_id", "tls_id", "sim_time"])
                   .select("run_id", "tls_id", "sim_time", "obs", "action_applied",
-                          "reward", "next_state", "dt", "mode", "prob"))
+                          "reward", "next_state", "dt", "n_steps", "mode", "prob"))
 ```
 
-Repartition theo (`run_id`, `tls_id`) trước phép window, broadcast bảng tĩnh, đọc theo phân vùng `generation`, gom tệp đầu ra khoảng 128 MB.
+Repartition theo (`run_id`, `tls_id`) trước phép window, broadcast bảng tĩnh, đọc theo phân vùng `generation`, gom tệp đầu ra khoảng 128 MB. Cách gán mốc cho điểm quyết định bằng một window có thứ tự tránh phép join "mọi mốc × mọi quyết định" của cùng đèn.
 
-Bản tham chiếu của reward là `intellilight_core.reward.reward()` (D-011). Spark dựng biểu thức từ `REWARD_SPEC` (`lane_role = in`, `phase_agg = max`, `tls_agg = mean`, `sign = −1`) chứ không tự đặt công thức, và test của job `etl` phải cho đúng mọi trường hợp trong `contracts/reward_vectors.json`.
+Bản tham chiếu của reward là `intellilight_core.reward` (D-011, D-015): `reward()` cho r(τ) tại một mốc, và một hàm tổng có chiết khấu cho R\_t. Spark dựng biểu thức từ `REWARD_SPEC` (`lane_role = in`, `phase_agg = max`, `tls_agg = mean`, `sign = −1`, `step_agg = discounted_sum`; γ lấy từ `CONFIG.gamma`, không khai báo lại) chứ không tự đặt công thức. Test của job `etl` phải cho đúng mọi trường hợp trong `contracts/reward_vectors.json`, gồm cả các ca k = 2 và k = 3.
+
+Spark batch ghi lên S3 qua S3A magic committer: `spark.hadoop.fs.s3a.committer.name=magic`, `spark.sql.sources.commitProtocolClass=org.apache.spark.internal.io.cloud.PathOutputCommitProtocol`, `spark.sql.parquet.output.committer.class=org.apache.spark.internal.io.cloud.BindingParquetOutputCommitter`, cần jar `spark-hadoop-cloud` trong image `spark-jobs`. Mỗi job ghi đè đúng thư mục `<vùng>/<table>/generation=<g>/`, không dùng ghi đè phân vùng động, vì committer S3A không hỗ trợ (D-014).
 
 ### Nguồn dữ liệu cho mỗi thế hệ
 
@@ -333,16 +395,16 @@ Một model dùng chung cho mọi đèn, học offline từ `transitions` bằng
 
 | Phần | Thiết kế |
 | --- | --- |
-| Bước quyết định | 5 giây mô phỏng, mỗi đèn một quyết định khi đang ở pha xanh |
+| Bước quyết định | 5 giây mô phỏng, mỗi đèn một quyết định khi đang ở pha xanh và cả KEEP lẫn NEXT đều hợp lệ (D-016); mốc chỉ có một hành động hợp lệ là mốc bị ép |
 | Action | 0 = KEEP, 1 = NEXT (ngữ nghĩa ở mục Simulation Worker) |
 | Nguồn đo | Detector E2 phủ cả làn vào, tối đa 150 m; `queue_ratio` = jam\_length\_m / detector\_len\_m, kẹp trong \[0, 1\]. Detector E2 trên làn ra, phủ từ đầu làn, tối đa 150 m, cho `downstream_occupancy` |
-| State | Với mỗi pha p ≤ P\_max: pha có tồn tại không (`phase_exists`); `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình / 100; trung bình của tốc độ / tốc độ cho phép theo làn (làn không có xe tính là 1); `downstream_occupancy` = trung bình occupancy / 100 (kẹp \[0, 1\]) của các làn ra mà pha p cho xe đi vào. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 5 × P\_max + 3 |
+| State | Với mỗi pha p ≤ P\_max: pha có tồn tại không (`phase_exists`); `queue_ratio` lớn nhất trong các làn pha p phục vụ; occupancy trung bình / 100; trung bình của tốc độ / tốc độ cho phép theo làn (làn không có xe tính là 1); `downstream_occupancy` = trung bình occupancy / 100 (kẹp \[0, 1\]) của các làn ra mà pha p cho xe đi vào. Thêm 3 giá trị: thời gian xanh đã qua / 120, đã qua min green chưa, số pha / P\_max. Chiều = 5 × P\_max + 3. Theo D-016, "đã qua min green chưa" luôn bằng 1 ở điểm quyết định; vẫn giữ để không đổi hợp đồng state |
 | Thứ tự pha trong state | Xoay vòng để pha đang xanh luôn đứng đầu, pha kế đứng thứ hai. Cùng một vị trí luôn mang cùng ý nghĩa ở mọi ngã tư, model dùng chung học dễ hơn. Pha thiếu điền 0 |
 | P\_max | Số pha xanh lớn nhất trong các đèn có ít nhất 2 pha xanh của vùng bản đồ (3 pha → 18 chiều, 4 pha → 23 chiều) |
 | Reward | Công thức ở mục Từ log đến bài học; Spark tính, đổi công thức không cần chạy lại mô phỏng |
-| Chiết khấu | γ = 0,9 cho mỗi 5 giây; một bài học có dt giây dùng γ mũ dt/5 |
+| Chiết khấu | γ = 0,9 cho mỗi 5 giây. Một bài học k = dt/5 bước có reward là tổng có chiết khấu của k mốc (D-015) và target R + γ^k · max Q(s\_next, ·) |
 | Model | MLP (5 × P\_max + 3) → 128 → 128 → 2, ReLU |
-| Huấn luyện | Khởi tạo lại từ đầu mỗi thế hệ để tái lập được. Ưu tiên thư viện d3rlpy (có sẵn Discrete CQL và Double DQN cho dữ liệu offline); không ổn thì tự viết khoảng 250 dòng PyTorch. Mốc khởi đầu: lr 1e-3, batch 512, target cập nhật mỗi 1000 bước, 50.000 bước gradient, hệ số phạt CQL α = 1,0 |
+| Huấn luyện | Khởi tạo lại từ đầu mỗi thế hệ để tái lập được. Chiết khấu theo từng dòng bằng γ^k từ `n_steps` (D-017). Mốc 6 kiểm d3rlpy 2.x: nếu nó tính target bằng γ^interval theo từng dòng (trường `interval` của `Transition`) và nạp được `n_steps` vào đó thì dùng d3rlpy; nếu không thì tự viết Discrete CQL và Double DQN bằng PyTorch (khoảng 250 dòng). `torch` chỉ có trong image `trainer`. Test bắt buộc: bộ dữ liệu nhỏ có k khác nhau cho Q khớp nghiệm tính tay. Mốc khởi đầu: lr 1e-3, batch 512, target cập nhật mỗi 1000 bước, 50.000 bước gradient, hệ số phạt CQL α = 1,0 |
 | Khám phá | ε-greedy lúc thu thập: 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05; thi luôn ε = 0. Live dùng khám phá an toàn ở mục Nối nhánh Live |
 | Suy luận | Trọng số xuất ra `model.npz`; worker và Policy Service tính bằng numpy (ba phép nhân ma trận), không cần PyTorch |
 
@@ -364,7 +426,7 @@ Mỗi model đi kèm `metadata.json`: phiên bản, thế hệ, thuật toán, v
 
 ### Model lúc phục vụ không tự học
 
-Khi inference, model nhận state và trả KEEP hoặc NEXT với trọng số cố định. Nó không biết quyết định vừa rồi tốt hay xấu và không tự cập nhật. Việc đánh giá và học diễn ra sau, trong vòng học, để mọi thay đổi model đều phải qua kỳ thi.
+Khi inference, model nhận state và trả KEEP hoặc NEXT với trọng số cố định. Nó không biết quyết định vừa rồi tốt hay xấu và không tự cập nhật. Việc đánh giá và học diễn ra sau, trong vòng học, để mọi thay đổi model đều phải qua kỳ thi. Ngoại lệ duy nhất là quay lui về một phiên bản đã từng thắng kỳ thi (D-025).
 
 ### Vì sao học offline
 
@@ -386,8 +448,8 @@ Ngoài đời không thể cho agent thử sai thoải mái trên đường th�
 
 | Bảng gold | Đầu vào | Phép tính | Ai dùng |
 | --- | --- | --- | --- |
-| `run_kpi` | `trip`, `lane_obs`, `run_meta`, `signal_decision` | Chỉ xe xuất phát sau warm-up: thời gian đi trung bình và p95, thời gian chờ, time loss, tỷ lệ đến đích, số teleport, tỷ lệ hàng chờ, tỷ lệ lệnh bị từ chối | `policy_compare`, web |
-| `policy_compare` | `run_kpi` | Ghép cặp theo kịch bản; chênh lệch tương đối ứng viên so với hiện tại và với native; trung bình, khoảng tin cậy 95%, cả tổng và từng mức lưu lượng | `promotion_decision`, web |
+| `run_kpi` | `trip`, `lane_obs`, `run_meta`, `signal_decision` | Chỉ xe có giờ xuất phát dự kiến trong [900, 4500) (D-018): thời gian đi trung bình và p95, thời gian chờ W = `waiting_time` + `depart_delay`, time loss, tỷ lệ đến đích (xe đến đích / xe được sinh ra, gồm xe còn chờ chèn), số teleport (cả giai đoạn xả), tỷ lệ hàng chờ, tỷ lệ lệnh bị từ chối (bình thường bằng 0, khác 0 là lỗi), `discounted_return` (D-024) | `policy_compare`, web, E8 |
+| `policy_compare` | `run_kpi` | Ghép cặp theo kịch bản; log tỷ lệ thời gian chờ của ứng viên so với hiện tại và với native (D-023); trung bình, khoảng tin cậy 95% bằng bootstrap phân tầng, cả tổng và từng mức lưu lượng | `promotion_decision`, web |
 | `node_delay` | `probe`, `dim_lane`, `trip` | Tách quỹ đạo từng xe theo cạnh vào ngã tư; độ trễ = thời gian qua cạnh − thời gian thông thoáng của cạnh đó cho loại xe đó; gộp theo đèn, hướng vào, chính sách | `promotion_decision`, web |
 | `promotion_decision` | `policy_compare`, `node_delay`, `run_kpi` | Bốn điều kiện bên dưới | Promoter, web |
 | `tls_hotspot` | `lane_obs`, `signal_decision` | Hàng chờ trung bình theo đèn × khung 5 phút × chính sách | Bản đồ nhiệt |
@@ -397,22 +459,26 @@ Ngoài đời không thể cho agent thử sai thoải mái trên đường th�
 
 ### Thống kê (đã chốt)
 
-Với mỗi kịch bản i, chênh lệch tương đối thời gian chờ trung bình:
+Với mỗi kịch bản i, log tỷ lệ thời gian chờ trung bình (D-023), với W tính theo D-018 và sàn 1 giây cho cả tử và mẫu:
 
-```latex
-d_i = \frac{W_i^{cand} - W_i^{curr}}{W_i^{curr}}
-```
+$$
+d_i = \ln \frac{\max(W_i^{\text{cand}},\,1)}{\max(W_i^{\text{curr}},\,1)}
+$$
 
-Lấy trung bình 24 giá trị d\_i và khoảng tin cậy 95% bằng bootstrap 10.000 lần lấy mẫu lại theo kịch bản. Dùng chênh lệch tương đối để mức `high` không lấn át hai mức còn lại; báo thêm kết quả riêng từng mức.
+Lấy trung bình 24 giá trị d\_i. Khoảng tin cậy 95% bằng bootstrap phân tầng: 10.000 lần, mỗi lần lấy lại 8 seed trong từng mức lưu lượng, để mỗi mẫu giữ đúng cơ cấu 3 mức × 8 seed. Phần trăm thay đổi báo cáo là exp(trung bình d) − 1. Dùng log tỷ lệ thay cho chênh lệch tương đối vì tỷ lệ bùng lên khi W\_curr nhỏ ở mức `low` và chi phối khoảng tin cậy; log tỷ lệ đối xứng và ổn định hơn, và vẫn giữ để mức `high` không lấn át hai mức còn lại. Báo thêm kết quả riêng từng mức.
+
+Giới hạn: bootstrap phần trăm với 8 mẫu mỗi tầng cho khoảng tin cậy hơi hẹp hơn thật; ghi rõ trong báo cáo.
 
 ### Bốn điều kiện thăng cấp
 
 1. **Chờ ít hơn rõ rệt:** cận trên khoảng tin cậy 95% của trung bình d\_i nhỏ hơn 0.
-2. **Không bỏ sót xe:** tỷ lệ đến đích trung bình không giảm quá 2 điểm phần trăm so với model hiện tại.
-3. **Không gây kẹt cứng:** tổng teleport trên 24 run của ứng viên không vượt quá giá trị lớn hơn giữa 1,1 lần của model hiện tại và của model hiện tại cộng 5. Sàn cộng 5 tránh việc ngưỡng 10% vô nghĩa khi gốc bằng 0.
+2. **Không bỏ sót xe:** tỷ lệ đến đích trung bình (xe đến đích / xe được sinh ra, D-018) không giảm quá 2 điểm phần trăm so với model hiện tại.
+3. **Không gây kẹt cứng:** tổng teleport trên 24 run của ứng viên, tính cả giai đoạn xả, không vượt quá giá trị lớn hơn giữa 1,1 lần của model hiện tại và của model hiện tại cộng 5. Sàn cộng 5 tránh việc ngưỡng 10% vô nghĩa khi gốc bằng 0.
 4. **Không làm tệ ngã tư nào:** xét từng ô đèn × hướng vào có ít nhất 200 lượt xe; độ trễ trung vị của ứng viên không vượt quá 1,2 lần của native ở quá một ô. Ngưỡng số lượt xe và số ô cho phép là đề xuất, chỉnh sau thế hệ 1.
 
-Đạt cả bốn thì Promoter ghi `models/current.json`; không đạt thì ứng viên được đánh dấu `rejected`.
+Đạt cả bốn thì Promoter chép `models/current.json` cũ vào `models/history/<promoted_at>.json` rồi ghi bản mới qua fsspec; không đạt thì ứng viên được đánh dấu `rejected`. WorkflowTemplate `generation` có `synchronization.mutex`, nên mỗi lúc chỉ một thế hệ chạy và không bao giờ có hai Promoter cùng ghi `current.json` (D-025).
+
+**Quay lui:** `promote --rollback <version>` trỏ `current.json` về một phiên bản đã từng là current, ghi lý do vào bảng `promotions`, không qua kỳ thi. Đây là ngoại lệ duy nhất của quy tắc mọi thay đổi model phải qua kỳ thi, và chỉ áp dụng cho phiên bản đã từng thắng kỳ thi.
 
 ## Đường điều khiển
 
@@ -420,41 +486,43 @@ Mỗi đèn ở chế độ live gửi state lên Policy Service qua mạng và 
 
 ### Policy Service
 
-- **Input:** `POST /v1/act` với mã đèn, vector state, chữ ký.
+- **Input:** `POST /v1/act` với mã đèn, vector state, chữ ký, và tùy chọn thời gian mô phỏng `sim_time` (D-026).
 - **Output:** hành động, nguồn, xác suất, phiên bản model.
 
 ```json
-request:  {"tls_id": "A", "state": [1, 0.45, 0.30, 0.15, "..."], "signature": "6af438e23b66"}
+request:  {"tls_id": "A", "state": [1, 0.45, 0.30, 0.15, "..."], "signature": "6af438e23b66", "sim_time": 600}
 response: {"action": "NEXT", "source": "model", "prob": 0.95, "model_version": "v3"}
 response: {"action": "NATIVE", "source": "override", "prob": 1.0, "model_version": null}
 ```
 
-Hợp đồng (D-010): `action` ∈ {`KEEP`, `NEXT`, `NATIVE`}; `source` ∈ {`model`, `explore`, `binding`, `override`}. `NATIVE` được trả đúng khi nguồn là `binding` hoặc `override`, luôn với `prob` = 1,0. Mã đèn không có trong `bindings.json` cũng trả `NATIVE` với nguồn `binding`. Lệch chữ ký trả 409; sai chiều state hoặc request sai dạng trả 422; thân lỗi là `{"error", "detail"}`. OpenAPI đầy đủ: `contracts/policy_service.openapi.json` trong `intellilight_core`.
+Hợp đồng (D-010): `action` ∈ {`KEEP`, `NEXT`, `NATIVE`}; `source` ∈ {`model`, `explore`, `binding`, `override`}. `NATIVE` được trả đúng khi nguồn là `binding` hoặc `override`, luôn với `prob` = 1,0. Mã đèn không có trong `bindings.json` cũng trả `NATIVE` với nguồn `binding`. Lệch chữ ký trả 409; sai chiều state hoặc request sai dạng trả 422; thân lỗi là `{"error", "detail"}`. Trường `sim_time` là tùy chọn, dùng để so với `until_sim_time` của ghi đè (D-026). OpenAPI đầy đủ: `contracts/policy_service.openapi.json` trong `intellilight_core`.
 
 Mỗi request: kiểm tra chữ ký; tra `bindings.json` (đèn gán native thì trả native); tra bảng `overrides` (đang bị ghi đè thì trả native); chạy model bằng numpy; nếu bật khám phá an toàn thì đổi hành động với xác suất ε\_live và ghi lại xác suất đó.
 
 - Không lưu trạng thái, chạy dạng Deployment + Service + HPA (1 đến 8 bản sao theo CPU) trên pool `system`.
 - Đọc lại `models/current.json` mỗi 10 giây; phiên bản đổi thì nạp model mới vào bộ nhớ, không cần rollout pod.
-- Đọc lại bảng `overrides` mỗi 2 giây.
+- Đọc lại bảng `overrides` mỗi 2 giây và giữ bản gần nhất trong bộ nhớ. Đọc Postgres lỗi thì dùng tiếp bản cũ, không chặn request, và xuất metric `overrides_stale_seconds` (D-026).
 - Xuất histogram `act_latency_seconds` cho Prometheus.
-- Không bao giờ đọc Kafka hay data lake; chỉ đọc `models/` trong S3.
+- Không bao giờ đọc Kafka hay data lake; chỉ đọc `models/` trong S3 và bảng `overrides` trong Postgres.
 
 ### Live Simulator (đã chốt cách chạy)
 
-Live Simulator chạy một vùng bản đồ theo đồng hồ thật: mỗi giây mô phỏng ứng với một giây thật (hoặc k lần nhanh hơn khi demo). Khi một đèn đến bước quyết định, request được gửi bất đồng bộ; mô phỏng không đứng chờ.
+Live Simulator chạy trong cụm, cùng namespace `serving` với Policy Service, nên request đi trong mạng nội bộ. Nó chạy một vùng bản đồ theo đồng hồ thật: mỗi giây mô phỏng ứng với một giây thật, hoặc k lần nhanh hơn với k ≤ 4 (D-020). Khi một đèn đến điểm quyết định, request được gửi bất đồng bộ; mô phỏng không đứng chờ. Hạn phản hồi là 200 ms thời gian thật; với k ≤ 4, quyết định được áp dụng trễ không quá 0,8 giây mô phỏng, và lúc áp dụng thật được ghi vào `applied_sim_time`.
 
-- **Không có phản hồi trong 200 ms:** bước đó đèn làm theo chương trình native.
+- **Một bước không có phản hồi kịp hạn:** đèn đang ở chương trình `rl` không thể "chạy native một bước", vì chỉ đổi chương trình được ở biên pha. Live Simulator áp dụng hành động mặc định: KEEP nếu `green_elapsed` nhỏ hơn thuộc tính `duration` của pha đó trong chương trình native, ngược lại NEXT; ghi `mode = fallback`, `prob` = 1,0, vẫn qua bộ điều khiển (D-020).
 - **3 lần lỗi liên tiếp:** đèn chuyển sang FALLBACK, đổi sang chương trình `native` tại biên pha xanh.
 - **Trong FALLBACK:** vẫn gửi request để thăm dò nhưng không áp dụng; 5 lần thành công liên tiếp thì quay về CLOUD.
-- Bộ điều khiển đèn trong Live Simulator vẫn kiểm tra min green, max green, vàng và đỏ.
+- Bộ điều khiển đèn trong Live Simulator vẫn kiểm tra min green, max green, vàng và đỏ, và không hỏi Policy Service ở mốc bị ép.
+- **Ghi `mode` từ `source` của response (D-021):** `model` và `explore` thành `model` (phân biệt bằng `prob`), `binding` thành `native`, `override` thành `override`; không có phản hồi kịp thành `fallback`. `model_version` lấy từ response.
+- **Chạy theo vòng (D-022):** `routes.rou.xml` chỉ có xe cho 4500 giây, nên Live chạy từng vòng 4500 giây với một kịch bản mới, seed trong khoảng 3001–3999 do Scenario Builder sinh trước. Mỗi vòng là một `run_id` riêng `g<g>-live-<NNN>`, với g là thế hệ của model đang là current lúc bắt đầu vòng và NNN tăng dần trong thế hệ đó; `run_meta` có `stage = live`. Tách `run_id` để phép window của `etl` không nối qua hai vòng.
 
-Output: log vào `bronze/live/` cùng schema bronze (Live Simulator là bên duy nhất ghi vùng này); ảnh chụp trạng thái gửi Backend; sự kiện vào Kafka nếu có streaming.
+Output: log vào `bronze/live/<table>/date=<d>/run_id=<r>/` cùng schema bronze, có `_SUCCESS` khi xong vòng (Live Simulator là bên duy nhất ghi vùng này); ảnh chụp trạng thái gửi Backend; sự kiện vào Kafka cho streaming.
 
 Với khoảng 30 đèn, Live Simulator chỉ tạo khoảng 6 request mỗi giây, nên không bao giờ làm HPA tăng bản sao. Quy mô thành phố được giả lập bằng k6 ở thí nghiệm E2.
 
 ### Ghi đè về native
 
-Bảng `overrides` trong Postgres gồm `tls_id`, `reason`, `until`. Người trực tạo ghi đè bằng tay trên màn hình Live; nếu có streaming, Backend tự tạo ghi đè 10 phút mô phỏng khi có cảnh báo kẹt cứng. Ghi đè chỉ có một chiều: rút ngã tư về chương trình gốc, không ai được gửi lệnh đèn tùy ý.
+Bảng `overrides` trong Postgres gồm `tls_id`, `reason`, `until` (giờ thật) và `until_sim_time` (thời gian mô phỏng). Người trực tạo ghi đè bằng tay trên màn hình Live, đặt `until`. Khi có cảnh báo kẹt cứng từ streaming, Backend tự tạo ghi đè 10 phút mô phỏng, đặt `until_sim_time`; nếu so với giờ thật thì ở hệ số tăng tốc k, ghi đè sẽ kéo dài gấp k lần. Một dòng hết hiệu lực khi cột đã đặt của nó hết hạn (D-026). Ghi đè chỉ có một chiều: rút ngã tư về chương trình gốc, không ai được gửi lệnh đèn tùy ý.
 
 ## Nối nhánh Live với vòng học
 
@@ -469,7 +537,7 @@ Nếu model cũ luôn chọn cùng một hành động cho cùng tình huống, 
 1. **Khám phá an toàn ở Policy Service.** Với xác suất ε\_live = 0,05, đổi sang hành động còn lại, chỉ khi đèn đã qua min green và chưa tới max green, không bao giờ trên đèn đang bị ghi đè. Tắt được bằng cấu hình.
 2. **Ghi xác suất chọn.** Mỗi dòng `signal_decision` của live có `prob`, để sau này hiệu chỉnh thống kê cho phần dữ liệu do khám phá tạo ra.
 3. **Đưa log live vào ETL.** Job `etl` đọc `bronze/live/` từ lần thăng cấp trước và gộp vào `transitions`, gắn cột nguồn `live`.
-4. **Ước lượng ngoài chính sách.** Trước kỳ thi, ước tính giá trị của ứng viên trên log live bằng Fitted Q Evaluation (có trong d3rlpy). Con số này đặt cạnh kết quả kỳ thi để so độ khớp, không thay kỳ thi.
+4. **Ước lượng ngoài chính sách.** Trước kỳ thi, ước tính giá trị của ứng viên trên log live bằng Fitted Q Evaluation, cùng mã với Trainer (D-017). Con số này đặt cạnh kết quả kỳ thi để so độ khớp, không thay kỳ thi. FQE cho giá trị theo đơn vị reward, nên nó được so với **return có chiết khấu thực nghiệm** của ứng viên trong kỳ thi, không so với thời gian chờ (D-024). `run_kpi.discounted_return` là trung bình, trên mọi điểm quyết định trong khoảng đo của run, của return có chiết khấu còn lại tính từ điểm đó theo D-015; bỏ các điểm cách cuối run dưới 300 giây vì return bị cắt (γ^60 ≈ 0,002). FQE báo giá trị trung bình theo cùng định nghĩa. Trainer không đọc log kỳ thi (kiểm bằng test).
 
 ### Ánh xạ ra triển khai thật
 
@@ -479,20 +547,36 @@ Nếu model cũ luôn chọn cùng một hành động cho cùng tình huống, 
 | ε-greedy 0,3 lúc thu thập | Không được phép; chỉ khám phá nhỏ, trong giới hạn an toàn, như ε\_live |
 | Log live chiếm phần nhỏ dữ liệu | Log live là toàn bộ dữ liệu |
 | Ước lượng ngoài chính sách là số tham khảo | Là công cụ chính để quyết định trước khi thử thật |
+| Bộ điều khiển đèn trong worker và Live Simulator | Tủ điều khiển cạnh ngã tư: giữ chương trình cục bộ và luật an toàn, là bộ phận duy nhất bật tắt đèn |
+| Policy Service trong cụm EKS ở `us-east-1` | Máy chủ của vùng hoặc trung tâm dữ liệu trong nước, nối với tủ đèn qua cáp quang hoặc 4G; hoặc model chạy ngay trong tủ bằng `PolicyClient` chế độ `local` (model khoảng 19.200 tham số, ba phép nhân ma trận). Khi đó đám mây chỉ đưa model xuống và gom log lên (D-034) |
+| FALLBACK sau 3 lần quá 200 ms | Tủ đèn tự chạy chương trình cục bộ khi mất kết nối với trung tâm, như các hệ thống điều khiển tập trung SCOOT và SCATS |
+| Log live cùng phân phối với run thu thập | Log phục vụ lệch phân phối so với mọi thứ đã học; E8b giả lập điều này bằng hồ sơ `shifted` (D-032) |
 
 Xong khi: một thế hệ có `transitions` từ live, và báo cáo cho thấy ước lượng ngoài chính sách so với kết quả kỳ thi.
 
-## Đường giám sát streaming (tùy chọn)
+### Thí nghiệm E8b: học từ log phục vụ khi lệch phân phối (D-032)
 
-Nhánh này cho người vận hành thấy ngã tư nào đang kẹt trong phút vừa qua và báo kẹt cứng; nó không điều khiển đèn. Chỉ làm nếu thầy yêu cầu, ước chừng một người trong 2–3 tuần.
+Trong đồ án, log live là dữ liệu SUMO cùng phân phối với run thu thập nhưng ít khám phá và ít hơn, nên gộp vào `transitions` gần như không đổi gì. Ngoài đời không có run thu thập, log phục vụ là nguồn học chính. E8b tạo độ lệch giữa phân phối thu thập và "thành phố" của Live để đo giá trị thật của log phục vụ.
+
+1. **"Thành phố":** hồ sơ nhu cầu `shifted` (mục Scenario Builder), không run thu thập nào của vòng chính dùng. Gồm 8 run native trên `shifted` (log của thành phố trước khi có model), rồi Live chạy model hiện tại v\_g trên `shifted` 8 vòng 4500 giây với ε\_live = 0,05; seed trong khoảng của Live.
+2. **Ba ứng viên** từ cùng thế hệ g, cùng siêu tham số và seed huấn luyện: (a) chỉ `transitions` mô phỏng như vòng chính; (b) (a) cộng log của "thành phố"; (c) chỉ log của "thành phố", tức chế độ ngoài đời. `etl` chọn nguồn bằng cờ `sim`, `live` hoặc `sim+live`.
+3. **Thi** (a), (b), (c), v\_g và native trên 8 kịch bản `shifted` seed 1001–1008, cộng 24 kịch bản thi thường để kiểm (b) và (c) không tệ đi ở phân phối cũ; so sánh theo mục Thống kê.
+4. **FQE** cho cả ba ứng viên trên log live, so thứ hạng với thứ hạng của kỳ thi. Ngoài đời không kiểm được điều này.
+5. Ứng viên của E8b không bao giờ được thăng cấp.
+
+Chạy được trên kind với k ≤ 4: 8 vòng mất khoảng 2,5 giờ thật, không tốn tín dụng AWS. Kết quả âm ((c) thua (a)) vẫn có giá trị: nó cho thấy ngoài đời cần khám phá nhiều hơn mức ε\_live hoặc cần mô phỏng đã hiệu chỉnh bằng số đếm thật.
+
+## Đường giám sát streaming (tầng nên có)
+
+Nhánh này cho người vận hành thấy ngã tư nào đang kẹt trong phút vừa qua và báo kẹt cứng; nó không điều khiển đèn. Nhóm làm nhánh này (D-033) vì nó là phần xử lý dữ liệu thời gian thực mà phần lô không có: cửa sổ theo thời gian sự kiện, watermark, checkpoint, ghi không trùng. Nó bổ sung trực tiếp cho phần Big Data (E9) và cho đường phục vụ một tác dụng thật: cảnh báo dẫn tới ghi đè tự động. Bắt đầu sau cột mốc 1 và vẫn bị cắt nếu lõi trễ; ước chừng 2–3 tuần cho người 1, 2 và 3.
 
 ### Luồng
 
-1. **Nguồn:** Live Simulator gửi sự kiện JSON vào Kafka (khoảng 860 sự kiện mỗi giây). Replay Producer phát lại bronze của một thế hệ cũ nhanh gấp k lần, gắn `replayed = true`, để có tải lớn.
+1. **Nguồn:** Live Simulator gửi sự kiện JSON vào Kafka (khoảng 860 sự kiện mỗi giây). Replay Producer phát lại bronze của một thế hệ cũ nhanh gấp k lần, gắn `replayed = true`, để có tải lớn. Replay Producer **luôn** thêm tiền tố vùng vào `tls_id`, `edge_id` và `lane_id`, kể cả vùng đầu tiên (ví dụ `r0-411925946`), để sự kiện phát lại không bao giờ trùng khóa với sự kiện live.
 2. **Kafka** giữ sự kiện 24 giờ, nên bên đọc chậm hay chết không làm mất dữ liệu.
-3. **Spark Structured Streaming** lấy một micro-batch mỗi 10 giây, gom cửa sổ 1 phút theo từng đèn, gán màu: xanh dưới 0,3; vàng 0,3 đến 0,7; đỏ trên 0,7. Đèn đỏ 3 cửa sổ liên tiếp sinh một cảnh báo.
+3. **Spark Structured Streaming** lấy một micro-batch mỗi 10 giây, gom cửa sổ 1 phút theo từng đèn và tính **mức ùn tắc**: trung bình, trên các mốc 5 giây trong cửa sổ, của −r(τ) tính theo `REWARD_SPEC` (ghép `dim_lane` theo `lane_id` và `tls_id`, chỉ `role = in`, max theo pha, trung bình theo pha). Dùng lại công thức reward để không đặt định nghĩa thứ hai ngoài core (bất biến 1). Gán màu: xanh dưới 0,3; vàng 0,3 đến 0,7; đỏ trên 0,7. Đèn đỏ 3 cửa sổ liên tiếp sinh một cảnh báo.
 4. **Postgres:** upsert vào `live_congestion` theo khóa (`tls_id`, `window_start`), ghi `alerts`. Chạy lại không tạo trùng.
-5. **Backend** đọc hai bảng này vài giây một lần và đẩy qua WebSocket; **Web** tô lại bản đồ và hiện cảnh báo. Có cảnh báo thì Backend tạo ghi đè 10 phút mô phỏng.
+5. **Backend** đọc hai bảng này vài giây một lần và đẩy qua WebSocket; **Web** bỏ tiền tố vùng khi vẽ, tô lại bản đồ và hiện cảnh báo. Có cảnh báo thì Backend tạo ghi đè 10 phút mô phỏng (`until_sim_time`) cho đúng `tls_id` của cảnh báo. Vì sự kiện phát lại mang tiền tố, cảnh báo từ dữ liệu cũ không bao giờ rút một đèn đang chạy live về native.
 
 Một sự kiện đi hết đường mất khoảng 10–20 giây, nhưng màu chỉ chốt khi hết cửa sổ, nên bản đồ đổi màu mỗi phút.
 
@@ -504,7 +588,7 @@ Một sự kiện đi hết đường mất khoảng 10–20 giây, nhưng màu 
 | `probe` | edge\_id | 12 | Một xe mỗi giây |
 | `signal_decision` | tls\_id | 6 | Một quyết định của một đèn |
 
-Sự kiện dùng chung schema với bảng bronze trong `packages/core`, cộng `event_time` và `replayed`. Số partition là mức khởi điểm, E9 đo để chỉnh.
+Sự kiện dùng chung schema với bảng bronze trong `packages/core`, cộng `event_time` (bằng `sim_time`) và `replayed`. Schema sự kiện là hợp đồng trong `intellilight_core.schema`, có tệp golden `event_schema.json` sinh bằng `make contracts` (D-033). Số partition là mức khởi điểm, E9 đo để chỉnh.
 
 ### Quy ước đã chốt
 
@@ -512,14 +596,17 @@ Sự kiện dùng chung schema với bảng bronze trong `packages/core`, cộng
 - **Watermark 30 giây** trên `event_time` để chấp nhận sự kiện đến trễ.
 - **Checkpoint trong S3:** driver hoặc executor chết thì job đọc tiếp từ offset đã lưu, không mất và không đếm trùng cửa sổ.
 - **Spark Streaming không ghi `bronze/live/`.** Live Simulator là bên duy nhất ghi vùng đó, để dữ liệu live không bị ghi hai lần.
+- **Phát lại luôn mang tiền tố vùng.** Sự kiện phát lại và sự kiện live không bao giờ chung khóa cửa sổ, và ghi đè tự động từ dữ liệu phát lại không chạm vào đèn live.
+- **Thư viện:** `spark-sql-kafka-0-10` cho Spark và `confluent-kafka` cho Live Simulator và Replay Producer (D-033).
+- **Chỉ bật khi cần:** Kafka và Spark Streaming chỉ chạy trong buổi đo 3 và buổi demo.
 
 ### Tải
 
-Với giả định V̄ = 800 xe và L = 300 làn, một vùng phát lại ×10 cho khoảng 8.000 sự kiện `probe` và 600 sự kiện `lane_obs` mỗi giây. Nhân bản 10 vùng (đổi tiền tố `tls_id` và `edge_id` khi phát lại) cho khoảng 86.000 sự kiện mỗi giây, tương đương một thành phố khoảng 300 đèn. Kafka chạy 1 broker bằng Strimzi.
+Với giả định V̄ = 800 xe và L = 300 làn, một vùng phát lại ×10 cho khoảng 8.000 sự kiện `probe` và 600 sự kiện `lane_obs` mỗi giây. Nhân bản 10 vùng (tiền tố `r0-` đến `r9-` trên `tls_id`, `edge_id` và `lane_id`) cho khoảng 86.000 sự kiện mỗi giây, tương đương một thành phố khoảng 300 đèn. Kafka chạy 1 broker bằng Strimzi.
 
 ## Thành phần
 
-Hệ thống có 16 thành phần: 11 là code nhóm tự viết, 5 là phần mềm có sẵn chỉ cài và cấu hình. Ba thành phần streaming là tùy chọn.
+Hệ thống có 16 thành phần: 11 là code nhóm tự viết, 5 là phần mềm có sẵn chỉ cài và cấu hình. Ba thành phần streaming thuộc tầng nên có (D-033).
 
 | Thành phần | Tầng | Chạy dưới dạng | Input | Output | Co giãn |
 | --- | --- | --- | --- | --- | --- |
@@ -528,15 +615,15 @@ Hệ thống có 16 thành phần: 11 là code nhóm tự viết, 5 là phần m
 | Spark `etl` | Bắt buộc | SparkApplication qua Spark Operator | `bronze/`, `bronze/live/`, bảng tĩnh | `silver/`, `gold.transitions` | Số executor |
 | Spark `analytics` | Bắt buộc | SparkApplication qua Spark Operator | bronze của kỳ thi, `silver/` | Các bảng gold, tóm tắt vào Postgres | Số executor |
 | Trainer | Bắt buộc | Job một pod CPU, pool `batch` | `gold.transitions` | `model.npz`, `metadata.json`, `bindings.json`, dòng `models` | Số vCPU |
-| Promoter | Bắt buộc | Lệnh `promote` của image `trainer`, chạy như một bước container trong Argo | `gold.promotion_decision` | `models/current.json`, trạng thái trong `models` | Không cần |
-| Policy Service | Bắt buộc | Deployment + HPA, pool `system` | `POST /v1/act`, `models/`, `overrides` | Hành động, xác suất, phiên bản | 1 đến 8 bản sao |
-| Live Simulator | Bắt buộc | Deployment một pod | Một kịch bản, phản hồi của Policy Service | `bronze/live/`, ảnh chụp cho Backend, sự kiện Kafka | Không |
+| Promoter | Bắt buộc | Lệnh `promote` của image `trainer`, chạy như một bước container trong Argo; thêm `promote --rollback` | `gold.promotion_decision` | `models/current.json`, `models/history/`, trạng thái trong `models` | Không cần |
+| Policy Service | Bắt buộc | Deployment + HPA, pool `system` (pool `serving` trong E2) | `POST /v1/act`, `models/`, `overrides` | Hành động, xác suất, phiên bản | 1 đến 8 bản sao |
+| Live Simulator | Bắt buộc | Deployment một pod, namespace `serving` | Kịch bản live theo vòng, phản hồi của Policy Service | `bronze/live/`, ảnh chụp cho Backend, sự kiện Kafka | Không |
 | Backend API | Nên có | Deployment FastAPI | Thao tác web, Postgres, ảnh chụp live | Workflow trên Argo, WebSocket, `overrides` | 1 đến 2 bản sao |
 | Web | Nên có | nginx phục vụ bản build React | Người dùng, Backend | 2 màn hình (Thế hệ, Live) | Không cần |
-| Replay Producer | Tùy chọn | Job, pool `batch` | bronze của một thế hệ cũ | Sự kiện Kafka, `replayed = true` | Số pod, hệ số k |
-| Spark Streaming | Tùy chọn | SparkApplication chạy liên tục, pool `system` | 3 topic Kafka | `live_congestion`, `alerts`, checkpoint | Số executor, partition |
+| Replay Producer | Nên có | Job, pool `batch` | bronze của một thế hệ cũ | Sự kiện Kafka, `replayed = true`, mã có tiền tố vùng | Số pod, hệ số k |
+| Spark Streaming | Nên có | SparkApplication chạy liên tục, pool `system` | 3 topic Kafka | `live_congestion`, `alerts`, checkpoint | Số executor, partition |
 | Argo Workflows | Bắt buộc | Controller cài bằng Helm | WorkflowTemplate `generation` | Job và SparkApplication theo thứ tự, thời gian từng bước | Không cần |
-| Kafka | Tùy chọn | Strimzi, 1 broker | Sự kiện từ Live và Replay | 3 topic | Số partition |
+| Kafka | Nên có | Strimzi, 1 broker | Sự kiện từ Live và Replay | 3 topic | Số partition |
 | PostgreSQL | Bắt buộc | StatefulSet + ổ đĩa | Ghi từ Spark, Trainer, Backend, Promoter | Siêu dữ liệu, tóm tắt, `overrides` | Không cần |
 | Prometheus + Grafana | Bắt buộc | kube-prometheus-stack | Metric node, pod, ứng dụng | Biểu đồ cho mọi thí nghiệm | Không cần |
 | S3 | Bắt buộc | Bucket ngoài cụm | Parquet, kịch bản, model | Data lake, kho model, nguồn sự thật | Tự co giãn |
@@ -547,6 +634,8 @@ Spark batch được tính là một thành phần với hai job, nên bảng c�
 
 Chạy trên AWS region `us-east-1` với EKS, S3, ECR, trong ngân sách $200 tín dụng. Mọi lựa chọn ưu tiên không để tiền chảy khi không ai dùng: phát triển trên laptop, destroy cụm sau mỗi buổi, pool batch co về 0.
 
+Vì sao `us-east-1` dù xa Việt Nam (D-034): mọi thành phần cần đo (Live Simulator, Policy Service, k6, Spark, worker, S3) chạy trong cùng cụm và cùng vùng, nên khoảng 250 ms qua đường truyền quốc tế không vào số đo nào; nó chỉ ảnh hưởng thao tác từ laptop (web, `kubectl`, Grafana). Singapore đắt hơn khoảng $20 cả kỳ, làm phần dự phòng giảm từ khoảng $75 xuống khoảng $50. Triển khai thật đặt máy chủ ở vùng gần hoặc chạy model ngay trong tủ đèn (mục Ánh xạ ra triển khai thật).
+
 ### Ngân sách
 
 | Hạng mục | Đơn giá tham khảo | Ghi chú |
@@ -554,17 +643,25 @@ Chạy trên AWS region `us-east-1` với EKS, S3, ECR, trong ngân sách $200 t
 | EKS control plane | [$0,10 mỗi giờ](https://aws.amazon.com/eks/pricing/) | Tính tiền cả khi cụm không chạy gì |
 | Pool `system`: 4 × t3.large on-demand | [$0,083 mỗi giờ mỗi node](https://instances.vantage.sh/aws/ec2/t3.large?region=us-east-1) | Khoảng $0,33 mỗi giờ cho cả pool; bật chế độ unlimited để không bị throttle CPU |
 | Pool `batch`: máy 8 vCPU Spot | [khoảng $0,16 mỗi giờ](https://instances.vantage.sh/aws/ec2/c6i.2xlarge?region=us-east-1) cho c6i.2xlarge | Giá Spot thay đổi theo thời điểm |
+| Pool `serving`: 0–2 × c6i.large on-demand | khoảng $0,085 mỗi giờ mỗi node | Chỉ bật trong buổi đo 2 (D-030) |
 | IPv4 công khai, S3, ECR | Vài đô mỗi tháng | Kiểm lại bằng AWS Pricing Calculator |
 
-Cụm nền tốn khoảng $0,43 mỗi giờ khi bật. Ước tính cả kỳ: 200 giờ cụm bật (khoảng $86), 150 node-giờ Spot (khoảng $24), lưu trữ và linh tinh khoảng $15; tổng khoảng $125, dự phòng khoảng $75. Số giờ thật của mỗi run đo ở tuần 1 rồi tính lại.
+Cụm nền tốn khoảng $0,43 mỗi giờ khi bật. Ước tính cả kỳ: 200 giờ cụm bật (khoảng $86), 150 node-giờ Spot (khoảng $24), lưu trữ và linh tinh khoảng $15; tổng khoảng $125, dự phòng khoảng $75. Số giờ thật của mỗi run đo ở mốc 3 rồi tính lại; giai đoạn xả (D-018) làm mỗi run dài thêm tới khoảng 20%. Kafka và Spark Streaming có thể cần thêm một node `system` khi bật (D-033); kiểm ở mốc 4.
 
-Ba quy tắc: phát triển trên kind + MinIO đến hết tuần 4; `terraform destroy` stack `cluster` sau mỗi buổi; cảnh báo AWS Budgets ở $50, $100, $150.
+Ba quy tắc: phát triển trên kind + MinIO đến hết tuần 4; chạy `make aws-down` sau mỗi buổi; cảnh báo AWS Budgets ở $50, $100, $150.
+
+`make aws-down` chạy theo thứ tự (D-028):
+
+1. `make export-metrics` truy vấn Prometheus cho khoảng thời gian của buổi, ghi vào `reports/` và S3, vì Prometheus nằm trên EBS và mất theo cụm. Dashboard Grafana lưu thành JSON trong repo.
+2. Xóa Ingress, Service kiểu LoadBalancer và mọi PVC, chờ controller dọn ALB, security group và volume. Chúng do controller tạo, Terraform không quản lý: ALB còn thì không xóa được VPC, volume mồ côi vẫn tính tiền.
+3. `terraform destroy` stack `platform` rồi stack `cluster`. Destroy `cluster` khi `platform` còn state thì state của `platform` mồ côi và lần apply sau lỗi.
+4. Script kiểm tra ALB, ENI, volume EBS còn sót theo tag cụm; còn thì báo lỗi.
 
 ### Rủi ro của tài khoản Free Tier (kiểm tra tuần 1)
 
 - **Hết tín dụng hoặc quá 6 tháng là mất tài khoản và dữ liệu** ([AWS](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)). Giữ code trên GitHub, kết quả thí nghiệm trên máy nhóm.
 - **Gói free có thể chặn EKS hoặc một số loại máy** như t3.large, c6i.2xlarge. Tạo thử một cụm nhỏ bằng Terraform rồi xóa. Bị chặn thì nâng lên gói trả phí (tín dụng vẫn dùng được, phần vượt bị tính tiền) hoặc chạy k3s trên EC2.
-- **Hạn mức vCPU thấp** cho on-demand và Spot. Kiểm tra Service Quotas; E1 với 32 worker cần khoảng 32 vCPU, không được nâng thì dừng ở 16.
+- **Hạn mức vCPU thấp** cho on-demand và Spot. Kiểm tra Service Quotas ở `us-east-1`; E1 với 32 worker cần khoảng 32 vCPU Spot, không được nâng thì dừng ở 16. On-demand cần thêm 4 vCPU cho pool `serving` (D-030), ngoài 8 vCPU của pool `system`.
 
 ### Terraform: bốn stack
 
@@ -572,17 +669,26 @@ Ba quy tắc: phát triển trên kind + MinIO đến hết tuần 4; `terraform
 | --- | --- | --- |
 | `bootstrap` | Bucket chứa Terraform state, khóa bằng `use_lockfile` | Một lần |
 | `data` | Bucket data lake, ECR cho 6 image, AWS Budgets | Một lần, không destroy trong kỳ |
-| `cluster` | VPC subnet công khai ở 2 AZ (không NAT Gateway), EKS, hai node group, IAM role qua EKS Pod Identity, add-on EBS CSI | Apply khi làm, destroy khi nghỉ |
-| `platform` | Namespace, Cluster Autoscaler, AWS Load Balancer Controller, Argo Workflows, Spark Operator, kube-prometheus-stack, Strimzi nếu có streaming | Ngay sau `cluster` |
+| `cluster` | VPC subnet công khai ở 2 AZ (không NAT Gateway), EKS, ba node group (`system`, `batch`, `serving`), IAM role qua EKS Pod Identity, add-on EBS CSI | Apply khi làm, destroy khi nghỉ (sau `platform`) |
+| `platform` | Namespace, Cluster Autoscaler, AWS Load Balancer Controller, Argo Workflows, Spark Operator, kube-prometheus-stack, Strimzi | Ngay sau `cluster`; destroy trước `cluster` |
 
 ### Node group
 
 | Node group | Loại | Số node | Chạy gì |
 | --- | --- | --- | --- |
-| `system` | t3.large on-demand, unlimited | 3 đến 4 | Backend, Web, Postgres, Policy Service, Live Simulator, Argo, Spark Operator, Spark driver, giám sát, Kafka nếu có |
+| `system` | t3.large on-demand, unlimited | 3 đến 4 | Backend, Web, Postgres, Policy Service, Live Simulator, Argo, Spark Operator, Spark driver, giám sát, Kafka (khi bật) |
 | `batch` | Spot, nhiều loại 8 vCPU (c6i, c6a, c5 .2xlarge); taint chỉ cho Job | Từ 0, Cluster Autoscaler tự tăng giảm | Simulation Worker, Spark executor, Trainer, Replay Producer |
+| `serving` | c6i.large on-demand, không burstable; taint riêng | 0 đến 2, chỉ bật trong buổi đo 2 | Policy Service trong E2 (D-030) |
 
 Spark driver chạy trên `system` vì driver mất là mất cả job; chỉ executor chạy trên Spot. Executor dùng 2 vCPU để thí nghiệm 8 executor vẫn nằm trong hạn mức vCPU. Node Spot bị thu hồi thì Job chạy lại pod hỏng, cơ chế `_SUCCESS` giữ dữ liệu không trùng.
+
+Ba điều để co giãn và Spot chạy đúng (D-029):
+
+- Node group `batch` và `serving` gắn tag mẫu cho Cluster Autoscaler (`k8s.io/cluster-autoscaler/node-template/taint/...`, `.../label/...`), và CA có quyền `eks:DescribeNodegroup`. Khi nhóm có 0 node, CA phải biết trước taint và label mới tăng node cho pod có toleration, nếu không E4 sẽ treo.
+- Mọi Job trên `batch` có `podFailurePolicy` bỏ qua lỗi mang điều kiện `DisruptionTarget` (Spot thu hồi), để `backoffLimit` chỉ đếm lỗi thật.
+- Spark bật `spark.decommission.enabled` và các cờ `spark.storage.decommission.*` để chuyển dữ liệu shuffle khi executor bị thu hồi.
+
+Trên t3.large dùng chung với Postgres, Spark driver và Prometheus, độ trễ p95 của Policy Service dao động theo tải khác và theo CPU credit, nên E2 chạy Policy Service trên `serving` qua nodeSelector và toleration. Request CPU của Policy Service đặt sao cho 8 bản sao vừa 2 node; không vừa thì hạ số bản sao tối đa của HPA trong E2 và ghi rõ trong kết quả.
 
 ### Namespace và quyền
 
@@ -599,33 +705,34 @@ Mỗi workload có service account riêng gắn IAM role qua EKS Pod Identity; k
 - Scenario Builder ghi `static/`, `scenarios/`, `runs/`.
 - Worker đọc `static/`, `scenarios/`, `runs/`, `models/`; ghi `bronze/`. Live Simulator ghi `bronze/live/`.
 - Spark batch đọc `bronze/`, `static/`; ghi `silver/`, `gold/`. Spark Streaming ghi `checkpoints/`.
-- Trainer đọc `gold/`, ghi `models/<version>/`. Promoter đọc `gold/`, ghi `models/current.json`.
-- Policy Service chỉ đọc `models/`.
+- Trainer đọc `gold/`, ghi `models/<version>/`. Promoter đọc `gold/`, ghi `models/current.json` và `models/history/`.
+- Policy Service chỉ đọc `models/` trong S3; ngoài S3 nó chỉ đọc bảng `overrides` trong Postgres.
 
 Backend có Role Kubernetes để tạo Workflow trong `jobs` và đổi số bản sao Policy Service trong `serving` (cho nút demo chịu lỗi), không gì khác. Spark đọc và ghi S3 qua connector `s3a` của Hadoop.
 
 ### Ứng dụng và CI/CD
 
-- Một Helm chart `intellilight` cài Backend, Web, Policy Service, Live Simulator, Postgres, WorkflowTemplate `generation`, và Kafka cùng Spark Streaming nếu có. Cùng chart chạy trên kind và EKS, khác tệp values.
-- Web chỉ mở ra ngoài qua ALB khi demo; lúc phát triển dùng `kubectl port-forward`.
+- Một Helm chart `intellilight` cài Backend, Web, Policy Service, Live Simulator, Postgres, WorkflowTemplate `generation` (có `synchronization.mutex`), Kafka và Spark Streaming. Cùng chart chạy trên kind và EKS, khác tệp values.
+- Web chỉ mở ra ngoài qua ALB khi demo; lúc phát triển dùng `kubectl port-forward`. Khi mở qua ALB (D-031): giới hạn nguồn bằng annotation `alb.ingress.kubernetes.io/inbound-cidrs` (IP của nhóm và phòng demo); Backend yêu cầu basic auth cho các thao tác thay đổi (chạy thế hệ, tạo ghi đè, đổi số bản sao Policy Service), mật khẩu lấy từ Secret Kubernetes; ALB có listener HTTPS với chứng chỉ ACM. Không có tên miền để cấp chứng chỉ thì Web chỉ mở qua `kubectl port-forward`, vì basic auth qua HTTP gửi mật khẩu dạng rõ.
 - GitHub Actions khi mở PR: lint, test, `terraform fmt`, `validate`, `plan`. Khi merge vào `main`: build 6 image (`sim-worker`, `spark-jobs`, `trainer`, `policy-service`, `backend`, `web`), gắn tag theo commit, đẩy lên ECR.
 - GitHub xác thực với AWS bằng OIDC; `terraform apply` chạy tay.
 
 ## Thí nghiệm và cách đo
 
-Chín thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; bảy cái bắt buộc. Mỗi bước của thế hệ là một Job riêng, nên phần lớn số liệu có sẵn khi chạy thế hệ.
+Mười thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; bảy cái bắt buộc, ba cái thuộc tầng nên có (E7, E8b, E9). Mỗi bước của thế hệ là một Job riêng, nên phần lớn số liệu có sẵn khi chạy thế hệ.
 
 | Mã | Tầng | Yêu cầu | Thay đổi | Kết quả trình bày |
 | --- | --- | --- | --- | --- |
 | E1 | Bắt buộc | Mở rộng (cloud) | Số worker song song 1, 2, 4, 8, 16, 32; 64 run, node bật sẵn | Run mỗi giờ, speedup S(n) = T(1) / T(n), hiệu suất S(n) / n |
-| E2 | Bắt buộc | Hiệu năng phục vụ | k6 giả lập 100 đến 5000 đèn, mỗi đèn 1 request mỗi 5 giây, state thật lấy từ `transitions`; có và không có HPA | p50, p95, p99, tỷ lệ lỗi; số đèn một bản sao phục vụ khi p95 dưới 50 ms; số bản sao cho 1000 đèn |
+| E2 | Bắt buộc | Hiệu năng phục vụ | k6 giả lập 100 đến 5000 đèn, mỗi đèn 1 request mỗi 5 giây, state thật lấy từ `transitions`; có và không có HPA; Policy Service trên pool `serving` | p50, p95, p99, tỷ lệ lỗi; số đèn một bản sao phục vụ khi p95 dưới 50 ms; số bản sao cho 1000 đèn |
 | E3 | Bắt buộc | Mở rộng (big data) | Spark 1, 2, 4, 8 executor × dữ liệu 10%, 50%, 100% (cắt theo run); DuckDB trên một pod 8 vCPU | Thời gian job, speedup, ngưỡng cỡ dữ liệu mà Spark thắng |
 | E4 | Bắt buộc | Co giãn tự động | Pool `batch` từ 0 node, submit bước thu thập 64 run | Thời gian đến khi mọi pod chạy; thời gian về lại 0 node |
-| E5 | Bắt buộc | Chịu lỗi | (a) Tắt Policy Service 2 phút khi live; (b) xóa một node Spot giữa bước thu thập; (c) xóa executor streaming nếu có | (a) số đèn FALLBACK, thời gian hồi phục; (b) thời gian tăng thêm, đúng 64 run có `_SUCCESS`; (c) không mất, không trùng cửa sổ |
+| E5 | Bắt buộc | Chịu lỗi | (a) Tắt Policy Service 2 phút khi live, k ≤ 4; (b) xóa một node Spot giữa bước thu thập; (c) xóa executor streaming | (a) số đèn FALLBACK, thời gian hồi phục; (b) thời gian tăng thêm, đúng 64 run có `_SUCCESS`, dữ liệu chạy lại giống hệt lần đầu (D-027); (c) không mất, không trùng cửa sổ |
 | E6 | Bắt buộc | Chi phí | Spot hoặc on-demand; số worker | Chi phí từng bước và cả thế hệ, mỗi 1000 run, một tháng phục vụ 1000 đèn; đối chiếu hóa đơn |
 | E7 | Nên có | Lưu trữ | Parquet hoặc CSV; chu kỳ `probe` 1 hoặc 5 giây | Dung lượng, thời gian Spark |
-| E8 | Bắt buộc | RL thật sự điều khiển đèn | Số thế hệ | Đường cong học model hiện tại so với native; kết quả tập kiểm tra cuối; ước lượng ngoài chính sách so với kỳ thi nếu có |
-| E9 | Tùy chọn | Mở rộng (streaming) | Phát lại 1×, 10×, 50×; 1, 5, 10 vùng; partition 3, 6, 12; executor 1, 2, 4 | Sự kiện mỗi giây tối đa khi consumer lag không tăng; độ trễ p95 từ sự kiện đến Postgres |
+| E8 | Bắt buộc | RL thật sự điều khiển đèn | Số thế hệ | Đường cong học model hiện tại so với native; kết quả tập kiểm tra cuối; FQE so với return có chiết khấu của kỳ thi nếu có (D-024) |
+| E8b | Nên có | Log phục vụ có giúp model con không | Nguồn dữ liệu học: mô phỏng, mô phỏng + log "thành phố", chỉ log "thành phố"; hồ sơ `shifted` | Chênh lệch thời gian chờ trên kịch bản `shifted` và kịch bản thường; FQE có xếp hạng ứng viên giống kỳ thi không (D-032) |
+| E9 | Nên có | Mở rộng (streaming) | Phát lại 1×, 10×, 50×; 1, 5, 10 vùng; partition 3, 6, 12; executor 1, 2, 4 | Sự kiện mỗi giây tối đa khi consumer lag không tăng; độ trễ p95 từ sự kiện đến Postgres |
 
 ### Sáu quy tắc đo
 
@@ -642,6 +749,7 @@ Chín thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; b�
 - **Tài nguyên và node:** Prometheus và kube-state-metrics; node-giờ = tích phân số node theo thời gian.
 - **Ứng dụng:** histogram `act_latency_seconds` của Policy Service; tốc độ mô phỏng của worker.
 - **Chi phí:** node-giờ theo pool × đơn giá; đối chiếu Cost Explorer lọc theo tag `project`; nhãn `generation` và `step` trên mọi pod để chia chi phí theo bước.
+- **Giữ số liệu sau khi destroy:** `make export-metrics` (bước 1 của `make aws-down`) ghi số liệu Prometheus của buổi vào `reports/` và S3 (D-028).
 
 ```text
 # Độ trễ p95 của Policy Service
@@ -653,7 +761,7 @@ count(kube_node_labels{label_eks_amazonaws_com_nodegroup="batch"})
 
 ### Ba buổi đo (tuần 7 và 8)
 
-Mỗi buổi khoảng 4 giờ, kịch bản viết sẵn trong Makefile. Buổi 1: E1, E4, E6. Buổi 2: E2, E5. Buổi 3: E3, E7, E9 nếu có (cần dữ liệu của vài thế hệ). Ba buổi ước tốn $15–25, đã nằm trong ngân sách. Trên slide, mỗi thí nghiệm là một biểu đồ và một câu kết luận có con số.
+Mỗi buổi khoảng 4 giờ, kịch bản viết sẵn trong Makefile. Buổi 1: E1, E4, E6. Buổi 2: E2, E5, bật pool `serving`. Buổi 3: E3, E7, E9, bật Kafka và Spark Streaming (cần dữ liệu của vài thế hệ). E8b chạy trên kind, không cần buổi trên AWS. Ba buổi ước tốn $15–25, đã nằm trong ngân sách. Trên slide, mỗi thí nghiệm là một biểu đồ và một câu kết luận có con số.
 
 ## Kịch bản demo
 
@@ -662,9 +770,9 @@ Demo cho thấy cả ba ý cốt lõi chạy thật và không phụ thuộc vi�
 1. **Hạ tầng từ code.** Video quay sẵn `terraform apply` các stack `cluster` và `platform`; trên màn hình thật, `kubectl get nodes` cho thấy pool `batch` đang 0 node.
 2. **Đường học chạy.** Bấm Chạy thế hệ trên web (hoặc gửi workflow trên Argo UI). Argo hiện 7 bước; Grafana cho thấy pool `batch` tăng node và hàng chục pod worker chạy song song.
 3. **Big data quyết định.** Trong lúc chờ, mở kết quả thế hệ trước: đường cong học, so sánh ghép cặp với khoảng tin cậy, quyết định thăng cấp, độ trễ theo ngã tư.
-4. **Điều khiển và chịu lỗi.** Màn hình Live: các đèn ở CLOUD. Tắt Policy Service: đèn chuyển FALLBACK, giao thông vẫn chạy. Bật lại: đèn tự về CLOUD. Nếu có streaming, bật Replay ×10 để bản đồ ùn tắc đổi màu và cảnh báo hiện ra.
+4. **Điều khiển và chịu lỗi.** Màn hình Live, chạy với k ≤ 4: các đèn ở CLOUD. Tắt Policy Service: đèn chuyển FALLBACK, giao thông vẫn chạy. Bật lại: đèn tự về CLOUD. Bật Replay ×10 để bản đồ ùn tắc đổi màu, cảnh báo hiện ra và ghi đè tự động được tạo cho các đèn phát lại (có tiền tố vùng), không chạm vào đèn đang chạy live.
 5. **Số liệu.** Biểu đồ E1, E2, E3, E6, E8: speedup, độ trễ theo số đèn, ngưỡng Spark thắng DuckDB, chi phí mỗi thế hệ, đường cong học.
-6. **Kết thúc.** Thế hệ mới xong (hoặc video nếu chưa xong), pool `batch` về 0 node; destroy stack `cluster`, dữ liệu trong bucket vẫn còn.
+6. **Kết thúc.** Thế hệ mới xong (hoặc video nếu chưa xong), pool `batch` về 0 node; `make aws-down` xuất số liệu rồi destroy cụm, dữ liệu trong bucket vẫn còn.
 
 Quay video dự phòng toàn bộ demo trước ngày thuyết trình, phòng khi mạng hoặc Spot làm hỏng.
 
@@ -677,7 +785,7 @@ intellilight/
   packages/core/              # schema, ID, features.encode(), queue_ratio, reward, đọc ghi model, API act, lưu trữ fsspec, contracts/
   services/
     sim-worker/               # Scenario Builder, bộ điều khiển đèn, worker, Live Simulator, Replay
-    spark-jobs/               # etl.py, analytics.py, streaming.py (tùy chọn)
+    spark-jobs/               # etl.py, analytics.py, streaming.py
     trainer/                  # Discrete CQL và Double DQN offline; lệnh promote (bước thăng cấp trong Argo)
     policy-service/           # FastAPI, POST /v1/act
     backend/                  # FastAPI: API cho web, tạo workflow, WebSocket
@@ -706,25 +814,28 @@ Cả bốn đã được viết thành code trong `intellilight_core` ở mốc 
 | `metadata.json` và chữ ký | `model.py` | `model_metadata.schema.json` |
 | OpenAPI của Policy Service | `api.py` | `policy_service.openapi.json` |
 | Pha, hành động, state, reward, thời gian | `phases.py`, `features.py`, `reward.py`, `config.py` | `reward_vectors.json` |
+| Schema sự kiện streaming (D-033) | `schema.py` | `event_schema.json` (chưa có) |
 
 Đổi hợp đồng thì chạy `make contracts`, commit các tệp golden và ghi rõ trong mô tả PR; `make test` báo đỏ nếu tệp golden cũ hơn code.
+
+**Lần nâng hợp đồng sau mốc 1 (chưa làm).** Các quyết định D-015, D-016, D-018, D-020, D-021, D-022, D-026, D-032 và D-033 đổi các hợp đồng trên: thêm cột vào `signal_decision`, `trip`, `run_meta`, `dim_lane`; `REWARD_SPEC` thêm `step_agg`; `reward_vectors.json` thêm ca k = 2, 3; request `POST /v1/act` thêm `sim_time`; `ids.py` thêm seed Live và mức `shifted`; thêm schema sự kiện. Gom tất cả vào **một PR `make contracts`**, làm trước mốc 3 để worker ghi bronze theo schema mới ngay từ đầu.
 
 ### Các mốc
 
 | # | Mốc | Tuần | Người | Xong khi |
 | --- | --- | --- | --- | --- |
-| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`, chờ nhóm duyệt |
-| 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng |
-| 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật; cập nhật ước tính dữ liệu và chi phí |
+| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10:** D-014..D-034 đã chốt; còn lần nâng hợp đồng (mục Bốn hợp đồng) |
+| 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do |
+| 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở) |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU |
 | 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh |
 | 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy |
 | 7 | Cột mốc 1: vòng lặp trên laptop | 3 | Cả nhóm | `make loop` chạy thế hệ 0 và 1 cỡ nhỏ, ra quyết định thăng cấp |
 | 8 | Kubernetes trên laptop | 4 | 5 | `make gen G=1` chạy cùng vòng lặp trên kind + Argo |
 | 9 | Policy Service và Live Simulator | 4 | 6 | Tắt Policy Service thì đèn về FALLBACK rồi tự hồi phục |
-| 10 | Cột mốc 2: lên AWS | 5 | 5 | Một thế hệ 16 run chạy trên EKS, pool `batch` tự tăng rồi về 0, `make aws-down` xóa sạch |
-| 11 | Web, ghi đè, nối Live với vòng học | 6 | 6, 4 | Màn Thế hệ và Live chạy; một thế hệ có `transitions` từ live |
-| 12 | Streaming nếu thầy yêu cầu | 6 | 3, 6 | Phát lại một run kẹt sinh cảnh báo và ghi đè tự động |
+| 10 | Cột mốc 2: lên AWS | 5 | 5 | Một thế hệ 16 run chạy trên EKS, pool `batch` tự tăng rồi về 0, `make aws-down` xuất số liệu và xóa sạch, script kiểm không còn ALB, ENI, volume sót |
+| 11 | Web, ghi đè, nối Live với vòng học | 6 | 6, 4 | Màn Thế hệ và Live chạy; một thế hệ có `transitions` từ live; E8b có kết quả |
+| 12 | Streaming | 5–6 | 1, 2, 3, 6 | Phát lại một run kẹt sinh cảnh báo và ghi đè tự động cho đèn có tiền tố vùng; đèn live không bị ghi đè |
 | 13 | Chạy thật và đo | 7–8 | Cả nhóm | 5–8 thế hệ, tập kiểm tra cuối, ba buổi đo, mỗi thí nghiệm một biểu đồ |
 | 14 | Đóng băng, slide, video | 8–9 | Cả nhóm | Đóng băng tính năng 1/12; slide và video xong trước 10/12; nộp 12/12 |
 
@@ -756,7 +867,7 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 | Spark `analytics` | Model tệ hơn vẫn được dùng; không biết ngã tư nào bị làm tệ | Bắt buộc |
 | Argo | Phải tự viết điều phối, chạy lại, đo thời gian | Thay được nhưng tốn công |
 | Policy Service, Live Simulator | Không có đường phục vụ và không demo được chịu lỗi | Bắt buộc với môn Cloud |
-| Kafka, Spark Streaming, Replay | Mất bản đồ ùn tắc thời gian thực | Tùy chọn |
+| Kafka, Spark Streaming, Replay | Mất bản đồ ùn tắc thời gian thực, cảnh báo và ghi đè tự động; mất E9 | Nên có |
 | Postgres | Web phải đọc thẳng Parquet; không có chỗ cho `overrides` | Nhỏ nhưng tiện |
 | Prometheus + Grafana | Không đo được thí nghiệm nào | Bắt buộc với môn Cloud |
 
@@ -769,6 +880,8 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 - Model không phân biệt đèn; hai đèn cùng state nhận cùng hành động.
 - Khả năng phục vụ 1000 đèn đo bằng k6 giả lập; tốc độ streaming có được nhờ phát lại nhanh.
 - Nếu E3 cho thấy dữ liệu chưa vượt sức một máy, nói rõ và chỉ ra quy mô nào thì cần Spark.
+- Khoảng tin cậy bootstrap với 8 seed mỗi mức hơi hẹp hơn thật (D-023).
+- Log phục vụ trong đồ án là dữ liệu mô phỏng cùng phân phối; giá trị thật của nó chỉ đo được qua E8b.
 
 ### Câu hỏi dễ bị hỏi nhất
 
@@ -778,16 +891,23 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 - **Model đang chạy có biết quyết định tốt hay xấu không?** Không; nó đứng yên khi phục vụ. Đánh giá diễn ra trong vòng học để mọi thay đổi đều qua kỳ thi.
 - **Policy Service có tải thật không?** 30 đèn chỉ tạo khoảng 6 request mỗi giây; quy mô thành phố được giả lập bằng k6 ở E2.
 - **Streaming để làm gì nếu không điều khiển đèn?** Giám sát là chức năng thật của trung tâm điều hành, và quyết định của đèn cố ý không phụ thuộc vào nó.
+- **Sao đặt máy chủ ở Mỹ?** Mọi thành phần chạy trong cùng một cụm, nên khoảng cách không vào số đo nào; `us-east-1` rẻ hơn. Triển khai thật đặt ở vùng gần hoặc chạy model ngay trong tủ đèn (D-034).
+- **Ngoài đời đèn nói chuyện với máy chủ thế nào?** Cảm biến nối vào tủ điều khiển cạnh ngã tư; tủ nối với trung tâm qua cáp quang hoặc 4G và tự chạy chương trình cục bộ khi mất kết nối, đúng như FALLBACK.
+- **Hệ thống có huấn luyện liên tục không?** Không. Mỗi thế hệ chạy vài giờ rồi dừng; model đang phục vụ đứng yên giữa hai thế hệ.
+- **Model đang phục vụ giúp gì cho model sau?** Nó điều khiển các run thu thập (có khám phá ε), nên dữ liệu học xoay quanh hành vi của nó; và nó là mốc mà ứng viên phải thắng.
 
 ## Quyết định còn mở
 
-Sáu quyết định phải chốt trong tuần 1–2; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-034); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
-| Có làm streaming không | Hỏi thầy | Trưởng nhóm | Tuần 1 |
-| native là actuated hay static | Thuộc tính `type` của `tlLogic` | Người 1 | Tuần 1 |
 | Bật mô hình làn con cho xe máy không | Thời gian một run ở mốc 3 và ngân sách | Người 1, 5 | Tuần 1 |
-| Tài khoản dùng được EKS và loại máy đã chọn không | Mốc 4 | Người 5 | Tuần 1 |
+| Tài khoản dùng được EKS và loại máy đã chọn ở `us-east-1` không | Mốc 4 | Người 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Có tìm được số đếm xe dùng được không | Người 1 | Tuần 1–2 |
-| Huấn luyện bằng d3rlpy hay tự viết | Thử ở mốc 6 | Người 4 | Tuần 2 |
+| Cài `libsumo` vào môi trường `uv` thế nào | Hiện chỉ import được bằng Python hệ thống với `PYTHONPATH=/usr/share/sumo/tools`; chọn cách cài là thêm thư viện, phải hỏi nhóm | Người 2 | Trước mốc 3 |
+| Gán nhãn bước native đổi pha trước min green | Ở `dbp`, 48 trong 106 pha xanh native có `minDur` 5 hoặc 7 giây, nên native hay đổi pha trong khoảng bị ép (D-016) | Người 2, 4 | Trước mốc 5 |
+| d3rlpy 2.x có chiết khấu γ^k theo từng dòng không | Thử ở mốc 6 (D-017) | Người 4 | Tuần 2 |
+| Lý do cần cloud cho phần tính toán | Thời gian một run ở mốc 3. Nếu một thế hệ xong trong khoảng một giờ trên laptop, chọn một hoặc nhiều hướng: bản đồ 56 đèn hoặc nhiều vùng, huấn luyện nhiều ứng viên song song mỗi thế hệ, tăng số seed thi | Cả nhóm | Sau mốc 3 |
+
+Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`.

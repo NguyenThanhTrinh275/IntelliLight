@@ -3,6 +3,7 @@
 Pipeline học và triển khai model RL điều khiển đèn giao thông, kiểm chứng trên SUMO, chạy trên Kubernetes (AWS EKS).
 Tài liệu kiến trúc đầy đủ: `docs/architecture.md`. Đọc mục liên quan trước khi sửa bất kỳ module nào.
 Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và bài học: `docs/legacy-audit.md`.
+Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 
 ## Bản đồ repo
 
@@ -21,7 +22,7 @@ Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và
 2. Worker ghi đúng vector state đã đưa vào model; Spark không tính lại state.
 3. Không đổi schema bronze, `metadata.json` hay OpenAPI của Policy Service nếu không được yêu cầu rõ. Nếu phải đổi: sửa schema trong `core`, chạy `make contracts` và commit các tệp golden trong `intellilight_core/contracts/`, sửa test hợp đồng, ghi rõ trong mô tả PR.
 4. Hành động trong log là `action_applied` (hành động thật sự xảy ra), không phải `action_requested`.
-5. Reward của quyết định lúc t lấy hàng chờ ở thời điểm quyết định kế tiếp của cùng đèn. Bỏ dòng cuối mỗi run.
+5. Reward của quyết định lúc t là tổng có chiết khấu của reward 5 giây tại mọi mốc lưới trong (t, t\_next], với t\_next là điểm quyết định kế tiếp (dòng `forced_reason` null) của cùng đèn (D-015, D-016). Bỏ dòng cuối mỗi run.
 6. Bộ điều khiển đèn là nơi duy nhất đổi đèn. Luôn giữ min green 10 s, max green 120 s, pha vàng và đỏ toàn phần của chương trình native.
 7. Mọi đường dẫn lưu trữ đi qua fsspec. Không hard-code `s3://`, tên bucket hay đường dẫn máy cá nhân.
 8. Worker ghi vào thư mục của chính run và ghi `_SUCCESS` sau cùng; chạy lại chỉ ghi đè đúng thư mục đó.
@@ -41,7 +42,7 @@ Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và
 
 - Mỗi phiên làm đúng một mốc trong `docs/architecture.md` (mục Cấu trúc repo và thứ tự implement).
 - Trước khi code: đọc mục kiến trúc liên quan, đề xuất kế hoạch ngắn (file sẽ tạo hoặc sửa, test sẽ viết), chờ duyệt.
-- Viết test trước, rồi code đến khi test xanh. Dùng các ví dụ số trong tài liệu làm test (ví dụ reward −0,27).
+- Viết test trước, rồi code đến khi test xanh. Dùng các ví dụ số trong tài liệu làm test (ví dụ reward một mốc −0,27, reward bài học NEXT 600 → 615 là −0,68).
 - Trước khi kết thúc: chạy `make lint`, `make test`, và tự chạy dòng "Xong khi" của mốc.
 - Không thêm thư viện mới khi chưa hỏi. Không sửa file ngoài thư mục của mốc trừ khi cần và đã nói rõ.
 - Gặp chỗ tài liệu mơ hồ hoặc mâu thuẫn: dừng lại và hỏi, không tự đoán.
@@ -57,9 +58,11 @@ Quyết định đã chốt và còn mở: `docs/decisions-log.md`. Code cũ và
 ## Chỗ dễ sai – kiểm tra kỹ
 
 - Lệch một bước thời gian khi ghép `transitions` (code vẫn chạy, reward sai). Quyết định và `lane_obs` cùng lưới 5 s; `dt` luôn là bội số của 5.
+- Chỉ dòng `forced_reason` null là điểm quyết định; mốc bị ép (trước min green, chạm max green) được gộp vào bước và không hỏi chính sách. Sau NEXT luôn có k = dt / 5 ≥ 3 (D-016).
+- Sự kiện phát lại phải mang tiền tố vùng trên `tls_id`, `edge_id`, `lane_id`, kể cả vùng đầu tiên; nếu không, chúng trộn với sự kiện live và ghi đè tự động chạm vào đèn đang chạy live (D-033).
 - Ghép `lane_obs` với `dim_lane` theo (`lane_id`, `tls_id`) và chỉ lấy `role = "in"` cho reward. Một làn có thể vừa là làn ra của đèn này vừa là làn vào của đèn kế; ghép chỉ theo `lane_id` sẽ trộn hai đèn.
 - Đổi pha giữa chương trình `native` và `rl` không đúng biên pha xanh.
-- Thống kê bootstrap của cổng thăng cấp và ngưỡng teleport khi giá trị gốc bằng 0.
+- Thống kê bootstrap của cổng thăng cấp và ngưỡng teleport khi giá trị gốc bằng 0. d\_i là log tỷ lệ với sàn 1 giây, bootstrap phân tầng theo mức lưu lượng (D-023).
 
 ## Ngôn ngữ
 - Code, comment, docstring, commit message, tên nhánh: tiếng Anh.
