@@ -382,7 +382,7 @@ Spark batch ghi lên S3 qua S3A magic committer: `spark.hadoop.fs.s3a.committer.
 ### Nguồn dữ liệu cho mỗi thế hệ
 
 - `transitions` của 3 thế hệ thu thập gần nhất, chỉ các đèn có `n_green_phases` ≥ 2 trong `dim_tls` (lọc theo đèn, không lọc theo `mode`, vì dữ liệu native của đèn nhiều pha vẫn là bài học).
-- Log live trong `bronze/live/` từ lần thăng cấp trước, bỏ mọi sự kiện có `replayed = true`.
+- Log live trong `bronze/live/` từ lần thăng cấp trước. Vùng này chỉ do Live Simulator ghi, nên không có dữ liệu phát lại; `replayed` chỉ là cột của sự kiện Kafka, không có trong bronze (D-035).
 - Không dùng log của kỳ thi và tập kiểm tra cuối, để model không học trên đề thi.
 
 ### Còn hành động không được chọn thì sao
@@ -814,17 +814,26 @@ Cả bốn đã được viết thành code trong `intellilight_core` ở mốc 
 | `metadata.json` và chữ ký | `model.py` | `model_metadata.schema.json` |
 | OpenAPI của Policy Service | `api.py` | `policy_service.openapi.json` |
 | Pha, hành động, state, reward, thời gian | `phases.py`, `features.py`, `reward.py`, `config.py` | `reward_vectors.json` |
-| Schema sự kiện streaming (D-033) | `schema.py` | `event_schema.json` (chưa có) |
+| Schema sự kiện streaming (D-033) | `schema.py` (`EVENT_SCHEMAS`, `validate_event`) | `event_schema.json` |
 
 Đổi hợp đồng thì chạy `make contracts`, commit các tệp golden và ghi rõ trong mô tả PR; `make test` báo đỏ nếu tệp golden cũ hơn code.
 
-**Lần nâng hợp đồng sau mốc 1 (chưa làm).** Các quyết định D-015, D-016, D-018, D-020, D-021, D-022, D-026, D-032 và D-033 đổi các hợp đồng trên: thêm cột vào `signal_decision`, `trip`, `run_meta`, `dim_lane`; `REWARD_SPEC` thêm `step_agg`; `reward_vectors.json` thêm ca k = 2, 3; request `POST /v1/act` thêm `sim_time`; `ids.py` thêm seed Live và mức `shifted`; thêm schema sự kiện. Gom tất cả vào **một PR `make contracts`**, làm trước mốc 3 để worker ghi bronze theo schema mới ngay từ đầu.
+**Lần nâng hợp đồng (đã làm 18/10, một PR `make contracts`).** Các quyết định D-015, D-016, D-018, D-019, D-020, D-021, D-022, D-025, D-026, D-032 và D-033 đổi các hợp đồng trên; chi tiết kiểu và luật kiểm ở D-035:
+
+- `signal_decision` thêm `forced_reason`, `applied_sim_time`, `model_version`; `trip` thêm `depart_delay`, `finished` và cho `depart`, `arrival` null; `run_meta` thêm `cooldown_s`, `n_inserted`, `n_pending_insert`; `dim_lane` thêm `detector_lanes`. Cột mới nằm cuối bảng.
+- `phases.py` thêm `forced_reason()` và `FORCED_ACTION`; `first_decision_time()` trả mốc lưới đầu tiên đã qua min green.
+- `REWARD_SPEC` thêm `step_agg`, `as_dict()` xuất thêm `gamma`; `reward.py` thêm `lesson_reward()`; `reward_vectors.json` tách thành `step_cases` và `lesson_cases` (k = 1, 2, 3, 5).
+- Request `POST /v1/act` thêm `sim_time` tùy chọn.
+- `ids.py` thêm seed Live 3001–3999 và mức `shifted`; `LakeLayout` thêm `run_id` vào `bronze_live_dir` và thêm `history_pointer`.
+- Thêm schema sự kiện và tệp `event_schema.json`.
+
+Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng gold (`transitions` với `n_steps`, `source`; `run_kpi.discounted_return`) làm ở mốc 6.
 
 ### Các mốc
 
 | # | Mốc | Tuần | Người | Xong khi |
 | --- | --- | --- | --- | --- |
-| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10:** D-014..D-034 đã chốt; còn lần nâng hợp đồng (mục Bốn hợp đồng) |
+| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10:** D-014..D-035 đã chốt; lần nâng hợp đồng xong, 253 test, PR chờ nhóm duyệt |
 | 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do |
 | 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở) |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU |
@@ -898,7 +907,7 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-034); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-035); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |

@@ -41,6 +41,12 @@
       "nullable": false,
       "type": "string",
       "unit": null
+    },
+    {
+      "name": "detector_lanes",
+      "nullable": false,
+      "type": "list<item: string>",
+      "unit": null
     }
   ],
   "dim_tls": [
@@ -307,6 +313,24 @@
       "nullable": false,
       "type": "timestamp[ms, tz=UTC]",
       "unit": null
+    },
+    {
+      "name": "cooldown_s",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "n_inserted",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "n_pending_insert",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
     }
   ],
   "signal_decision": [
@@ -375,6 +399,24 @@
       "nullable": false,
       "type": "int32",
       "unit": "s"
+    },
+    {
+      "name": "forced_reason",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "applied_sim_time",
+      "nullable": true,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "model_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
     }
   ],
   "trip": [
@@ -398,13 +440,13 @@
     },
     {
       "name": "depart",
-      "nullable": false,
+      "nullable": true,
       "type": "double",
       "unit": "s"
     },
     {
       "name": "arrival",
-      "nullable": false,
+      "nullable": true,
       "type": "double",
       "unit": "s"
     },
@@ -431,6 +473,18 @@
       "nullable": false,
       "type": "double",
       "unit": "m"
+    },
+    {
+      "name": "depart_delay",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "finished",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
     }
   ]
 }

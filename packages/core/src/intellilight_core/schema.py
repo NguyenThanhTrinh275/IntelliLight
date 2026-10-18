@@ -1,4 +1,6 @@
-"""Bronze and static table schemas (architecture: Dữ liệu, D-012, D-013).
+"""Bronze, static table and streaming event schemas (architecture: Dữ liệu, D-012, D-013).
+
+The contract was raised once for D-016, D-018, D-019, D-020, D-021 and D-033.
 
 Changing a schema is a contract change: update this module, run `make contracts`, and say so in
 the PR description (invariant 3).
@@ -14,12 +16,19 @@ import pyarrow.compute as pc
 from .config import CONFIG
 from .features import FEATURE_ORDER, GLOBAL_FEATURES
 from .ids import Demand, Mode, Stage
+from .phases import FORCED_ACTION, ForcedReason
 
 REJECTED_REASONS: tuple[str, ...] = ("min_green", "max_green")
+FORCED_REASONS: tuple[str, ...] = tuple(r.value for r in ForcedReason)
 LANE_ROLES: tuple[str, ...] = ("in", "out")
 POLICIES: tuple[str, ...] = ("model", "native", "random")
-# Modes in which a policy proposed an action; other modes log action_requested = null (D-013)
+# Modes in which a policy proposes an action at decision points; other modes log
+# action_requested = null and prob = 1.0 (D-013, D-016, D-020)
 REQUESTING_MODES: tuple[str, ...] = (Mode.MODEL.value, Mode.RANDOM.value)
+# Modes whose forced points must apply the forced action. Native and override run the native
+# program, which may change phase before min green (architecture: Quyết định còn mở).
+CONTROLLED_MODES: tuple[str, ...] = (Mode.MODEL.value, Mode.RANDOM.value, Mode.FALLBACK.value)
+_LIVE_RUN_ID = rf"^g\d+-{Stage.LIVE.value}-\d{{3,}}$"
 
 
 class SchemaError(ValueError):
@@ -46,6 +55,9 @@ SCHEMAS: dict[str, pa.Schema] = {
             _f("rejected_reason", pa.string(), nullable=True),
             _f("phase_index", pa.int16()),
             _f("green_elapsed", pa.int32(), unit="s"),
+            _f("forced_reason", pa.string(), nullable=True),
+            _f("applied_sim_time", pa.float64(), nullable=True, unit="s"),
+            _f("model_version", pa.string(), nullable=True),
         ]
     ),
     "lane_obs": pa.schema(
@@ -81,12 +93,14 @@ SCHEMAS: dict[str, pa.Schema] = {
             _f("run_id", pa.string()),
             _f("veh_id", pa.string()),
             _f("vtype", pa.string()),
-            _f("depart", pa.float64(), unit="s"),
-            _f("arrival", pa.float64(), unit="s"),
+            _f("depart", pa.float64(), nullable=True, unit="s"),
+            _f("arrival", pa.float64(), nullable=True, unit="s"),
             _f("duration", pa.float64(), unit="s"),
             _f("waiting_time", pa.float64(), unit="s"),
             _f("time_loss", pa.float64(), unit="s"),
             _f("route_length", pa.float64(), unit="m"),
+            _f("depart_delay", pa.float64(), unit="s"),
+            _f("finished", pa.bool_()),
         ]
     ),
     "run_meta": pa.schema(
@@ -109,6 +123,9 @@ SCHEMAS: dict[str, pa.Schema] = {
             _f("pod", pa.string(), nullable=True),
             _f("started_at", _UTC_MS),
             _f("finished_at", _UTC_MS),
+            _f("cooldown_s", pa.int32(), unit="s"),
+            _f("n_inserted", pa.int32()),
+            _f("n_pending_insert", pa.int32()),
         ]
     ),
     "dim_tls": pa.schema(
@@ -129,12 +146,23 @@ SCHEMAS: dict[str, pa.Schema] = {
             _f("length_m", pa.float32(), unit="m"),
             _f("detector_len_m", pa.float32(), unit="m"),
             _f("detector_id", pa.string()),
+            _f("detector_lanes", pa.list_(pa.string())),
         ]
     ),
 }
 
 BRONZE_TABLES: tuple[str, ...] = ("signal_decision", "lane_obs", "probe", "trip", "run_meta")
 STATIC_TABLES: tuple[str, ...] = ("dim_tls", "dim_lane")
+
+# Streaming events (D-033): the bronze row plus event_time (= sim_time) and replayed
+EVENT_TOPICS: tuple[str, ...] = ("lane_obs", "probe", "signal_decision")
+EVENT_FIELDS: tuple[pa.Field, ...] = (
+    _f("event_time", pa.int32(), unit="s"),
+    _f("replayed", pa.bool_()),
+)
+EVENT_SCHEMAS: dict[str, pa.Schema] = {
+    topic: pa.schema([*SCHEMAS[topic], *EVENT_FIELDS]) for topic in EVENT_TOPICS
+}
 
 
 def _require(table_name: str, rule: str, ok: pa.Array | pa.ChunkedArray) -> None:
@@ -158,19 +186,84 @@ def _between(col: pa.ChunkedArray, low: float, high: float) -> pa.ChunkedArray:
     return pc.and_(pc.greater_equal(col, low), pc.less_equal(col, high))
 
 
+def _implies(condition: pa.ChunkedArray, consequence: pa.ChunkedArray) -> pa.ChunkedArray:
+    return pc.or_(pc.invert(condition), consequence)
+
+
+def _expected_forced_reason(green_elapsed: pa.ChunkedArray) -> pa.ChunkedArray:
+    """Vectorized phases.forced_reason()."""
+    period, min_green, max_green = CONFIG.decision_period_s, CONFIG.min_green_s, CONFIG.max_green_s
+    null = pa.scalar(None, pa.string())
+    return pc.if_else(
+        pc.less(green_elapsed, min_green),
+        ForcedReason.MIN_GREEN.value,
+        pc.if_else(
+            pc.greater(pc.add(green_elapsed, period), max_green),
+            ForcedReason.MAX_GREEN.value,
+            null,
+        ),
+    )
+
+
 def _check_signal_decision(t: pa.Table) -> None:
     name = "signal_decision"
     _require(name, f"sim_time on the {CONFIG.decision_period_s} s grid", _on_grid(t["sim_time"]))
     _require(name, "mode is a known Mode", _in(t["mode"], [m.value for m in Mode]))
     _require(name, "action_applied in {0, 1}", _in(t["action_applied"], [0, 1]))
     _require(name, "action_requested in {0, 1}", _in(t["action_requested"], [0, 1]))
+    _require(name, f"forced_reason in {FORCED_REASONS}", _in(t["forced_reason"], FORCED_REASONS))
+    expected = _expected_forced_reason(t["green_elapsed"])
+    _require(
+        name,
+        "forced_reason follows green_elapsed: min_green below min green, max_green when "
+        "green_elapsed + 5 exceeds max green, null at decision points",
+        pc.and_(
+            pc.equal(pc.is_valid(expected), pc.is_valid(t["forced_reason"])),
+            pc.fill_null(pc.equal(expected, t["forced_reason"]), True),
+        ),
+    )
+    forced = pc.is_valid(t["forced_reason"])
     requesting = _in(t["mode"], REQUESTING_MODES)
     _require(
         name,
-        "action_requested set exactly when mode is model or random",
-        pc.equal(requesting, pc.is_valid(t["action_requested"])),
+        "action_requested set exactly at decision points of mode model or random",
+        pc.equal(pc.and_(requesting, pc.invert(forced)), pc.is_valid(t["action_requested"])),
     )
     _require(name, "prob in (0, 1]", pc.and_(pc.greater(t["prob"], 0), pc.less_equal(t["prob"], 1)))
+    _require(
+        name,
+        "prob is 1.0 at forced points and in modes without a policy",
+        _implies(pc.or_(forced, pc.invert(requesting)), pc.equal(t["prob"], 1.0)),
+    )
+    for reason, action in FORCED_ACTION.items():
+        _require(
+            name,
+            f"{reason.value} forces {action.name} in modes {CONTROLLED_MODES}",
+            _implies(
+                pc.and_(
+                    pc.fill_null(pc.equal(t["forced_reason"], reason.value), False),
+                    _in(t["mode"], CONTROLLED_MODES),
+                ),
+                pc.equal(t["action_applied"], int(action)),
+            ),
+        )
+    _require(
+        name,
+        "model_version set exactly when mode is model",
+        pc.equal(pc.equal(t["mode"], Mode.MODEL.value), pc.is_valid(t["model_version"])),
+    )
+    _require(
+        name,
+        "applied_sim_time is null outside live runs",
+        _implies(
+            pc.is_valid(t["applied_sim_time"]), pc.match_substring_regex(t["run_id"], _LIVE_RUN_ID)
+        ),
+    )
+    _require(
+        name,
+        "applied_sim_time >= sim_time",
+        pc.greater_equal(t["applied_sim_time"], pc.cast(t["sim_time"], pa.float64())),
+    )
     _require(
         name, f"rejected_reason in {REJECTED_REASONS}", _in(t["rejected_reason"], REJECTED_REASONS)
     )
@@ -202,6 +295,21 @@ def _check_lane_obs(t: pa.Table) -> None:
     _require(name, "vehicle_count >= 0", pc.greater_equal(t["vehicle_count"], 0))
 
 
+def _check_trip(t: pa.Table) -> None:
+    name = "trip"
+    _require(name, "depart_delay >= 0", pc.greater_equal(t["depart_delay"], 0))
+    _require(
+        name,
+        "finished exactly when arrival is set",
+        pc.equal(t["finished"], pc.is_valid(t["arrival"])),
+    )
+    _require(
+        name,
+        "a vehicle that arrived has departed",
+        _implies(pc.is_valid(t["arrival"]), pc.is_valid(t["depart"])),
+    )
+
+
 def _check_run_meta(t: pa.Table) -> None:
     name = "run_meta"
     _require(name, "stage is a known Stage", _in(t["stage"], [s.value for s in Stage]))
@@ -209,6 +317,13 @@ def _check_run_meta(t: pa.Table) -> None:
     _require(name, f"policy in {POLICIES}", _in(t["policy"], POLICIES))
     _require(name, "epsilon in [0, 1]", _between(t["epsilon"], 0, 1))
     _require(name, "n_teleports >= 0", pc.greater_equal(t["n_teleports"], 0))
+    _require(
+        name,
+        f"cooldown_s in [0, {CONFIG.cooldown_max_s}]",
+        _between(t["cooldown_s"], 0, CONFIG.cooldown_max_s),
+    )
+    _require(name, "n_inserted >= 0", pc.greater_equal(t["n_inserted"], 0))
+    _require(name, "n_pending_insert >= 0", pc.greater_equal(t["n_pending_insert"], 0))
 
 
 def _check_dim_tls(t: pa.Table) -> None:
@@ -216,13 +331,29 @@ def _check_dim_tls(t: pa.Table) -> None:
 
 
 def _check_dim_lane(t: pa.Table) -> None:
-    _require("dim_lane", f"role in {LANE_ROLES}", _in(t["role"], LANE_ROLES))
-    _require("dim_lane", "detector_len_m > 0", pc.greater(t["detector_len_m"], 0))
+    name = "dim_lane"
+    _require(name, f"role in {LANE_ROLES}", _in(t["role"], LANE_ROLES))
+    _require(
+        name,
+        f"detector_len_m in (0, {CONFIG.detector_max_len_m}]",
+        pc.and_(
+            pc.greater(t["detector_len_m"], 0),
+            pc.less_equal(t["detector_len_m"], CONFIG.detector_max_len_m),
+        ),
+    )
+    covered = [
+        lane in (lanes or ())
+        for lane, lanes in zip(
+            t["lane_id"].to_pylist(), t["detector_lanes"].to_pylist(), strict=True
+        )
+    ]
+    _require(name, "detector_lanes contains lane_id", pa.array(covered, type=pa.bool_()))
 
 
 _CHECKS: dict[str, Callable[[pa.Table], None]] = {
     "signal_decision": _check_signal_decision,
     "lane_obs": _check_lane_obs,
+    "trip": _check_trip,
     "run_meta": _check_run_meta,
     "dim_tls": _check_dim_tls,
     "dim_lane": _check_dim_lane,
@@ -246,25 +377,38 @@ def _schema_diff(expected: pa.Schema, actual: pa.Schema) -> str:
     return "; ".join(problems)
 
 
+def _check_columns(name: str, expected: pa.Schema, table: pa.Table) -> None:
+    diff = _schema_diff(expected, table.schema)
+    if diff:
+        raise SchemaError(f"{name}: {diff}")
+    for field in expected:
+        if not field.nullable and table[field.name].null_count:
+            raise SchemaError(f"{name}: column {field.name} must not contain nulls")
+
+
 def validate(table_name: str, table: pa.Table) -> None:
     """Raise SchemaError unless `table` matches the contract for `table_name` exactly."""
     if table_name not in SCHEMAS:
         raise SchemaError(f"unknown table {table_name!r}")
-    diff = _schema_diff(SCHEMAS[table_name], table.schema)
-    if diff:
-        raise SchemaError(f"{table_name}: {diff}")
-    for field in SCHEMAS[table_name]:
-        if not field.nullable and table[field.name].null_count:
-            raise SchemaError(f"{table_name}: column {field.name} must not contain nulls")
+    _check_columns(table_name, SCHEMAS[table_name], table)
     check = _CHECKS.get(table_name)
     if check:
         check(table)
 
 
-def describe() -> dict[str, list[dict[str, object]]]:
-    """Plain-JSON view of every schema, written to contracts/bronze_schema.json."""
+def validate_event(topic: str, events: pa.Table) -> None:
+    """Raise SchemaError unless `events` match the streaming event contract of `topic` (D-033)."""
+    if topic not in EVENT_SCHEMAS:
+        raise SchemaError(f"unknown event topic {topic!r}")
+    name = f"event {topic}"
+    _check_columns(name, EVENT_SCHEMAS[topic], events)
+    _require(name, "event_time equals sim_time", pc.equal(events["event_time"], events["sim_time"]))
+    validate(topic, events.drop_columns([f.name for f in EVENT_FIELDS]))
+
+
+def _describe(schemas: dict[str, pa.Schema]) -> dict[str, list[dict[str, object]]]:
     out: dict[str, list[dict[str, object]]] = {}
-    for name, schema in SCHEMAS.items():
+    for name, schema in schemas.items():
         out[name] = [
             {
                 "name": f.name,
@@ -275,3 +419,13 @@ def describe() -> dict[str, list[dict[str, object]]]:
             for f in schema
         ]
     return out
+
+
+def describe() -> dict[str, list[dict[str, object]]]:
+    """Plain-JSON view of every table schema, written to contracts/bronze_schema.json."""
+    return _describe(SCHEMAS)
+
+
+def describe_events() -> dict[str, list[dict[str, object]]]:
+    """Plain-JSON view of every event schema, written to contracts/event_schema.json."""
+    return _describe(EVENT_SCHEMAS)

@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pyarrow as pa
 import pytest
@@ -50,13 +50,17 @@ def test_layout_matches_bucket_layout() -> None:
         == "s3://bucket/bronze/lane_obs/generation=3/run_id=g3-collect-017"
     )
     assert (
-        lake.bronze_live_dir("signal_decision", date(2026, 11, 20))
-        == "s3://bucket/bronze/live/signal_decision/date=2026-11-20"
+        lake.bronze_live_dir("signal_decision", date(2026, 11, 20), "g3-live-002")
+        == "s3://bucket/bronze/live/signal_decision/date=2026-11-20/run_id=g3-live-002"
     )
     assert lake.silver_dir("lane_obs", 3) == "s3://bucket/silver/lane_obs/generation=3"
     assert lake.gold_dir("transitions", 3) == "s3://bucket/gold/transitions/generation=3"
     assert lake.model_dir("v3") == "s3://bucket/models/v3"
     assert lake.current_pointer() == "s3://bucket/models/current.json"
+    assert (
+        lake.history_pointer(datetime(2026, 11, 20, 8, 30, 5, tzinfo=UTC))
+        == "s3://bucket/models/history/2026-11-20T08:30:05Z.json"
+    )
     assert lake.streaming_checkpoints() == "s3://bucket/checkpoints/streaming"
     assert lake.results_csv() == "s3://bucket/reports/results.csv"
 
@@ -67,6 +71,10 @@ def test_layout_rejects_bad_names() -> None:
         lake.bronze_run_dir("transitions", 1, "g1-collect-000")
     with pytest.raises(ValueError):
         lake.bronze_run_dir("lane_obs", 1, "run-1")
+    with pytest.raises(ValueError):
+        lake.bronze_live_dir("lane_obs", date(2026, 11, 20), "g3-collect-002")
+    with pytest.raises(ValueError):
+        lake.history_pointer(datetime(2026, 11, 20, 8, 30, 5))
     with pytest.raises(ValueError):
         lake.model_dir("latest")
     with pytest.raises(ValueError):

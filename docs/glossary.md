@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-034 trong `docs/decisions-log.md`). Một số biến đã chốt nhưng **chưa có trong code**, vì còn chờ lần nâng hợp đồng (architecture: mục Bốn hợp đồng). Các biến đó được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-035 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -295,7 +295,7 @@ Tên ngắn của vùng bản đồ, ví dụ `dbp` (khu Điện Biên Phủ). B
 | `mid` | 1,0 |
 | `high` | 1,4 |
 
-Mức thứ tư, `shifted`, chỉ dùng cho thí nghiệm E8b: hệ số 1,0 nhưng hồ sơ lệch (giờ cao điểm lệch 30 phút, một hướng chính tăng 50%), giả lập một "thành phố" khác với dữ liệu đã học (D-032, chưa có trong code).
+Mức thứ tư, `shifted`, chỉ dùng cho thí nghiệm E8b: hệ số 1,0 nhưng hồ sơ lệch (giờ cao điểm lệch 30 phút, một hướng chính tăng 50%), giả lập một "thành phố" khác với dữ liệu đã học (D-032).
 
 `mix` là tên cơ cấu loại xe. Hiện chỉ có `hcm`: xe máy chiếm đa số, tỷ lệ cụ thể ghi trong `scenario.json`.
 
@@ -315,7 +315,7 @@ Bốn tập seed **không bao giờ trùng nhau**, để model không được t
 | Thu thập (`collect`) | 1–999 | Sinh dữ liệu học, sinh mới mỗi thế hệ |
 | Thi (`eval`) | 1001–1008 | 24 kịch bản cố định = 3 mức × 8 seed, dùng lại mỗi thế hệ |
 | Kiểm tra cuối (`test`) | 2001–2008 | Chỉ chạy **một lần** sau thế hệ cuối, để lấy con số báo cáo |
-| Live (`live`) | 3001–3999 | Các vòng của Live Simulator (D-022, chưa có trong code) |
+| Live (`live`) | 3001–3999 | Các vòng của Live Simulator (D-022) |
 
 ### 3.4. `scenario_id`
 
@@ -493,7 +493,7 @@ Model **đề nghị**, bộ điều khiển đèn **quyết định cuối cùn
 | `action_requested` | Hành động model (hoặc chính sách ngẫu nhiên) đề nghị. **null** khi không có ai đề nghị (native, fallback, override) |
 | `action_applied` | Hành động **thật sự xảy ra**. Đây là cột dùng để học |
 | `rejected_reason` | Lý do bộ điều khiển từ chối đề nghị: null (không từ chối), `min_green` hoặc `max_green` |
-| `forced_reason` | Mốc bị ép (mục 4.5): null ở điểm quyết định, `min_green` hoặc `max_green` ở mốc chỉ có một hành động hợp lệ (D-016, chưa có trong code) |
+| `forced_reason` | Mốc bị ép (mục 4.5): null ở điểm quyết định, `min_green` hoặc `max_green` ở mốc chỉ có một hành động hợp lệ (D-016) |
 
 Vì worker chỉ hỏi chính sách ở điểm quyết định, mà ở đó cả hai hành động đều hợp lệ, `rejected_reason` bình thường **luôn null**. Bộ điều khiển vẫn kiểm tra (bất biến 6); một giá trị khác null là dấu hiệu lỗi trong code. Lý do "chưa đủ min green" nay nằm ở `forced_reason` của mốc bị ép.
 
@@ -549,7 +549,7 @@ Trạng thái của một đèn trong Live Simulator:
 - **Một bước quá hạn**: đèn đang ở chương trình `rl` không đổi được sang native giữa chừng, nên Live Simulator tự chọn: KEEP nếu pha xanh còn ngắn hơn thời gian `duration` của pha đó trong chương trình native, ngược lại NEXT; ghi `mode = fallback` (D-020).
 - **FALLBACK**: sau **3 lần liên tiếp** không có phản hồi trong 200 ms, đèn về chương trình `native` tại biên pha xanh. Đèn vẫn gửi request thăm dò; **5 lần thành công liên tiếp** thì quay lại CLOUD.
 
-Live chạy với hệ số tăng tốc k ≤ 4, để 200 ms thật không quá 0,8 giây mô phỏng; lúc hành động thật sự được áp dụng ghi vào `applied_sim_time` (D-020, chưa có trong code).
+Live chạy với hệ số tăng tốc k ≤ 4, để 200 ms thật không quá 0,8 giây mô phỏng; lúc hành động thật sự được áp dụng ghi vào `applied_sim_time` (D-020).
 
 ---
 
@@ -663,7 +663,7 @@ r(τ) = − trung bình trên các pha xanh p của ( max queue_ratio trên các
 - Chỉ dùng làn có `role = "in"`.
 - Một làn do hai pha phục vụ được tính trong cả hai pha.
 
-**Tầng 2: reward của một bài học** (D-015, chưa có trong code). Bài học đi từ điểm quyết định t tới điểm quyết định kế tiếp t\_next, dài k = dt / 5 bước. Reward của nó cộng r tại **mọi** mốc trong (t, t\_next], mốc càng xa càng nhân nhỏ đi:
+**Tầng 2: reward của một bài học** (D-015, hàm `lesson_reward()`). Bài học đi từ điểm quyết định t tới điểm quyết định kế tiếp t\_next, dài k = dt / 5 bước. Reward của nó cộng r tại **mọi** mốc trong (t, t\_next], mốc càng xa càng nhân nhỏ đi:
 
 ```text
 R_t = r(t+5) + γ · r(t+10) + γ² · r(t+15) + … + γ^(k−1) · r(t_next)
@@ -673,7 +673,7 @@ Lý do: mỗi 5 giây có xe chờ đều phải bị tính phạt. Nếu chỉ 
 
 ### 7.2. Ví dụ từng bước: reward tại một mốc
 
-Đây là ca `architecture_example` trong `contracts/reward_vectors.json`. Đèn có 3 pha, `queue_ratio` đo lúc τ = 605:
+Đây là ca `architecture_example` trong `step_cases` của `contracts/reward_vectors.json`. Đèn có 3 pha, `queue_ratio` đo lúc τ = 605:
 
 | Pha | Làn vào và `queue_ratio` | max của pha |
 | --- | --- | --- |
@@ -693,11 +693,11 @@ Tiếp tục ví dụ dòng thời gian ở mục 4.6: NEXT lúc 600, quyết đ
 | 610 (bị ép) | 0,20; 0,30; 0,25 | −0,25 | γ = 0,9 | −0,225 |
 | 615 (quyết định kế) | 0,15; 0,30; 0,24 | −0,23 | γ² = 0,81 | −0,186 |
 
-Cộng lại: **R = −0,678, làm tròn −0,68**. Bài học là (state lúc 600, NEXT, −0,68, state lúc 615, dt = 15, `n_steps` = 3).
+Cộng lại: **R = −0,678, làm tròn −0,68**. Đây là ca `architecture_next_600_615` trong `lesson_cases` của `contracts/reward_vectors.json`; tệp này còn có các ca k = 1, 2 và 5 mà Spark `etl` phải tính đúng. Bài học là (state lúc 600, NEXT, −0,68, state lúc 615, dt = 15, `n_steps` = 3).
 
 ### 7.4. `REWARD_SPEC`
 
-Bốn tham số mô tả công thức, để Spark dựng đúng công thức mà không phải tự viết lại:
+Năm tham số mô tả công thức, cộng γ, để Spark dựng đúng công thức mà không phải tự viết lại. `REWARD_SPEC.as_dict()` trả cả sáu khóa:
 
 | Trường | Giá trị | Nghĩa |
 | --- | --- | --- |
@@ -705,8 +705,8 @@ Bốn tham số mô tả công thức, để Spark dựng đúng công thức m�
 | `phase_agg` | `max` | Gộp các làn trong một pha bằng max |
 | `tls_agg` | `mean` | Gộp các pha của một đèn bằng trung bình |
 | `sign` | −1 | Đổi dấu: hàng chờ là điều xấu |
-| `step_agg` | `discounted_sum` | Gộp các mốc của một bài học bằng tổng có chiết khấu (D-015, chưa có trong code) |
-| `gamma` | lấy từ `CONFIG.gamma` | Spark đọc qua `REWARD_SPEC.as_dict()`; không khai báo hằng số thứ hai (D-015, chưa có trong code) |
+| `step_agg` | `discounted_sum` | Gộp các mốc của một bài học bằng tổng có chiết khấu (D-015) |
+| `gamma` | lấy từ `CONFIG.gamma` | Spark đọc qua `REWARD_SPEC.as_dict()`; không khai báo hằng số thứ hai (D-015) |
 
 ### 7.5. Chiết khấu (γ, `discount`)
 
@@ -758,9 +758,9 @@ Spark dùng `n_green_phases ≥ 2` để chọn đèn đưa vào `transitions` (
 | `role` | string | | `in` (làn vào của đèn này) hoặc `out` (làn ra) | `in` |
 | `phases` | list<int16> | | Các pha xanh liên quan: với làn vào là pha cho xe trên làn này đi; với làn ra là pha cho xe đi vào làn này. Đánh số như `phase_index` | `[0]` |
 | `length_m` | float32 | m | Chiều dài làn | `66.86` |
-| `detector_len_m` | float32 | m | Chiều dài detector đặt trên làn (≤ 150) | `66.86` |
+| `detector_len_m` | float32 | m | Tổng chiều dài detector phủ, trong (0, 150] | `66.86` |
 | `detector_id` | string | | Mã detector E2 trong `detectors.add.xml` | |
-| `detector_lanes` | list<string> | | Các làn mà detector nhiều làn phủ, nối ngược dòng từ vạch dừng đến đủ 150 m (D-019, chưa có trong code) | `["-1162554504#0_0", "…"]` |
+| `detector_lanes` | list<string> | | Các làn mà detector nhiều làn phủ, nối ngược dòng từ vạch dừng đến đủ 150 m (D-019). Không rỗng và luôn chứa `lane_id` | `["-1162554504#0_0", "…"]` |
 
 **Khóa của bảng là cặp (`lane_id`, `tls_id`), không phải `lane_id` một mình.** Một làn nằm giữa hai ngã tư A và B có **hai dòng**:
 
@@ -809,11 +809,13 @@ Giống sổ nhật ký của tủ điều khiển đèn. Mỗi mốc 5 giây tr
 | `rejected_reason` | string | | **có** | null, `min_green` hoặc `max_green` |
 | `phase_index` | int16 | | | Pha xanh đang sáng, theo `green_phases()` (mục 5.1) |
 | `green_elapsed` | int32 | s | | Pha xanh đã sáng bao nhiêu giây |
-| `forced_reason` | string | | **có** | null ở điểm quyết định; `min_green` hoặc `max_green` ở mốc bị ép (D-016, chưa có trong code) |
-| `applied_sim_time` | | s | **có** | Lúc hành động thật sự được áp dụng ở Live; null ngoài Live (D-020, chưa có trong code) |
-| `model_version` | string | | **có** | Model đưa ra quyết định; null khi `mode` là `native`, `random`, `fallback` hoặc `override` (D-021, chưa có trong code) |
+| `forced_reason` | string | | **có** | null ở điểm quyết định; `min_green` hoặc `max_green` ở mốc bị ép (D-016). Luôn khớp `phases.forced_reason(green_elapsed)` |
+| `applied_sim_time` | float64 | s | **có** | Lúc hành động thật sự được áp dụng ở Live, ≥ `sim_time` và có thể lẻ giây; null ngoài run `live` (D-020, D-035) |
+| `model_version` | string | | **có** | Model của run hoặc của response; có giá trị **đúng khi** `mode` là `model`, kể cả ở mốc bị ép (D-021, D-035) |
 
-Ví dụ một dòng (các cột chưa có trong code không ghi):
+Luật kiểm thêm ở mốc bị ép (D-016, D-035): `action_requested` null và `prob` = 1,0; với `mode` là `model`, `random` hoặc `fallback`, `action_applied` phải đúng hành động bị ép (KEEP ở `min_green`, NEXT ở `max_green`). Dòng `native` và `override` không bị ràng buộc `action_applied`, vì native actuated có thể đổi pha trước 10 giây (architecture: Quyết định còn mở). Mọi dòng có `mode` là `native`, `fallback` hoặc `override` có `prob` = 1,0.
+
+Ví dụ một dòng (không ghi ba cột cuối: `forced_reason` = null, `applied_sim_time` = null, `model_version` = `v0`):
 
 | run\_id | sim\_time | tls\_id | mode | obs | action\_requested | action\_applied | prob | rejected\_reason | phase\_index | green\_elapsed |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -839,7 +841,7 @@ Giống dữ liệu GPS, nhưng do SUMO ghi. **Model không dùng** bảng này 
 
 ### 8.7. `trip`: mỗi dòng là một xe
 
-Trong code hiện tại, `trip` chỉ có xe đã tới đích. Theo D-018, bảng sẽ có **mọi xe được sinh ra**: đã tới đích, chưa tới đích khi run dừng, hoặc chưa chen được vào mạng. Lý do: nếu chỉ giữ xe đã tới đích, một chính sách gây kẹt sẽ giữ lại đúng những xe chờ lâu nhất trong mạng, nên thời gian chờ trung bình trông lại thấp hơn.
+Theo D-018, bảng có **mọi xe được sinh ra**: đã tới đích, chưa tới đích khi run dừng, hoặc chưa chen được vào mạng. Lý do: nếu chỉ giữ xe đã tới đích, một chính sách gây kẹt sẽ giữ lại đúng những xe chờ lâu nhất trong mạng, nên thời gian chờ trung bình trông lại thấp hơn.
 
 | Cột | Kiểu | Đơn vị | Ý nghĩa |
 | --- | --- | --- | --- |
@@ -852,8 +854,8 @@ Trong code hiện tại, `trip` chỉ có xe đã tới đích. Theo D-018, bả
 | `waiting_time` | float64 | s | Tổng thời gian gần như đứng yên |
 | `time_loss` | float64 | s | Thời gian mất so với chạy đúng tốc độ mong muốn |
 | `route_length` | float64 | m | Quãng đường đi |
-| `depart_delay` | | s | Xe phải chờ bao lâu mới chen được vào mạng (D-018, chưa có trong code) |
-| `finished` | | | Xe đã tới đích chưa khi run dừng (D-018, chưa có trong code) |
+| `depart_delay` | float64 | s | Xe phải chờ bao lâu mới chen được vào mạng, ≥ 0 (D-018) |
+| `finished` | bool | | Xe đã tới đích chưa khi run dừng; luôn bằng "`arrival` khác null" (D-018) |
 
 Thời gian chờ dùng cho KPI là **W = `waiting_time` + `depart_delay`**, để xe không chen được vào mạng vẫn bị tính chờ.
 
@@ -874,14 +876,14 @@ Thẻ lý lịch của run: chạy gì, bằng gì, mất bao lâu.
 | `route_seed`, `sumo_seed` | int32 | | Hai seed (mục 3.3) |
 | `epsilon` | float32 | | ε dùng trong run, trong [0, 1] |
 | `warmup_s` | int32 | | Thời gian warm-up (900) |
-| `duration_s` | int32 | | Tổng thời gian mô phỏng (4500) |
+| `duration_s` | int32 | | Thời gian mô phỏng không tính giai đoạn xả (4500); giai đoạn xả nằm ở `cooldown_s` (D-035) |
 | `n_teleports` | int32 | | Số lần teleport |
 | `sim_speed` | float32 | | Giây mô phỏng mỗi giây thật: đo tốc độ worker |
 | `pod` | string | **có** | Tên pod Kubernetes đã chạy run; null khi chạy trên laptop |
 | `started_at`, `finished_at` | timestamp | | Giờ thật bắt đầu và kết thúc |
-| `cooldown_s` | | | Thời gian giai đoạn xả thật sự chạy, tối đa 900 (D-018, chưa có trong code) |
-| `n_inserted` | | | Số xe đã vào mạng (D-018, chưa có trong code) |
-| `n_pending_insert` | | | Số xe còn chờ chèn vào mạng khi run dừng (D-018, chưa có trong code) |
+| `cooldown_s` | int32 | | Thời gian giai đoạn xả thật sự chạy, trong [0, 900] (D-018) |
+| `n_inserted` | int32 | | Số xe đã vào mạng (D-018) |
+| `n_pending_insert` | int32 | | Số xe còn chờ chèn vào mạng khi run dừng (D-018) |
 
 ### 8.9. Silver
 
@@ -899,7 +901,7 @@ Cùng các bảng bronze nhưng đã làm sạch: ép đúng kiểu, bỏ dòng 
 | `reward` | `lane_obs` tại mọi mốc trong (t, t\_next] (mục 7.1) | Điểm của hành động |
 | `next_state` | `obs` của điểm quyết định kế tiếp | Tình trạng sau khi hành động |
 | `dt` | t\_next − t | Độ dài bài học, giây |
-| `n_steps` | dt / 5 | Số bước 5 giây; Trainer nhân Q tương lai với γ^`n_steps` (D-015, chưa có trong code) |
+| `n_steps` | dt / 5 | Số bước 5 giây; Trainer nhân Q tương lai với γ^`n_steps` (D-015; cột của `transitions`, làm ở mốc 6) |
 | `mode`, `prob` | lúc t | Để lọc theo nguồn và ước lượng ngoài chính sách |
 | `source` | `sim` hoặc `live` | Bài học từ run mô phỏng hay từ log Live (thí nghiệm E8b chọn theo cột này) |
 
@@ -1004,7 +1006,7 @@ Một đường duy nhất: **`POST /v1/act`**. Đèn gửi state, nhận về h
 | `tls_id` | Đèn đang hỏi |
 | `state` | Vector state (mục 6), số hữu hạn |
 | `signature` | Chữ ký cách bên gửi tính state; phải khớp model đang nạp |
-| `sim_time` | Tùy chọn: thời gian mô phỏng của bên gửi, để so với hạn ghi đè `until_sim_time` (D-026, chưa có trong code) |
+| `sim_time` | Tùy chọn: thời gian mô phỏng của bên gửi, để so với hạn ghi đè `until_sim_time`; số nguyên ≥ 0 (D-026) |
 
 ### 10.2. Response
 
@@ -1132,8 +1134,9 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `detector_max_len_m` | 150 | Chiều dài tối đa của detector |
 | `warmup_s` | 900 | Thời gian warm-up |
 | `measure_s` | 3600 | Thời gian đo |
+| `cooldown_max_s` | 900 | Giai đoạn xả tối đa sau giây 4500 (D-018) |
 | `time_to_teleport_s` | 300 | Kẹt bao lâu thì bị teleport |
-| `demand_factors` | low 0,6; mid 1,0; high 1,4 | Hệ số lưu lượng |
+| `demand_factors` | low 0,6; mid 1,0; high 1,4; shifted 1,0 | Hệ số lưu lượng; `shifted` chỉ cho E8b (D-032) |
 | `epsilon_first` | 0,30 | ε thế hệ 1 |
 | `epsilon_step` | 0,05 | ε giảm mỗi thế hệ |
 | `epsilon_min` | 0,05 | ε tối thiểu |
@@ -1204,27 +1207,14 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 
 ## 16. Biến đã chốt nhưng chưa có trong code
 
-Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng **chưa có trong code**. Chúng sẽ có sau lần nâng hợp đồng (một PR `make contracts`, làm trước mốc 3) hoặc khi làm mốc tương ứng. Kiểu dữ liệu chính xác chốt trong PR đó.
+Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng **chưa có trong code**, vì thuộc bảng gold hoặc Postgres mà `intellilight_core` chưa định nghĩa. Chúng sẽ có khi làm mốc tương ứng. Mọi biến khác của D-015..D-033 đã có trong `intellilight_core` sau lần nâng hợp đồng.
 
-| Biến | Bảng hoặc nơi | Nghĩa | Quyết định |
-| --- | --- | --- | --- |
-| `source` | `transitions` | `sim` hoặc `live`: bài học từ run mô phỏng hay từ log Live | Thay đổi 3 của nhánh Live, D-032 |
-| `Stage.LIVE` trong `SEED_RANGES` | `intellilight_core.ids` | Khoảng seed 3001–3999 cho Live | D-022 |
-| `shifted` | `Demand` | Mức lưu lượng có hồ sơ lệch, chỉ cho E8b, ví dụ `dbp-shifted-hcm-r3001` | D-032 |
-| `event_schema.json` | `contracts/` | Schema sự kiện streaming: bronze + `event_time` + `replayed` | D-033 |
-| `models/history/` | data lake | Các bản `current.json` cũ | D-025 |
-| `n_steps` | `transitions` | k = dt / 5, số bước 5 giây gộp trong một bài học | D-015 |
-| `step_agg` | `REWARD_SPEC` | `discounted_sum`: reward là tổng có chiết khấu mọi mốc trong (t, t\_next] | D-015 |
-| `forced_reason` | `signal_decision` | null, `min_green`, `max_green`: mốc chỉ có một hành động hợp lệ, không hỏi model | D-016 |
-| `depart_delay` | `trip` | Xe phải chờ bao lâu mới chen được vào mạng | D-018 |
-| `finished` | `trip` | Xe đã tới đích chưa khi run dừng | D-018 |
-| `n_inserted`, `n_pending_insert`, `cooldown_s` | `run_meta` | Số xe đã vào mạng; số xe còn chờ vào; thời gian giai đoạn xả | D-018 |
-| `detector_lanes` | `dim_lane` | Danh sách làn mà một detector nhiều làn phủ | D-019 |
-| `applied_sim_time` | `signal_decision` | Lúc hành động thật sự được áp dụng ở Live (có thể trễ so với `sim_time`) | D-020 |
-| `model_version` | `signal_decision` | Model nào đưa ra quyết định này | D-021 |
-| `discounted_return` | `run_kpi` | Return có chiết khấu thực nghiệm, để so với FQE | D-024 |
-| `until_sim_time` | `overrides` | Hạn ghi đè theo thời gian mô phỏng | D-026 |
-| `sim_time` | request `POST /v1/act` | Thời gian mô phỏng của bên gửi (tùy chọn) | D-026 |
+| Biến | Bảng hoặc nơi | Nghĩa | Quyết định | Mốc |
+| --- | --- | --- | --- | --- |
+| `source` | `transitions` | `sim` hoặc `live`: bài học từ run mô phỏng hay từ log Live | Thay đổi 3 của nhánh Live, D-032 | 6, 11 |
+| `n_steps` | `transitions` | k = dt / 5, số bước 5 giây gộp trong một bài học | D-015 | 6 |
+| `discounted_return` | `run_kpi` | Return có chiết khấu thực nghiệm, để so với FQE | D-024 | 6, 11 |
+| `until_sim_time` | `overrides` | Hạn ghi đè theo thời gian mô phỏng | D-026 | 9, 11 |
 
 ---
 

@@ -10,6 +10,7 @@ class Demand(StrEnum):
     LOW = "low"
     MID = "mid"
     HIGH = "high"
+    SHIFTED = "shifted"  # E8b only (D-032)
 
 
 class Stage(StrEnum):
@@ -33,9 +34,10 @@ SEED_RANGES: dict[Stage, range] = {
     Stage.COLLECT: range(1, 1000),
     Stage.EVAL: range(1001, 1009),
     Stage.TEST: range(2001, 2009),
+    Stage.LIVE: range(3001, 4000),  # D-022
 }
 
-_SCENARIO_RE = re.compile(r"^([a-z0-9]+)-(low|mid|high)-([a-z0-9]+)-r(\d+)$")
+_SCENARIO_RE = re.compile(r"^([a-z0-9]+)-(low|mid|high|shifted)-([a-z0-9]+)-r(\d+)$")
 _RUN_RE = re.compile(r"^g(\d+)-(collect|eval|test|live)-(\d{3,})$")
 
 

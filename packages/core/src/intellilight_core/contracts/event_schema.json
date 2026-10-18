@@ -1,0 +1,248 @@
+{
+  "lane_obs": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sim_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "lane_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "jam_length_m",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "detector_len_m",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "queue_ratio",
+      "nullable": false,
+      "type": "float",
+      "unit": null
+    },
+    {
+      "name": "occupancy",
+      "nullable": false,
+      "type": "float",
+      "unit": "percent"
+    },
+    {
+      "name": "mean_speed",
+      "nullable": true,
+      "type": "float",
+      "unit": "m/s"
+    },
+    {
+      "name": "vehicle_count",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "event_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "replayed",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    }
+  ],
+  "probe": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sim_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "veh_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "vtype",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "edge_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "lane_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "pos",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "speed",
+      "nullable": false,
+      "type": "float",
+      "unit": "m/s"
+    },
+    {
+      "name": "x",
+      "nullable": false,
+      "type": "double",
+      "unit": "m"
+    },
+    {
+      "name": "y",
+      "nullable": false,
+      "type": "double",
+      "unit": "m"
+    },
+    {
+      "name": "event_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "replayed",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    }
+  ],
+  "signal_decision": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sim_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "mode",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "obs",
+      "nullable": false,
+      "type": "list<item: float>",
+      "unit": null
+    },
+    {
+      "name": "action_requested",
+      "nullable": true,
+      "type": "int8",
+      "unit": null
+    },
+    {
+      "name": "action_applied",
+      "nullable": false,
+      "type": "int8",
+      "unit": null
+    },
+    {
+      "name": "prob",
+      "nullable": false,
+      "type": "float",
+      "unit": null
+    },
+    {
+      "name": "rejected_reason",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "phase_index",
+      "nullable": false,
+      "type": "int16",
+      "unit": null
+    },
+    {
+      "name": "green_elapsed",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "forced_reason",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "applied_sim_time",
+      "nullable": true,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "model_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "event_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "replayed",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    }
+  ]
+}

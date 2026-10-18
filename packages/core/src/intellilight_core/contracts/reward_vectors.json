@@ -3,9 +3,11 @@
     "lane_role": "in",
     "phase_agg": "max",
     "tls_agg": "mean",
-    "sign": -1
+    "sign": -1,
+    "step_agg": "discounted_sum",
+    "gamma": 0.9
   },
-  "cases": [
+  "step_cases": [
     {
       "name": "architecture_example",
       "queue_ratio": {
@@ -98,6 +100,272 @@
         ]
       ],
       "expected": -0.25
+    }
+  ],
+  "lesson_cases": [
+    {
+      "name": "architecture_next_600_615",
+      "t": 600,
+      "t_next": 615,
+      "n_steps": 3,
+      "phase_lanes": [
+        [
+          "a1",
+          "a2"
+        ],
+        [
+          "b1"
+        ],
+        [
+          "c1",
+          "c2"
+        ]
+      ],
+      "steps": [
+        {
+          "sim_time": 605,
+          "queue_ratio": {
+            "a1": 0.25,
+            "a2": 0.1,
+            "b1": 0.35,
+            "c1": 0.2,
+            "c2": 0.05
+          }
+        },
+        {
+          "sim_time": 610,
+          "queue_ratio": {
+            "a1": 0.2,
+            "a2": 0.2,
+            "b1": 0.3,
+            "c1": 0.25,
+            "c2": 0.1
+          }
+        },
+        {
+          "sim_time": 615,
+          "queue_ratio": {
+            "a1": 0.15,
+            "a2": 0.05,
+            "b1": 0.3,
+            "c1": 0.1,
+            "c2": 0.24
+          }
+        }
+      ],
+      "expected": -0.6779666666666667
+    },
+    {
+      "name": "architecture_keep_615_620",
+      "t": 615,
+      "t_next": 620,
+      "n_steps": 1,
+      "phase_lanes": [
+        [
+          "a1",
+          "a2"
+        ],
+        [
+          "b1"
+        ],
+        [
+          "c1",
+          "c2"
+        ]
+      ],
+      "steps": [
+        {
+          "sim_time": 620,
+          "queue_ratio": {
+            "a1": 0.1,
+            "a2": 0.0,
+            "b1": 0.3,
+            "c1": 0.2,
+            "c2": 0.2
+          }
+        }
+      ],
+      "expected": -0.2
+    },
+    {
+      "name": "two_steps",
+      "t": 700,
+      "t_next": 710,
+      "n_steps": 2,
+      "phase_lanes": [
+        [
+          "a1",
+          "a2"
+        ],
+        [
+          "b1"
+        ],
+        [
+          "c1",
+          "c2"
+        ]
+      ],
+      "steps": [
+        {
+          "sim_time": 705,
+          "queue_ratio": {
+            "a1": 0.25,
+            "a2": 0.1,
+            "b1": 0.35,
+            "c1": 0.2,
+            "c2": 0.05
+          }
+        },
+        {
+          "sim_time": 710,
+          "queue_ratio": {
+            "a1": 0.2,
+            "a2": 0.2,
+            "b1": 0.3,
+            "c1": 0.25,
+            "c2": 0.1
+          }
+        }
+      ],
+      "expected": -0.49166666666666664
+    },
+    {
+      "name": "long_transition_k5",
+      "t": 600,
+      "t_next": 625,
+      "n_steps": 5,
+      "phase_lanes": [
+        [
+          "a1",
+          "a2"
+        ],
+        [
+          "b1"
+        ],
+        [
+          "c1",
+          "c2"
+        ]
+      ],
+      "steps": [
+        {
+          "sim_time": 605,
+          "queue_ratio": {
+            "a1": 0.25,
+            "a2": 0.1,
+            "b1": 0.35,
+            "c1": 0.2,
+            "c2": 0.05
+          }
+        },
+        {
+          "sim_time": 610,
+          "queue_ratio": {
+            "a1": 0.2,
+            "a2": 0.2,
+            "b1": 0.3,
+            "c1": 0.25,
+            "c2": 0.1
+          }
+        },
+        {
+          "sim_time": 615,
+          "queue_ratio": {
+            "a1": 0.15,
+            "a2": 0.05,
+            "b1": 0.3,
+            "c1": 0.1,
+            "c2": 0.24
+          }
+        },
+        {
+          "sim_time": 620,
+          "queue_ratio": {
+            "a1": 0.1,
+            "a2": 0.0,
+            "b1": 0.3,
+            "c1": 0.2,
+            "c2": 0.2
+          }
+        },
+        {
+          "sim_time": 625,
+          "queue_ratio": {
+            "a1": 0.05,
+            "a2": 0.0,
+            "b1": 0.25,
+            "c1": 0.2,
+            "c2": 0.0
+          }
+        }
+      ],
+      "expected": -0.9331166666666667
+    },
+    {
+      "name": "two_steps_shared_lane",
+      "t": 800,
+      "t_next": 810,
+      "n_steps": 2,
+      "phase_lanes": [
+        [
+          "shared",
+          "x"
+        ],
+        [
+          "shared",
+          "y"
+        ]
+      ],
+      "steps": [
+        {
+          "sim_time": 805,
+          "queue_ratio": {
+            "shared": 0.6,
+            "x": 0.2,
+            "y": 0.1
+          }
+        },
+        {
+          "sim_time": 810,
+          "queue_ratio": {
+            "shared": 0.4,
+            "x": 0.5,
+            "y": 0.0
+          }
+        }
+      ],
+      "expected": -1.005
+    },
+    {
+      "name": "two_steps_empty",
+      "t": 900,
+      "t_next": 910,
+      "n_steps": 2,
+      "phase_lanes": [
+        [
+          "a"
+        ],
+        [
+          "b"
+        ]
+      ],
+      "steps": [
+        {
+          "sim_time": 905,
+          "queue_ratio": {
+            "a": 0.0,
+            "b": 0.0
+          }
+        },
+        {
+          "sim_time": 910,
+          "queue_ratio": {
+            "a": 0.0,
+            "b": 0.0
+          }
+        }
+      ],
+      "expected": 0.0
     }
   ]
 }

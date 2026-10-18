@@ -1,8 +1,11 @@
 import pytest
 
 from intellilight_core.phases import (
+    FORCED_ACTION,
     Action,
+    ForcedReason,
     first_decision_time,
+    forced_reason,
     green_phases,
     label_action,
     on_grid,
@@ -45,9 +48,46 @@ def test_on_grid(t: int, expected: bool) -> None:
 
 
 @pytest.mark.parametrize(
-    ("green_start", "decision"), [(604, 605), (605, 605), (606, 610), (609, 610), (610, 610)]
+    ("elapsed", "reason"),
+    [
+        (0, ForcedReason.MIN_GREEN),
+        (1, ForcedReason.MIN_GREEN),
+        (9, ForcedReason.MIN_GREEN),
+        (10, None),
+        (11, None),
+        (115, None),
+        (116, ForcedReason.MAX_GREEN),
+        (120, ForcedReason.MAX_GREEN),
+    ],
 )
-def test_first_decision_time_is_first_grid_point_in_new_green(
+def test_forced_reason(elapsed: int, reason: ForcedReason | None) -> None:
+    # D-016: a decision point needs NEXT valid (>= min green) and KEEP valid (+5 <= max green)
+    assert forced_reason(elapsed) == reason
+
+
+def test_forced_reason_rejects_negative_elapsed() -> None:
+    with pytest.raises(ValueError):
+        forced_reason(-1)
+
+
+def test_forced_action() -> None:
+    assert FORCED_ACTION[ForcedReason.MIN_GREEN] is Action.KEEP
+    assert FORCED_ACTION[ForcedReason.MAX_GREEN] is Action.NEXT
+
+
+@pytest.mark.parametrize(
+    ("green_start", "decision"),
+    [
+        (604, 615),  # architecture "Ví dụ số": NEXT at 600, green at 604, next decision 615
+        (611, 625),  # 11 s transition: 615 and 620 forced, dt = 25
+        (605, 615),
+        (600, 610),
+        (606, 620),
+    ],
+)
+def test_first_decision_time_is_first_grid_point_past_min_green(
     green_start: int, decision: int
 ) -> None:
     assert first_decision_time(green_start) == decision
+    assert forced_reason(decision - green_start) is None
+    assert forced_reason(decision - 5 - green_start) is ForcedReason.MIN_GREEN
