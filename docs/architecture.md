@@ -833,7 +833,7 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 
 | # | Mốc | Tuần | Người | Xong khi |
 | --- | --- | --- | --- | --- |
-| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10:** D-014..D-035 đã chốt; lần nâng hợp đồng xong, 253 test, PR chờ nhóm duyệt |
+| 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10: xong.** D-001..D-035 đã chốt; lần nâng hợp đồng merge vào `dev` (PR #3), 253 test; nhóm đã duyệt hợp đồng |
 | 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do |
 | 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở) |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU |
