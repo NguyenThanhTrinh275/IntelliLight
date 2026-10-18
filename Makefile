@@ -1,4 +1,8 @@
-.PHONY: sync test lint format contracts
+.PHONY: sync test lint format contracts map-static map-check
+
+MAP ?= dbp
+# Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
+export INTELLILIGHT_LAKE_URL ?= file://$(CURDIR)/data
 
 sync:
 	uv sync
@@ -16,3 +20,10 @@ format:
 
 contracts:
 	uv run python -m intellilight_core.contracts --write
+
+map-static:
+	uv run python -m intellilight_sim_worker.scenario static --map $(MAP)
+
+map-check:
+	uv run python -m intellilight_sim_worker.scenario check --map $(MAP) --demand high \
+		--seeds 1001-1008 --report experiments/m2_map/$(MAP)
