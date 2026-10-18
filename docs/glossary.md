@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-035 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-036 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -89,7 +89,7 @@ Tên biến trong dự án theo quy ước cố định. Nắm bảng dưới đ
 Mọi biến trong tài liệu này nằm đâu đó trên đường đi sau. Khi gặp một tên lạ, hãy tự hỏi: nó sinh ra ở bước nào?
 
 ```text
- net.xml (bản đồ)     scenarios.yaml (lưu lượng)
+ net.xml (bản đồ)     scenarios.toml (lưu lượng)
         │                     │
         ▼                     ▼
  ┌─────────────────────────────────────┐
@@ -1136,6 +1136,7 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `measure_s` | 3600 | Thời gian đo |
 | `cooldown_max_s` | 900 | Giai đoạn xả tối đa sau giây 4500 (D-018) |
 | `time_to_teleport_s` | 300 | Kẹt bao lâu thì bị teleport |
+| `map_max_teleport_share` | 0,01 | Ngưỡng teleport của run native mức `high` khi kiểm bản đồ (mốc 2, D-036) |
 | `demand_factors` | low 0,6; mid 1,0; high 1,4; shifted 1,0 | Hệ số lưu lượng; `shifted` chỉ cho E8b (D-032) |
 | `epsilon_first` | 0,30 | ε thế hệ 1 |
 | `epsilon_step` | 0,05 | ε giảm mỗi thế hệ |

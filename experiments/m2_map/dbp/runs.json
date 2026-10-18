@@ -1,0 +1,187 @@
+[
+  {
+    "scenario_id": "dbp-high-hcm-r1001",
+    "sumo_seed": 1001,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 0,
+    "teleports_by_reason": {
+      "jam": 0,
+      "yield": 0,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {},
+    "teleport_share": 0.0,
+    "arrival_share": 1.0,
+    "drained_at_s": 4838.0,
+    "mean_wait_s": 65.00335248491812,
+    "wall_s": 3.1,
+    "passed": true
+  },
+  {
+    "scenario_id": "dbp-high-hcm-r1002",
+    "sumo_seed": 1002,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 0,
+    "teleports_by_reason": {
+      "jam": 0,
+      "yield": 0,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {},
+    "teleport_share": 0.0,
+    "arrival_share": 1.0,
+    "drained_at_s": 4802.0,
+    "mean_wait_s": 80.62312266590061,
+    "wall_s": 3.4,
+    "passed": true
+  },
+  {
+    "scenario_id": "dbp-high-hcm-r1003",
+    "sumo_seed": 1003,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 2,
+    "teleports_by_reason": {
+      "jam": 1,
+      "yield": 1,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {
+      "5778300406": 1,
+      "411925926": 1
+    },
+    "teleport_share": 0.0005745475438092502,
+    "arrival_share": 1.0,
+    "drained_at_s": 5076.0,
+    "mean_wait_s": 121.53092502154554,
+    "wall_s": 4.0,
+    "passed": true
+  },
+  {
+    "scenario_id": "dbp-high-hcm-r1004",
+    "sumo_seed": 1004,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 2,
+    "teleports_by_reason": {
+      "jam": 0,
+      "yield": 1,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {
+      "411926415": 1
+    },
+    "teleport_share": 0.0005745475438092502,
+    "arrival_share": 1.0,
+    "drained_at_s": 4784.0,
+    "mean_wait_s": 67.55834243033611,
+    "wall_s": 3.2,
+    "passed": true
+  },
+  {
+    "scenario_id": "dbp-high-hcm-r1005",
+    "sumo_seed": 1005,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 0,
+    "teleports_by_reason": {
+      "jam": 0,
+      "yield": 0,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {},
+    "teleport_share": 0.0,
+    "arrival_share": 1.0,
+    "drained_at_s": 4788.0,
+    "mean_wait_s": 84.97864406779661,
+    "wall_s": 3.4,
+    "passed": true
+  },
+  {
+    "scenario_id": "dbp-high-hcm-r1006",
+    "sumo_seed": 1006,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 2,
+    "teleports_by_reason": {
+      "jam": 0,
+      "yield": 2,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {
+      "5778300406": 2
+    },
+    "teleport_share": 0.0005745475438092502,
+    "arrival_share": 1.0,
+    "drained_at_s": 4850.0,
+    "mean_wait_s": 83.8854898017811,
+    "wall_s": 3.3,
+    "passed": true
+  },
+  {
+    "scenario_id": "dbp-high-hcm-r1007",
+    "sumo_seed": 1007,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 0,
+    "teleports_by_reason": {
+      "jam": 0,
+      "yield": 0,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {},
+    "teleport_share": 0.0,
+    "arrival_share": 1.0,
+    "drained_at_s": 5138.0,
+    "mean_wait_s": 102.38278655558747,
+    "wall_s": 3.7,
+    "passed": true
+  },
+  {
+    "scenario_id": "dbp-high-hcm-r1008",
+    "sumo_seed": 1008,
+    "n_loaded": 3481,
+    "n_inserted": 3481,
+    "n_arrived": 3481,
+    "n_running_at_end": 0,
+    "n_pending_insert": 0,
+    "teleports": 2,
+    "teleports_by_reason": {
+      "jam": 1,
+      "yield": 1,
+      "wrongLane": 0
+    },
+    "teleports_by_node": {
+      "411918581": 2
+    },
+    "teleport_share": 0.0005745475438092502,
+    "arrival_share": 1.0,
+    "drained_at_s": 5067.0,
+    "mean_wait_s": 115.3114478598104,
+    "wall_s": 3.9,
+    "passed": true
+  }
+]

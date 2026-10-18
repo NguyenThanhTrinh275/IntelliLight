@@ -35,6 +35,8 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - `make lint` – ruff check và format.
 - `make contracts` – sinh lại các tệp golden của hợp đồng; `make test` báo đỏ nếu tệp golden cũ.
 - `make sim-smoke` – chạy kịch bản SUMO nhỏ 2–3 đèn trong vài giây.
+- `make map-static MAP=<map>` – dựng `static/<map>/` (detector, `dim_tls`, `dim_lane`, bindings) vào lake.
+- `make map-check MAP=<map>` – chạy native mức `high` trên 8 kịch bản thi và sinh `experiments/m2_map/<map>/report.md`.
 - `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop.
 - `make gen G=<n>` – chạy một thế hệ trên kind/EKS.
 
