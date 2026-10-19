@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-036 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-037 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -242,6 +242,7 @@ Detector là cảm biến ảo đặt trên làn, giống vòng từ hoặc came
 - **Detector làn vào**: phủ từ vạch dừng ngược lên, dài bằng chiều dài làn, **tối đa 150 m**.
 - **Detector làn ra**: phủ từ đầu làn (ngay sau ngã tư) xuôi xuống, tối đa 150 m.
 - **Chu kỳ**: tổng hợp số liệu mỗi 5 giây.
+- **Chiều dài**: khi detector nối qua nhiều làn liên tiếp (D-019), SUMO tính cả làn nội bộ của các nút nằm giữa, nên `detector_len_m` cũng tính phần đó (D-037).
 
 Mỗi lần đọc, detector trả về:
 
@@ -271,7 +272,7 @@ Các con số này vào bảng `lane_obs` (mục 8.4).
 
 | Tên | Nghĩa |
 | --- | --- |
-| `libsumo` | Chạy SUMO ngay trong tiến trình Python; nhanh, dùng cho mọi run |
+| `libsumo` | Chạy SUMO ngay trong tiến trình Python; nhanh, dùng cho mọi run. Nạp từ `$SUMO_HOME/tools` của chính bản SUMO đã cài, không cài gói riêng (D-037) |
 | TraCI | Giao thức điều khiển SUMO qua socket; chậm hơn, không dùng |
 | `--fcd-output` | Output vị trí từng xe mỗi giây; thành bảng `probe` |
 | `--tripinfo-output` | Output thông tin từng chuyến; thành bảng `trip` |
@@ -779,7 +780,7 @@ Ghép dữ liệu chỉ theo `lane_id` thì hàng chờ của B bị tính nhầ
 | `sim_time` | int32 | s | | Mốc lưới; số đo của khoảng (sim\_time − 5, sim\_time] |
 | `lane_id` | string | | | Làn nào |
 | `tls_id` | string | | | Đèn nào (ghép với `dim_lane` theo cả hai cột) |
-| `jam_length_m` | float32 | m | | Chiều dài hàng chờ, ≥ 0 |
+| `jam_length_m` | float32 | m | | Hàng chờ dài nhất detector thấy trong khoảng 5 giây, ≥ 0 (D-037) |
 | `detector_len_m` | float32 | m | | Chiều dài detector, > 0 |
 | `queue_ratio` | float32 | | | `jam_length_m / detector_len_m`, trong [0, 1]. Worker tính sẵn bằng `features` |
 | `occupancy` | float32 | % | | 0–100, **giữ đơn vị gốc của SUMO** (D-012). `features` mới chia 100 |
@@ -792,9 +793,11 @@ Ví dụ một dòng:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | g1-collect-017 | 605 | -1162554504#0\_0 | 411925946 | 20.0 | 66.86 | 0.299 | 35.0 | 4.4 | 6 |
 
+Theo D-037: mỗi mốc lưới, từ giây 5 tới lúc run dừng (gồm warm-up và giai đoạn xả), có một dòng cho **mọi** dòng (`lane_id`, `tls_id`) của `dim_lane`, cả `in` lẫn `out`, kể cả của đèn một pha xanh. Reward và mức ùn tắc chỉ dùng dòng `in` khi ghép với `dim_lane`.
+
 ### 8.5. `signal_decision`: mỗi dòng là một đèn tại một mốc lưới trong pha xanh
 
-Giống sổ nhật ký của tủ điều khiển đèn. Mỗi mốc 5 giây trong pha xanh có một dòng, dù là điểm quyết định hay mốc bị ép (mục 4.5).
+Giống sổ nhật ký của tủ điều khiển đèn. Mỗi mốc 5 giây trong pha xanh có một dòng, dù là điểm quyết định hay mốc bị ép (mục 4.5). Đèn chỉ có một pha xanh không có dòng nào, vì không dựng được `obs`; mốc lưới cuối của run cũng không có dòng, vì không còn bước kế để biết hành động (D-037).
 
 | Cột | Kiểu | Đơn vị | Null? | Ý nghĩa |
 | --- | --- | --- | --- | --- |
@@ -825,7 +828,7 @@ Ví dụ một dòng (không ghi ba cột cuối: `forced_reason` = null, `appli
 
 ### 8.6. `probe`: mỗi dòng là một xe tại một giây
 
-Giống dữ liệu GPS, nhưng do SUMO ghi. **Model không dùng** bảng này để quyết định; nó chỉ dùng để chấm điểm (`node_delay`). Đây là bảng lớn nhất, khoảng 2,9 triệu dòng mỗi run.
+Giống dữ liệu GPS, nhưng do SUMO ghi. **Model không dùng** bảng này để quyết định; nó chỉ dùng để chấm điểm (`node_delay`). Chỉ ghi từ giây 900. Đo ở mốc 3 trên `dbp`: 0,18–0,73 triệu dòng mỗi run tùy mức lưu lượng, cùng cỡ với `lane_obs`.
 
 | Cột | Kiểu | Đơn vị | Ý nghĩa |
 | --- | --- | --- | --- |

@@ -15,7 +15,8 @@ Tài liệu chính:
 | --- | --- | --- |
 | 1 | Repo, Makefile, khung test, bốn hợp đồng trong `packages/core` | Xong |
 | 2 | Bản đồ `dbp` 56 đèn chạy được: detector, lưu lượng xe, kiểm teleport | Xong ([báo cáo](experiments/m2_map/dbp/report.md)) |
-| 3 | Một run native ghi đủ 5 bảng bronze | Chưa làm |
+| 3 | Một run native ghi đủ 5 bảng bronze | Xong phần code và số đo ([báo cáo](experiments/m3_run/dbp/report.md)); chờ nhóm chốt lý do cần cloud |
+| 4 | Kiểm tra tài khoản AWS | Chưa làm |
 
 ## Cài đặt (một lần)
 
@@ -90,6 +91,16 @@ make map-check                       # 8 run native mức high, seed 1001–1008
 # → experiments/m2_map/dbp/report.md
 ```
 
+**Chạy một run native và ghi 5 bảng bronze** (mốc 3, khoảng 10–15 giây):
+
+```bash
+make run-native                      # dbp, mức mid, seed 1 → data/bronze/<bảng>/generation=0/run_id=g0-collect-000/
+make run-measure                     # 6 run đo số dòng và thời gian → experiments/m3_run/dbp/report.md
+make sim-smoke                       # test trọn vòng trên bản đồ 2 đèn, vài giây
+```
+
+Worker dùng `libsumo` của chính bản SUMO đã cài (nạp từ `$SUMO_HOME/tools`), không cần cài thêm gói Python. Trên Kubernetes, mỗi pod chạy `python -m intellilight_sim_worker.worker run --generation <g>` và đọc dòng manifest theo `JOB_COMPLETION_INDEX`.
+
 **Xem mô phỏng bằng giao diện SUMO** (chạy `make map-check` hoặc lệnh `scenario` trước để có kịch bản):
 
 ```bash
@@ -115,7 +126,7 @@ Mức gốc hiện tại (2400 xe mỗi giờ) đã được hiệu chỉnh: m�
 
 ```text
 packages/core/        hợp đồng dùng chung: schema bronze, state, reward, model, lưu trữ fsspec
-services/sim-worker/  Scenario Builder (đã có); bộ điều khiển đèn, worker, Live Simulator (sắp làm)
+services/sim-worker/  Scenario Builder, Simulation Worker chạy native (đã có); bộ điều khiển đèn, Live Simulator (sắp làm)
 services/spark-jobs/  etl, analytics, streaming (chưa làm)
 services/trainer/     Discrete CQL và lệnh promote (chưa làm)
 services/policy-service/  FastAPI POST /v1/act (chưa làm)
@@ -139,3 +150,4 @@ docs/                 kiến trúc, nhật ký quyết định, từ điển
 | `set INTELLILIGHT_LAKE_URL` | Chạy qua `make`, hoặc `export INTELLILIGHT_LAKE_URL=file://$PWD/data` |
 | `StaleScenario: ... rerun with --force` | `scenarios.toml` đã đổi; thêm `--force` để sinh lại kịch bản |
 | Test có chữ `skipped` | Máy chưa có SUMO; các test cần SUMO tự bỏ qua, cài SUMO để chạy đủ |
+| `libsumo not importable` | SUMO cài thiếu `libsumo` hoặc `SUMO_HOME` sai; bản apt của PPA `sumo/stable` có sẵn `libsumo` trong `$SUMO_HOME/tools/libsumo` |
