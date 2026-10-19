@@ -17,6 +17,12 @@ scenarios/**/tripinfos.xml
 scenarios/**/stats.xml
 scenarios/**/edgeData.xml
 
+# Terraform (state of the smoke stack stays local; real stacks use the bootstrap bucket)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
 # Web
 node_modules/
 

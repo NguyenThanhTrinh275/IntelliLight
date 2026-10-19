@@ -39,6 +39,7 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - `make run-measure MAP=<map>` – 6 run native, sinh `experiments/m3_run/<map>/report.md`.
 - `make map-static MAP=<map>` – dựng `static/<map>/` (detector, `dim_tls`, `dim_lane`, bindings) vào lake.
 - `make map-check MAP=<map>` – chạy native mức `high` trên 8 kịch bản thi và sinh `experiments/m2_map/<map>/report.md`.
+- `make aws-check` – kiểm tài khoản AWS chỉ đọc (mốc 4); `make aws-smoke-up` / `aws-smoke-down` tạo rồi xóa cụm EKS thử (tốn tiền, hỏi trước).
 - `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop.
 - `make gen G=<n>` – chạy một thế hệ trên kind/EKS.
 

@@ -842,7 +842,7 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10: xong.** D-001..D-035 đã chốt; lần nâng hợp đồng merge vào `dev` (PR #3), 253 test; nhóm đã duyệt hợp đồng |
 | 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do. **18/10: xong** (D-036): 8/8 kịch bản thi mức `high` dưới 0,06% teleport; 7 làn vào dưới 50 m đều có lý do (sau khi sửa chiều dài detector ở mốc 3, D-037); `experiments/m2_map/dbp/report.md` |
 | 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở). **19/10: code và số đo xong** (D-037): một run khoảng 10 giây, 0,9 triệu dòng, 7,5 MB; `experiments/m3_run/dbp/report.md`. Còn chờ nhóm chốt lý do cần cloud |
-| 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU |
+| 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU. **19/10: công cụ sẵn sàng**: `make aws-check` (chỉ đọc, dry-run) và stack `infra/terraform/smoke` (cụm EKS thử với 1 node t3.large và 1 node Spot); chờ người 5 chạy trên tài khoản nhóm |
 | 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh |
 | 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy |
 | 7 | Cột mốc 1: vòng lặp trên laptop | 3 | Cả nhóm | `make loop` chạy thế hệ 0 và 1 cỡ nhỏ, ra quyết định thăng cấp |
@@ -918,7 +918,7 @@ Các quyết định dưới đây còn mở; mọi quyết định khác trong 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
 | Bật mô hình làn con cho xe máy không | Mốc 3 đo được: `--lateral-resolution 0.8` chậm hơn 1,6 lần (khoảng 20 giây một run mức `high`), vẫn rẻ; cần quyết theo độ thật của hàng chờ xe máy | Người 1, 5 | Tuần 1 |
-| Tài khoản dùng được EKS và loại máy đã chọn ở `us-east-1` không | Mốc 4 | Người 5 | Tuần 1 |
+| Tài khoản dùng được EKS và loại máy đã chọn ở `us-east-1` không | Mốc 4: `make aws-check` rồi `make aws-smoke-up` / `aws-smoke-down` (README) | Người 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Đang dùng hồ sơ tự dựng (D-036). Nếu tìm được số đếm xe dùng được thì thay bằng `routeSampler.py` và hiệu chỉnh lại mức gốc | Người 1 | Tuần 1–2 |
 | Gán nhãn bước native đổi pha trước min green | Ở `dbp`, 48 trong 106 pha xanh native có `minDur` 5 hoặc 7 giây, nên native hay đổi pha trong khoảng bị ép (D-016). Mốc 3 đo trên `dbp-mid-hcm-r1`: 75% số lần native đổi pha rơi vào mốc bị ép `min_green`, trung vị pha xanh 6 giây; mỗi run native chỉ có khoảng 4.400 điểm quyết định, 92% là NEXT | Người 2, 4 | Trước mốc 5 |
 | d3rlpy 2.x có chiết khấu γ^k theo từng dòng không | Thử ở mốc 6 (D-017) | Người 4 | Tuần 2 |

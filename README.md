@@ -16,7 +16,7 @@ Tài liệu chính:
 | 1 | Repo, Makefile, khung test, bốn hợp đồng trong `packages/core` | Xong |
 | 2 | Bản đồ `dbp` 56 đèn chạy được: detector, lưu lượng xe, kiểm teleport | Xong ([báo cáo](experiments/m2_map/dbp/report.md)) |
 | 3 | Một run native ghi đủ 5 bảng bronze | Xong phần code và số đo ([báo cáo](experiments/m3_run/dbp/report.md)); chờ nhóm chốt lý do cần cloud |
-| 4 | Kiểm tra tài khoản AWS | Chưa làm |
+| 4 | Kiểm tra tài khoản AWS | Script sẵn sàng; chờ chạy trên tài khoản nhóm (mục dưới) |
 
 ## Cài đặt (một lần)
 
@@ -110,6 +110,27 @@ sumo-gui -n data/static/dbp/net.xml \
 ```
 
 Bấm ▶ để chạy. Tìm một đèn bằng menu *Edit → Locate → Traffic Lights*.
+
+## Kiểm tra tài khoản AWS (mốc 4)
+
+Cần AWS CLI v2, Terraform ≥ 1.6, kubectl và credential của tài khoản nhóm (`aws configure` hoặc `AWS_PROFILE`). Không đưa khóa vào repo.
+
+```bash
+make aws-check        # chỉ đọc, thử chạy máy bằng --dry-run → experiments/m4_aws/report.md
+```
+
+Script kiểm gói tài khoản (Free hay Paid, tín dụng còn lại), hạn mức vCPU on-demand (cần 12) và Spot (cần 32, tối thiểu 16), loại máy t3.large, c6i.large, c6i/c6a/c5.2xlarge ở `us-east-1`, quyền EKS và AWS Budgets.
+
+Nếu đạt, tạo thử một cụm EKS thật rồi **xóa ngay** (khoảng 15–20 phút mỗi chiều, dưới $0,5 tổng cộng):
+
+```bash
+make aws-smoke-up     # hỏi xác nhận trước khi tạo: 1 node t3.large on-demand + 1 node Spot 8 vCPU
+aws eks update-kubeconfig --region us-east-1 --name intellilight-smoke
+kubectl get nodes     # phải thấy 2 node Ready
+make aws-smoke-down   # xóa hết; kiểm lại trên console không còn cụm EKS hay máy EC2
+```
+
+Stack `smoke` dùng default VPC và giữ state trên máy (`infra/terraform/smoke/terraform.tfstate`, không đưa vào git); đừng xóa thư mục này trước khi chạy `make aws-smoke-down`.
 
 ## Sửa lưu lượng xe
 

@@ -45,6 +45,6 @@ select = ["E", "F", "I", "B", "UP"]
 known-first-party = ["intellilight_*"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages", "services", "tests"]
+testpaths = ["packages", "services", "infra", "tests"]
 addopts = ["--import-mode=importlib", "-ra", "--strict-markers"]
 markers = ["contract: golden contract files must match the code"]
