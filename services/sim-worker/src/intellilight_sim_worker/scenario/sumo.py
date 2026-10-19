@@ -1,5 +1,5 @@
-"""Locate SUMO binaries and tools. SUMO_HOME is the standard SUMO variable; nothing is hard-coded
-beyond the Debian/Ubuntu package location used as a fallback."""
+"""Locate SUMO binaries, tools and libsumo. SUMO_HOME is the standard SUMO variable; nothing is
+hard-coded beyond the Debian/Ubuntu package location used as a fallback."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import subprocess
 import sys
 from functools import cache
 from pathlib import Path
+from types import ModuleType
 
 _DEFAULT_SUMO_HOME = "/usr/share/sumo"
 
@@ -36,6 +37,30 @@ def tool(relative: str) -> Path:
     if not path.is_file():
         raise SumoNotFound(f"SUMO tool {relative} not found under {sumo_home()}")
     return path
+
+
+def libsumo() -> ModuleType:
+    """libsumo of the same SUMO installation as the binaries, from $SUMO_HOME/tools.
+
+    No extra package: the SUMO build ships libsumo for the system Python 3.12, which the uv
+    environment can load. Appended to sys.path so SUMO's tools never shadow installed packages.
+    """
+    tools = str(sumo_home() / "tools")
+    if tools not in sys.path:
+        sys.path.append(tools)
+    try:
+        import libsumo as module
+    except ImportError as exc:
+        raise SumoNotFound(f"libsumo not importable from {tools}: {exc}") from exc
+    return module
+
+
+def libsumo_available() -> bool:
+    try:
+        libsumo()
+    except SumoNotFound:
+        return False
+    return True
 
 
 def available() -> bool:

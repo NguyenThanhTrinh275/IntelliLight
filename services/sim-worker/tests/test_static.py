@@ -92,3 +92,22 @@ def test_dbp_detectors_load_in_sumo(tmp_path: Path) -> None:
     (tmp_path / "det.add.xml").write_text(detectors_xml(build_static(DBP).detectors))
     sumo.run([sumo.binary("sumo"), "-n", str(DBP), "-a", "det.add.xml", "--end", "5",
               "--no-step-log"], cwd=tmp_path)  # fmt: skip
+
+
+@pytest.mark.usefixtures("need_libsumo")
+def test_dbp_detector_lengths_match_sumo(tmp_path: Path) -> None:
+    # dim_lane.detector_len_m is the length SUMO measures, junction-internal lanes included
+    from intellilight_sim_worker.scenario import sumo
+    from intellilight_sim_worker.scenario.detectors import detectors_xml
+
+    static = build_static(DBP)
+    (tmp_path / "det.add.xml").write_text(detectors_xml(static.detectors))
+    ls = sumo.libsumo()
+    ls.start([sumo.binary("sumo"), "-n", str(DBP), "-a", str(tmp_path / "det.add.xml"),
+              "--no-step-log", "--no-warnings"])  # fmt: skip
+    try:
+        measured = {d: ls.lanearea.getLength(d) for d in static.detectors}
+    finally:
+        ls.close()
+    for row in static.lane_rows:  # detectors.add.xml writes pos with 2 decimals
+        assert measured[row.detector_id] == pytest.approx(row.detector_len_m, abs=0.1), row

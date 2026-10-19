@@ -39,6 +39,35 @@ def test_chain_reaches_max_length_through_consecutive_lanes(make_net) -> None:
     assert c.stop is Stop.MAX_LENGTH
 
 
+def test_chain_counts_the_internal_lanes_of_crossed_junctions(make_net) -> None:
+    # SUMO measures a multi-lane E2 over the junction-internal lanes between its lanes too, so
+    # detector_len_m must include them or queue_ratio divides by too short a length (D-019)
+    edges, conns, lights = approach([60.0, 50.0, 80.0])
+    vias = {("a1_0", "a0_0"): [6.0, 4.0], ("a2_0", "a1_0"): [5.0]}
+    c = chain_upstream(make_net(edges, conns, lights, vias=vias), "a0_0")
+    assert c.lanes == ("a2_0", "a1_0", "a0_0")
+    assert c.length == 150.0
+    assert c.pos == pytest.approx(55.0)  # 60 + 10 + 50 + 5 + 80 = 205 m, trim 55 m upstream
+    assert c.end_pos == 60.0
+
+
+def test_chain_stops_before_a_junction_that_reaches_max_length(make_net) -> None:
+    edges, conns, lights = approach([140.0, 50.0])
+    c = chain_upstream(make_net(edges, conns, lights, vias={("a1_0", "a0_0"): [15.0]}), "a0_0")
+    assert (c.lanes, c.length, c.stop) == (("a0_0",), 140.0, Stop.MAX_LENGTH)
+
+
+def test_downstream_chain_counts_internal_lanes(make_net) -> None:
+    edges = {"in": ("A", "C", 50.0), "x": ("X", "C", 50.0), "o1": ("C", "D", 100.0),
+             "o2": ("D", "E", 100.0)}  # fmt: skip
+    conns = [("in_0", "o1_0", "s", "T", 0), ("x_0", "o1_0", "l", "T", 1)]
+    conns += [("o1_0", "o2_0", "s", None, None)]
+    net = make_net(edges, conns, {"T": TWO_PHASES}, vias={("o1_0", "o2_0"): [8.0]})
+    c = chain_downstream(net, "o1_0")
+    assert (c.lanes, c.length) == (("o1_0", "o2_0"), 150.0)
+    assert c.end_pos == pytest.approx(42.0)
+
+
 def test_long_lane_alone_covers_max_length(make_net) -> None:
     c = chain_upstream(make_net(*approach([210.0])), "a0_0")
     assert (c.lanes, c.pos, c.end_pos, c.length) == (("a0_0",), 60.0, 210.0, 150.0)

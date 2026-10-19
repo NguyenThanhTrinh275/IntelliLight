@@ -83,3 +83,17 @@ def test_light_position_is_the_mean_of_its_nodes(make_net) -> None:
     edges, conns, lights = junction(2, ["Gr", "yr", "rG", "ry"])
     light = make_net(edges, conns, lights, {"C": ("traffic_light", 10.0, 20.0)}).lights["T"]
     assert (light.x, light.y) == (10.0, 20.0)
+
+
+def test_lane_speed_limit_is_read(make_net) -> None:
+    net = make_net(*junction(2, ["Gr", "yr", "rG", "ry"]))
+    assert net.lanes["in0_0"].speed == 13.9
+
+
+def test_via_length_follows_internal_lanes(make_net) -> None:
+    edges, conns, lights = junction(2, ["Gr", "yr", "rG", "ry"])
+    net = make_net(edges, conns, lights, vias={("in0_0", "out1_0"): [6.0, 4.5]})
+    by_lanes = {(c.from_lane, c.to_lane): c for c in net.connections}
+    assert net.via_length(by_lanes["in0_0", "out1_0"]) == 10.5
+    assert net.via_length(by_lanes["in1_0", "out0_0"]) == 0.0
+    assert all(not lane.startswith(":") for lane in net.lanes)

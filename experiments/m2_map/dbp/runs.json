@@ -18,7 +18,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 4838.0,
     "mean_wait_s": 65.00335248491812,
-    "wall_s": 3.1,
+    "wall_s": 5.5,
     "passed": true
   },
   {
@@ -40,7 +40,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 4802.0,
     "mean_wait_s": 80.62312266590061,
-    "wall_s": 3.4,
+    "wall_s": 6.0,
     "passed": true
   },
   {
@@ -65,7 +65,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 5076.0,
     "mean_wait_s": 121.53092502154554,
-    "wall_s": 4.0,
+    "wall_s": 7.1,
     "passed": true
   },
   {
@@ -89,7 +89,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 4784.0,
     "mean_wait_s": 67.55834243033611,
-    "wall_s": 3.2,
+    "wall_s": 5.6,
     "passed": true
   },
   {
@@ -111,7 +111,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 4788.0,
     "mean_wait_s": 84.97864406779661,
-    "wall_s": 3.4,
+    "wall_s": 6.1,
     "passed": true
   },
   {
@@ -135,7 +135,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 4850.0,
     "mean_wait_s": 83.8854898017811,
-    "wall_s": 3.3,
+    "wall_s": 5.8,
     "passed": true
   },
   {
@@ -157,7 +157,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 5138.0,
     "mean_wait_s": 102.38278655558747,
-    "wall_s": 3.7,
+    "wall_s": 6.6,
     "passed": true
   },
   {
@@ -181,7 +181,7 @@
     "arrival_share": 1.0,
     "drained_at_s": 5067.0,
     "mean_wait_s": 115.3114478598104,
-    "wall_s": 3.9,
+    "wall_s": 6.9,
     "passed": true
   }
 ]
