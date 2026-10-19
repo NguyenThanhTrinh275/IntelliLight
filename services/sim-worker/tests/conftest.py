@@ -139,3 +139,46 @@ def cross_net(tmp_path_factory: pytest.TempPathFactory) -> Path:
         cwd=d, check=True, capture_output=True,
     )  # fmt: skip
     return out
+
+
+_CORRIDOR_NODES = """<nodes>
+    <node id="W" x="-300" y="0"/>
+    <node id="C1" x="0" y="0" type="traffic_light"/>
+    <node id="C2" x="250" y="0" type="traffic_light"/>
+    <node id="E" x="550" y="0"/>
+    <node id="N1" x="0" y="200"/>
+    <node id="S1" x="0" y="-200"/>
+    <node id="N2" x="250" y="200"/>
+    <node id="S2" x="250" y="-200"/>
+</nodes>
+"""
+
+
+def _two_way(pairs: list[tuple[str, str]]) -> str:
+    lines = ["<edges>"]
+    for a, b in pairs:
+        for f, t in ((a, b), (b, a)):
+            lines.append(f'    <edge id="{f.lower()}{t.lower()}" from="{f}" to="{t}" '
+                         'numLanes="1" speed="13.9"/>')  # fmt: skip
+    return "\n".join([*lines, "</edges>"]) + "\n"
+
+
+@pytest.fixture(scope="session")
+def corridor_net(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A real SUMO network with two signalised crosses C1 and C2 on one corridor (sim-smoke)."""
+    if not sumo.available():
+        pytest.skip("SUMO is not installed")
+    d = tmp_path_factory.mktemp("corridor")
+    (d / "n.nod.xml").write_text(_CORRIDOR_NODES)
+    pairs = [("W", "C1"), ("C1", "C2"), ("C2", "E"), ("N1", "C1"), ("C1", "S1"), ("N2", "C2"),
+             ("C2", "S2")]  # fmt: skip
+    (d / "e.edg.xml").write_text(_two_way(pairs))
+    out = d / "net.xml.gz"
+    subprocess.run(
+        [
+            sumo.binary("netconvert"), "-n", "n.nod.xml", "-e", "e.edg.xml", "-o", out.name,
+            "--no-turnarounds", "true", "--tls.default-type", "actuated",
+        ],
+        cwd=d, check=True, capture_output=True,
+    )  # fmt: skip
+    return out

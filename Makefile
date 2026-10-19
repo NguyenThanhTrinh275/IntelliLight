@@ -1,4 +1,4 @@
-.PHONY: sync test lint format contracts map-static map-check
+.PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-measure
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -27,3 +27,13 @@ map-static:
 map-check:
 	uv run python -m intellilight_sim_worker.scenario check --map $(MAP) --demand high \
 		--seeds 1001-1008 --report experiments/m2_map/$(MAP)
+
+sim-smoke:
+	uv run pytest services/sim-worker/tests/test_worker_run.py -q
+
+run-native:
+	uv run python -m intellilight_sim_worker.worker native --map $(MAP) --demand mid --seed 1
+
+run-measure:
+	uv run python -m intellilight_sim_worker.worker measure --map $(MAP) \
+		--report experiments/m3_run/$(MAP)
