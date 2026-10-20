@@ -83,7 +83,10 @@ def default_bindings(net: Network) -> Bindings:
 
 
 def build_static(net_path: Path) -> StaticMap:
-    net = parse_network(net_path)
+    return build_static_from_network(parse_network(net_path))
+
+
+def build_static_from_network(net: Network) -> StaticMap:
     detectors, rows = build_detectors(net)
     return StaticMap(
         network=net,

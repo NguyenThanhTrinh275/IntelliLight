@@ -4,7 +4,8 @@ An incoming detector starts at the stop line and chains upstream through consecu
 it covers detector_max_len_m or reaches the light before it; an outgoing detector starts right
 after the junction and chains downstream by the same rule. Where several lanes merge into (or a
 lane splits into) more than one, the chain follows the straight connection (dir = s) and stops if
-there is none. Identical coverages share one detector.
+there is none. The covered length counts the junction-internal lanes between chained lanes, as
+SUMO does. Identical coverages share one detector.
 """
 
 from __future__ import annotations
@@ -80,8 +81,12 @@ def _chain(net: Network, lane_id: str, upstream: bool, max_len: float) -> Covera
         if following in chain:
             stop = Stop.LOOP
             break
+        # SUMO also covers the junction-internal lanes between two chained lanes (D-019)
+        gap = net.via_length(links[0])
+        if total + gap >= max_len:
+            break  # max length is reached inside the junction: end at the lane before it
         chain.append(following)
-        total += net.lanes[following].length
+        total += gap + net.lanes[following].length
         current = following
     overshoot = max(0.0, total - max_len)
     if upstream:

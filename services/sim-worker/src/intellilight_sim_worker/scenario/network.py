@@ -1,7 +1,8 @@
 """Read a SUMO net.xml into the facts the Scenario Builder needs (architecture: Scenario Builder).
 
-Plain ElementTree, no sumolib: lights, their green phases (intellilight_core.phases), and the
-incoming and outgoing lanes each green phase serves.
+Plain ElementTree, no sumolib: lights, their green phases (intellilight_core.phases), the
+incoming and outgoing lanes each green phase serves, and the junction-internal lanes a connection
+crosses (a multi-lane E2 detector covers them too).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ class Lane:
     edge: str
     index: int
     length: float
+    speed: float  # speed limit, m/s
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,7 @@ class Connection:
     direction: str  # SUMO dir: s, l, r, t, L, R
     tls_id: str | None
     link_index: int | None
+    via: str | None = None  # first junction-internal lane crossed
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,17 @@ class Network:
     junctions: dict[str, tuple[str, float, float]]  # id -> (type, x, y)
     connections: list[Connection]
     lights: dict[str, TrafficLight]
+    internal_length: dict[str, float] = field(default_factory=dict)  # internal lane -> length
+    internal_next: dict[str, str] = field(default_factory=dict)  # internal lane -> next one
+
+    def via_length(self, connection: Connection) -> float:
+        """Length of the junction-internal lanes between the two lanes of a connection."""
+        total, lane, seen = 0.0, connection.via, set()
+        while lane is not None and lane not in seen:
+            seen.add(lane)
+            total += self.internal_length[lane]
+            lane = self.internal_next.get(lane)
+        return total
 
     @property
     def controlled_nodes(self) -> set[str]:
@@ -130,13 +144,20 @@ def parse_network_xml(data: bytes | str) -> Network:
     root = ET.fromstring(data)
     lanes: dict[str, Lane] = {}
     edges: dict[str, Edge] = {}
+    internal_length: dict[str, float] = {}
     for e in root.iter("edge"):
         if e.get("function") == "internal":
+            for lane in e.iter("lane"):
+                internal_length[lane.get("id")] = float(lane.get("length"))
             continue
         lane_ids = []
         for lane in e.iter("lane"):
             lanes[lane.get("id")] = Lane(
-                lane.get("id"), e.get("id"), int(lane.get("index")), float(lane.get("length"))
+                lane.get("id"),
+                e.get("id"),
+                int(lane.get("index")),
+                float(lane.get("length")),
+                float(lane.get("speed")),
             )
             lane_ids.append(lane.get("id"))
         edges[e.get("id")] = Edge(
@@ -148,20 +169,25 @@ def parse_network_xml(data: bytes | str) -> Network:
         if j.get("type") != "internal"
     }
     connections = []
+    internal_next: dict[str, str] = {}
     for c in root.iter("connection"):
+        from_lane = f"{c.get('from')}_{c.get('fromLane')}"
+        if from_lane in internal_length and c.get("via"):
+            internal_next[from_lane] = c.get("via")  # internal lane chained to the next one
         if c.get("from") not in edges or c.get("to") not in edges:
             continue  # connections of internal lanes
         connections.append(
             Connection(
-                from_lane=f"{c.get('from')}_{c.get('fromLane')}",
+                from_lane=from_lane,
                 to_lane=f"{c.get('to')}_{c.get('toLane')}",
                 direction=c.get("dir", ""),
                 tls_id=c.get("tl"),
                 link_index=int(c.get("linkIndex")) if c.get("linkIndex") is not None else None,
+                via=c.get("via"),
             )
         )
     lights = _parse_lights(root, edges, lanes, junctions, connections)
-    return Network(lanes, edges, junctions, connections, lights)
+    return Network(lanes, edges, junctions, connections, lights, internal_length, internal_next)
 
 
 def _parse_lights(root, edges, lanes, junctions, connections) -> dict[str, TrafficLight]:
