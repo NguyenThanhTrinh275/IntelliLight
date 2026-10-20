@@ -1,6 +1,6 @@
 # IntelliLight – Kiến trúc triển khai (bản hoàn chỉnh)
 
-Oct 13, 2026 · @Trinh · cập nhật 19/10/2026 theo D-014..D-037
+Oct 13, 2026 · @Trinh · cập nhật 20/10/2026 theo D-014..D-038
 
 ## Tổng quan
 
@@ -103,7 +103,7 @@ Bản đồ phải chạy ổn trước mọi thứ khác, vì nó quyết đị
 
 1. Cắt vùng từ OpenStreetMap bằng `netconvert` với `--geometry.remove --junctions.join` (D-019), bắt đầu với 5–10 đèn.
 2. Sửa đèn bị đoán sai và ngã tư gộp lỗi bằng `netedit`, kiểm tra mọi làn vào có đường ra. Bước này chạy sau `netconvert`, vì `--junctions.join` có thể đổi mã đèn.
-3. Đọc thuộc tính `type` của `tlLogic`: `actuated` (khó thắng) hay `static`. Gọi đúng tên trên slide. Đọc luôn `minDur` của các pha xanh native: ở `dbp`, 48 trong 106 pha xanh có `minDur` 5 hoặc 7 giây, ngắn hơn min green 10 giây của dự án.
+3. Đọc thuộc tính `type` của `tlLogic`: `actuated` (khó thắng) hay `static`. Gọi đúng tên trên slide. Đọc luôn `minDur` của các pha xanh native: ở `dbp`, 48 trong 106 pha xanh có `minDur` 5 hoặc 7 giây, ngắn hơn min green 10 giây của dự án. Khi ghi `static/<map>/net.xml`, Scenario Builder kẹp `duration`, `minDur`, `maxDur` của mọi pha xanh native vào [15, 120] giây; pha vàng, đỏ toàn phần và mã đèn giữ nguyên (D-038).
 4. Chạy một run native ở mức `high`. Nếu cả mạng kẹt cứng hoặc teleport nhiều, hạ hồ sơ nhu cầu.
 
 Hiện trạng 18/10 (mốc 2 xong, D-036): dùng thẳng bản đồ `dbp` 56 đèn, tất cả `actuated`; 48 đèn có từ 2 pha xanh trở lên. `scenarios/dbp/net.xml.gz` là bản đã chỉnh trong `netedit` sau `netconvert` (tắt quay đầu, bỏ phần lớn cạnh chỉ cho người đi bộ); dựng lại từ OSM bằng `osm.netccfg` cho cùng 56 đèn và cùng chương trình nhưng nhiều cạnh hơn, còn lọc cạnh bằng `--keep-edges.by-vclass` làm đổi mã đèn, nên bản đã chỉnh là bản gốc và mọi sửa sau này phải giữ mã đèn.
@@ -143,8 +143,8 @@ Bước 0 còn ghi `runs/generation=<g>/manifest.json`, liệt kê tham số c�
 ### Ba quy tắc giữ so sánh công bằng
 
 - **Hai loại seed.** `route_seed` quyết định xe nào đi đường nào; `sumo_seed` quyết định hành vi ngẫu nhiên của tài xế. So sánh theo cặp chỉ hợp lệ khi cả hai giống nhau.
-- **Bốn tập seed tách biệt.** Thu thập dùng seed 1–999, sinh mới mỗi thế hệ. Đánh giá dùng 24 kịch bản cố định: 3 mức × seed 1001–1008. Tập kiểm tra cuối dùng seed 2001–2008, chỉ chạy một lần sau thế hệ cuối để báo cáo kết quả không bị chọn lệch. Live dùng seed 3001–3999, để log live không đưa đề thi vào dữ liệu học (D-022).
-- **Warm-up, giai đoạn xả và teleport.** Mỗi run gồm 900 giây warm-up, 3600 giây đo, rồi giai đoạn xả tối đa 900 giây: không sinh xe mới, dừng sớm khi mạng trống. KPI chỉ tính xe có giờ xuất phát dự kiến (`depart` − `depart_delay`) trong [900, 4500); xe chưa xong khi dừng được tính thời gian đến lúc dừng, xe chưa chen được vào mạng vẫn bị tính thời gian chờ chèn (D-018). Xe kẹt quá 300 giây bị SUMO teleport đi, nên số teleport, tính cả giai đoạn xả, là KPI và là điều kiện thăng cấp.
+- **Năm tập seed tách biệt.** Thu thập dùng seed 1–999, sinh mới mỗi thế hệ. Đánh giá dùng 24 kịch bản cố định: 3 mức × seed 1001–1008. Vòng loại chọn ứng viên dùng seed 4001–4999 (D-038). Tập kiểm tra cuối dùng seed 2001–2008, chỉ chạy một lần sau thế hệ cuối để báo cáo kết quả không bị chọn lệch. Live dùng seed 3001–3999, để log live không đưa đề thi vào dữ liệu học (D-022).
+- **Warm-up, giai đoạn xả và teleport.** Mỗi run gồm 900 giây warm-up, 3600 giây đo, rồi giai đoạn xả tối đa 900 giây: không sinh xe mới, dừng sớm khi mạng trống. KPI chỉ tính xe có giờ xuất phát dự kiến (`depart` − `depart_delay`) trong [900, 4500), và `transitions` chỉ lấy điểm quyết định có t trong cùng khoảng đo; định nghĩa duy nhất là `intellilight_core.config.in_measure_window` (D-038). Bronze vẫn có cả warm-up và giai đoạn xả (D-037); xe chưa xong khi dừng được tính thời gian đến lúc dừng, xe chưa chen được vào mạng vẫn bị tính thời gian chờ chèn (D-018). Xe kẹt quá 300 giây bị SUMO teleport đi, nên số teleport, tính cả giai đoạn xả, là KPI và là điều kiện thăng cấp.
 
 ### Xe máy
 
@@ -166,6 +166,7 @@ Worker chạy một lần SUMO; cứ 5 giây mô phỏng, nó hỏi chính sách
 - **Điểm quyết định và mốc bị ép (D-016):** một mốc lưới trong pha xanh chỉ là **điểm quyết định** khi cả hai hành động đều hợp lệ: `green_elapsed` ≥ min green (NEXT hợp lệ) và `green_elapsed` + 5 ≤ max green (KEEP hợp lệ). Mốc còn lại là **mốc bị ép**: worker không hỏi chính sách, bộ điều khiển áp dụng hành động duy nhất hợp lệ (KEEP trước min green, NEXT khi chạm max green), và vẫn ghi một dòng `signal_decision` với `forced_reason` = `min_green` hoặc `max_green`, `action_requested` = null, `prob` = 1,0. Sau NEXT, quyết định kế là mốc lưới đầu tiên đã qua min green ở pha mới: NEXT lúc 600, pha mới xanh lúc 604, các mốc 605 và 610 bị ép, quyết định kế lúc 615 (dt = 15).
 - **Đèn chỉ có một pha xanh:** luôn gán `native` trong `bindings.json`, chỉ ghi `lane_obs` (không có dòng `signal_decision`, vì không dựng được `obs` với một pha; D-037), không vào `transitions` và không tính vào P\_max.
 - **Ràng buộc an toàn:** min green 10 giây, max green 120 giây, giống nhau cho mọi đèn. Chạm max green thì bộ điều khiển tự chuyển pha.
+- **Native cùng luật (D-038):** pha xanh native dài từ 15 giây (min green + 5) tới 120 giây. Native đổi pha ở giây xanh e nằm trong (t, t + 5] của mốc lưới t có `green_elapsed` ≥ e − 5 ≥ 10, nên mọi lần native đổi pha rơi vào một điểm quyết định và mốc bị ép luôn mang đúng hành động bị ép.
 - **Nhãn hành động khi model không quyết định** (native, fallback, override): NEXT nếu chỉ số pha xanh đổi trong bước 5 giây, ngược lại KEEP. Nhờ vậy dữ liệu native cũng thành bài học. `forced_reason` của các dòng này tính theo cùng quy tắc từ `green_elapsed`. Native actuated có thể đổi pha trước 10 giây, tức trong khoảng bị ép; cách gán nhãn các bước đó còn mở (mục Quyết định còn mở).
 - **Kiểm thử bắt buộc** trên đèn 2, 3 và 4 pha trước khi chạy hàng loạt.
 
@@ -254,7 +255,7 @@ $$
 
 T là số giây mô phỏng thật sự ghi log (với `probe` là từ giây 900 tới lúc dừng, gồm cả giai đoạn xả), V̄ là số xe đồng thời trung bình, L là số làn có đèn, N là số đèn. Giả định ban đầu (T = 3600, V̄ = 800, L = 300, N = 30) cho khoảng 3,1 triệu dòng mỗi run, phần lớn là `probe`.
 
-**Số đo ở mốc 3** (`experiments/m3_run/dbp/report.md`, run native trên `dbp`): một run có khoảng 0,9 triệu dòng và 7,5 MB Parquet. `lane_obs` lớn nhất với khoảng 470 nghìn dòng (493 dòng `dim_lane` × khoảng 950 mốc lưới); `probe` có 0,18–0,73 triệu dòng tùy mức lưu lượng, vì V̄ chỉ khoảng 40–150 xe; `signal_decision` khoảng 30 nghìn dòng. Một thế hệ 136 run có khoảng 124 triệu dòng và 1 GB; `transitions` chỉ vài trăm nghìn tới khoảng một triệu dòng mỗi thế hệ, vì chỉ run thu thập vào bài học và mỗi run native chỉ có khoảng 4.400 điểm quyết định. Sau 8 thế hệ khoảng 1 tỷ dòng và 8 GB, nên E3 nhiều khả năng cho thấy một máy (DuckDB) còn đủ; báo cáo phải nói thẳng điều này.
+**Số đo ở mốc 3** (`experiments/m3_run/dbp/report.md`, run native trên `dbp`): một run có khoảng 1 triệu dòng và 8 MB Parquet (đo lại sau D-038). `lane_obs` lớn nhất với khoảng 480 nghìn dòng (493 dòng `dim_lane` × khoảng 970 mốc lưới); `probe` có 0,19–0,86 triệu dòng tùy mức lưu lượng, vì V̄ chỉ khoảng 40–170 xe; `signal_decision` khoảng 35 nghìn dòng. Một thế hệ 136 run có khoảng 132 triệu dòng và 1,06 GB; `transitions` chỉ vài trăm nghìn tới khoảng một triệu dòng mỗi thế hệ, vì chỉ run thu thập vào bài học và mỗi run native có khoảng 14.000 điểm quyết định, khoảng 10.500 trong khoảng đo. Sau 8 thế hệ khoảng 1 tỷ dòng và 8 GB, nên E3 nhiều khả năng cho thấy một máy (DuckDB) còn đủ; báo cáo phải nói thẳng điều này.
 
 ### Bố cục bucket
 
@@ -285,7 +286,7 @@ Trainer chỉ đọc một bảng, `gold.transitions`, mỗi dòng gồm state, 
 
 | Cột của bài học | Lấy từ | Ghi chú |
 | --- | --- | --- |
-| Khóa | `run_id`, `tls_id`, `sim_time` của dòng `signal_decision` có `forced_reason` null | Dùng để ghép mọi bảng; mốc bị ép không thành bài học (D-016) |
+| Khóa | `run_id`, `tls_id`, `sim_time` của dòng `signal_decision` có `forced_reason` null và t trong khoảng đo [900, 4500) | Dùng để ghép mọi bảng; mốc bị ép không thành bài học (D-016). t\_next và các mốc reward được phép nằm sau 4500, trong giai đoạn xả (D-038) |
 | state | `obs` của dòng quyết định lúc t | Vector đúng như đã đưa vào model |
 | action | `action_applied` của dòng lúc t | Hành động thật sự xảy ra, không phải hành động đề nghị |
 | next\_state | `obs` của điểm quyết định kế tiếp cùng đèn, lúc t\_next | t\_next = t + 5k với k ≥ 1; các mốc bị ép ở giữa được gộp vào bước. Sau NEXT luôn có k ≥ 3, vì pha mới phải qua min green |
@@ -335,10 +336,12 @@ P là các pha xanh của đèn; một làn được nhiều pha phục vụ th�
 ```python
 from pyspark.sql import Window, functions as F
 
+from intellilight_core.config import CONFIG
 from intellilight_core.reward import REWARD_SPEC
 
 spec = REWARD_SPEC.as_dict()   # lane_role, phase_agg, tls_agg, sign, step_agg, gamma (D-011, D-015)
 gamma = spec["gamma"]          # = CONFIG.gamma
+start, end = CONFIG.measure_window  # [900, 4500), cùng quy tắc với in_measure_window (D-038)
 
 # Điểm quyết định: bỏ mốc bị ép (D-016)
 points = decisions.filter(F.col("forced_reason").isNull())
@@ -348,7 +351,9 @@ dec = (points
        .withColumn("t_next", F.lead("sim_time").over(w))
        .filter(F.col("next_state").isNotNull())
        .withColumn("dt", F.col("t_next") - F.col("sim_time"))
-       .withColumn("n_steps", (F.col("dt") / 5).cast("int")))
+       .withColumn("n_steps", (F.col("dt") / 5).cast("int"))
+       # Khoảng đo (D-038): lọc sau lead để quyết định cuối khoảng vẫn có t_next trong giai đoạn xả
+       .filter((F.col("sim_time") >= start) & (F.col("sim_time") < end)))
 
 # r(τ) tại mọi mốc lưới
 step_reward = (lane_obs
@@ -446,6 +451,7 @@ Ngoài đời không thể cho agent thử sai thoải mái trên đường th�
 
 ### Kỳ thi
 
+- **Vòng loại (D-038):** Trainer học K ứng viên song song (K = 4 trên EKS: Discrete CQL α ∈ {0,5; 1; 2} và Double DQN; K = 1 trong `make loop`). Mỗi ứng viên chạy các kịch bản vòng loại seed 4001–4999 với ε = 0; ứng viên có log tỷ lệ thời gian chờ so với model hiện tại thấp nhất vào kỳ thi. Kỳ thi vẫn chỉ có một ứng viên, nên thống kê D-023 giữ nguyên. Số kịch bản vòng loại chốt ở mốc 6.
 - Ba chính sách: ứng viên, model hiện tại, native. 24 kịch bản cố định × 3 = 72 run, ε = 0. Ở thế hệ 1, hiện tại chính là native nên chỉ 48 run.
 - Cùng `route_seed` và `sumo_seed` cho cả ba, nên chênh lệch giữa hai run cùng kịch bản chỉ do chính sách.
 - **Tập kiểm tra cuối:** 24 kịch bản seed 2001–2008, chạy đúng một lần sau thế hệ cuối với model hiện tại và native. Bộ thi được dùng lại mỗi thế hệ nên dễ chọn lệch theo nó; tập kiểm tra cuối cho con số báo cáo sạch.
@@ -652,7 +658,7 @@ Vì sao `us-east-1` dù xa Việt Nam (D-034): mọi thành phần cần đo (Li
 | Pool `serving`: 0–2 × c6i.large on-demand | khoảng $0,085 mỗi giờ mỗi node | Chỉ bật trong buổi đo 2 (D-030) |
 | IPv4 công khai, S3, ECR | Vài đô mỗi tháng | Kiểm lại bằng AWS Pricing Calculator |
 
-Cụm nền tốn khoảng $0,43 mỗi giờ khi bật. Ước tính cả kỳ: 200 giờ cụm bật (khoảng $86), 150 node-giờ Spot (khoảng $24), lưu trữ và linh tinh khoảng $15; tổng khoảng $125, dự phòng khoảng $75. Mốc 3 đo được một run native mất khoảng 10 giây thật trên một lõi (7–15 giây tùy mức lưu lượng, đã gồm giai đoạn xả 225–355 giây mô phỏng), tức khoảng 0,4 giờ-lõi cho một thế hệ 136 run. Worker trên Spot vì vậy chỉ tốn vài xu mỗi thế hệ; 150 node-giờ Spot là cận trên, chủ yếu dành cho Spark, Trainer và thời gian node chờ co về 0. Chi phí cả kỳ vẫn do số giờ cụm bật quyết định. Kafka và Spark Streaming có thể cần thêm một node `system` khi bật (D-033); kiểm ở mốc 4.
+Cụm nền tốn khoảng $0,43 mỗi giờ khi bật. Ước tính cả kỳ: 200 giờ cụm bật (khoảng $86), 150 node-giờ Spot (khoảng $24), lưu trữ và linh tinh khoảng $15; tổng khoảng $125, dự phòng khoảng $75. Mốc 3 đo được một run native mất khoảng 11 giây thật trên một lõi (8–17 giây tùy mức lưu lượng, đã gồm giai đoạn xả 235–600 giây mô phỏng), tức khoảng 0,4 giờ-lõi cho một thế hệ 136 run. Worker trên Spot vì vậy chỉ tốn vài xu mỗi thế hệ; 150 node-giờ Spot là cận trên, chủ yếu dành cho Spark, K = 4 ứng viên Trainer chạy song song (D-038) và thời gian node chờ co về 0. Chi phí cả kỳ vẫn do số giờ cụm bật quyết định. Kafka và Spark Streaming có thể cần thêm một node `system` khi bật (D-033); kiểm ở mốc 4.
 
 Ba quy tắc: phát triển trên kind + MinIO đến hết tuần 4; chạy `make aws-down` sau mỗi buổi; cảnh báo AWS Budgets ở $50, $100, $150.
 
@@ -840,8 +846,8 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | # | Mốc | Tuần | Người | Xong khi |
 | --- | --- | --- | --- | --- |
 | 1 | Repo, Makefile, khung test, bốn hợp đồng | 1 | 2 | `make test` chạy; hợp đồng được cả nhóm duyệt. **Trạng thái 13/10:** code và 184 test xong trên `dev`. **18/10: xong.** D-001..D-035 đã chốt; lần nâng hợp đồng merge vào `dev` (PR #3), 253 test; nhóm đã duyệt hợp đồng |
-| 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do. **18/10: xong** (D-036): 8/8 kịch bản thi mức `high` dưới 0,06% teleport; 7 làn vào dưới 50 m đều có lý do (sau khi sửa chiều dài detector ở mốc 3, D-037); `experiments/m2_map/dbp/report.md` |
-| 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở). **19/10: code và số đo xong** (D-037): một run khoảng 10 giây, 0,9 triệu dòng, 7,5 MB; `experiments/m3_run/dbp/report.md`. Còn chờ nhóm chốt lý do cần cloud |
+| 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do. **18/10: xong** (D-036): 8/8 kịch bản thi mức `high` dưới 0,06% teleport; 7 làn vào dưới 50 m đều có lý do (sau khi sửa chiều dài detector ở mốc 3, D-037); `experiments/m2_map/dbp/report.md`. Chạy lại sau D-038 (native min green 15 s): vẫn 8/8, teleport tối đa 0,14% |
+| 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở). **20/10: xong** (D-037, D-038): một run khoảng 11 giây, 1 triệu dòng, 8 MB, khoảng 14.000 điểm quyết định; native giữ min green 15 s; lý do cần cloud là K ứng viên Trainer song song; `experiments/m3_run/dbp/report.md` |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU. **19/10: công cụ sẵn sàng**: `make aws-check` (chỉ đọc, dry-run) và stack `infra/terraform/smoke` (cụm EKS thử với 1 node t3.large và 1 node Spot); chờ người 5 chạy trên tài khoản nhóm |
 | 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh |
 | 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy |
@@ -900,7 +906,7 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ### Câu hỏi dễ bị hỏi nhất
 
-- **Dữ liệu có thật sự lớn không?** Đo ở mốc 3: khoảng 0,9 triệu dòng mỗi run (`lane_obs` và `probe` lớn nhất), 124 triệu dòng và 1 GB mỗi thế hệ, khoảng 1 tỷ dòng sau 8 thế hệ. E3 cho ngưỡng mà từ đó Spark thắng một máy; dưới ngưỡng thì nói thẳng.
+- **Dữ liệu có thật sự lớn không?** Đo ở mốc 3: khoảng 1 triệu dòng mỗi run (`lane_obs` và `probe` lớn nhất), 132 triệu dòng và 1,06 GB mỗi thế hệ, khoảng 1 tỷ dòng sau 8 thế hệ. E3 cho ngưỡng mà từ đó Spark thắng một máy; dưới ngưỡng thì nói thẳng.
 - **Sao không dùng Pandas?** Trả lời bằng E3.
 - **Nhánh Live liên quan gì đến vòng học?** Hai điểm nối: model đi xuống qua `models/current.json`, log live có khám phá an toàn và xác suất đi lên vào `transitions`.
 - **Model đang chạy có biết quyết định tốt hay xấu không?** Không; nó đứng yên khi phục vụ. Đánh giá diễn ra trong vòng học để mọi thay đổi đều qua kỳ thi.
@@ -913,15 +919,13 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-037); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-038); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
-| Bật mô hình làn con cho xe máy không | Mốc 3 đo được: `--lateral-resolution 0.8` chậm hơn 1,6 lần (khoảng 20 giây một run mức `high`), vẫn rẻ; cần quyết theo độ thật của hàng chờ xe máy | Người 1, 5 | Tuần 1 |
+| Bật mô hình làn con cho xe máy không | Mốc 3 đo được: `--lateral-resolution 0.8` chậm hơn 1,6 lần (khoảng 22 giây một run mức `high`), vẫn rẻ; cần quyết theo độ thật của hàng chờ xe máy | Người 1, 5 | Tuần 1 |
 | Tài khoản dùng được EKS và loại máy đã chọn ở `us-east-1` không | Mốc 4: `make aws-check` rồi `make aws-smoke-up` / `aws-smoke-down` (README) | Người 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Đang dùng hồ sơ tự dựng (D-036). Nếu tìm được số đếm xe dùng được thì thay bằng `routeSampler.py` và hiệu chỉnh lại mức gốc | Người 1 | Tuần 1–2 |
-| Gán nhãn bước native đổi pha trước min green | Ở `dbp`, 48 trong 106 pha xanh native có `minDur` 5 hoặc 7 giây, nên native hay đổi pha trong khoảng bị ép (D-016). Mốc 3 đo trên `dbp-mid-hcm-r1`: 75% số lần native đổi pha rơi vào mốc bị ép `min_green`, trung vị pha xanh 6 giây; mỗi run native chỉ có khoảng 4.400 điểm quyết định, 92% là NEXT | Người 2, 4 | Trước mốc 5 |
 | d3rlpy 2.x có chiết khấu γ^k theo từng dòng không | Thử ở mốc 6 (D-017) | Người 4 | Tuần 2 |
-| Lý do cần cloud cho phần tính toán | Mốc 3 đo được: một thế hệ 136 run là khoảng 0,4 giờ-lõi, laptop 20 CPU chạy xong trong vài phút, nên điều kiện "một thế hệ xong trong khoảng một giờ trên laptop" đã đúng và bản đồ 56 đèn đã dùng sẵn. Chọn một hoặc nhiều hướng: nhiều vùng, huấn luyện nhiều ứng viên song song mỗi thế hệ, tăng số seed thi | Cả nhóm | Sau mốc 3 |
 
-Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037).
+Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038).

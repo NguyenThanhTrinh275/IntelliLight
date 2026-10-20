@@ -9,6 +9,7 @@ from fsspec.core import url_to_fs
 
 from intellilight_core.config import CONFIG
 from intellilight_core.ids import Demand, Stage
+from intellilight_core.phases import FORCED_ACTION, ForcedReason
 from intellilight_core.schema import BRONZE_TABLES, validate
 from intellilight_core.storage import LakeLayout, has_success, join, read_parquet
 from intellilight_sim_worker.scenario.builder import ensure_scenario
@@ -99,6 +100,14 @@ def test_grid_rows(lake: LakeLayout, first_run) -> None:
     assert 0 < sum(applied) < len(applied)  # native both keeps and switches
     forced = decisions["forced_reason"].to_pylist()
     assert "min_green" in forced and None in forced
+    # native greens are held to the controller limits, so a forced point always carries the
+    # only valid action and NEXT happens only at decision points (D-038)
+    for reason, action in zip(forced, applied, strict=True):
+        if reason is not None:
+            assert action == FORCED_ACTION[ForcedReason(reason)]
+    greens = decisions["green_elapsed"].to_pylist()
+    switched = [g for g, a in zip(greens, applied, strict=True) if a == 1]
+    assert min(switched) >= CONFIG.min_green_s
 
 
 def read_parquet_static(lake: LakeLayout) -> int:

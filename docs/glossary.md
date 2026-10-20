@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-037 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-038 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -215,7 +215,7 @@ Các thuộc tính của chương trình:
 
 | Thuộc tính | Nghĩa |
 | --- | --- |
-| `type` | `static`: thời gian cố định. `actuated`: tự kéo dài pha xanh khi còn xe, trong khoảng `minDur`–`maxDur`. Mọi đèn của `dbp` là `actuated`, nên native là đối thủ khó thắng |
+| `type` | `static`: thời gian cố định. `actuated`: tự kéo dài pha xanh khi còn xe, trong khoảng `minDur`–`maxDur`. Mọi đèn của `dbp` là `actuated`, nên native là đối thủ khó thắng. Trong `static/<map>/net.xml`, `duration`, `minDur`, `maxDur` của pha xanh bị kẹp vào [15, 120] giây (D-038) |
 | `programID` | Tên chương trình. Một đèn có thể có nhiều chương trình và đổi qua lại bằng `setProgram` |
 
 ### 2.5. Pha xanh, pha vàng, đỏ toàn phần
@@ -230,7 +230,7 @@ Các thuộc tính của chương trình:
 
 | Tên | Là gì |
 | --- | --- |
-| `native` | Chương trình gốc trong `net.xml` (thường là actuated). Đây là "đối thủ" mà model phải thắng, và là chế độ an toàn khi có sự cố |
+| `native` | Chương trình gốc trong `net.xml` (thường là actuated), với pha xanh kẹp vào [min green + 5, max green] = [15, 120] giây để chịu cùng luật với RL (D-038). Đây là "đối thủ" mà model phải thắng, và là chế độ an toàn khi có sự cố |
 | `rl` | Chương trình do worker tự dựng: cùng các pha như native nhưng worker nắm toàn quyền, tự quyết giữ hay chuyển pha |
 
 Chỉ đổi giữa hai chương trình **tại biên pha xanh** (lúc vừa vào một pha xanh), để không cắt ngang pha vàng.
@@ -408,6 +408,8 @@ Dòng `lane_obs` lúc t tổng hợp số đo trong khoảng (t − 5, t].
  │ không tính KPI │  dự kiến trong khoảng này          │ mới; dừng sớm   │
  │                │                                    │ khi mạng trống  │
 ```
+
+Bronze có dòng ở cả ba đoạn (D-037). Điểm quyết định của `transitions` lấy t trong đoạn đo [900, 4500), cùng nửa khoảng với KPI; t\_next và reward được phép nằm trong giai đoạn xả (`in_measure_window`, D-038).
 
 Giai đoạn xả (D-018) để những xe xuất phát gần giây 4500 vẫn đi hết chuyến và được tính đúng. Teleport trong giai đoạn xả vẫn được đếm. `probe` chỉ ghi từ giây 900.
 
@@ -793,7 +795,7 @@ Ví dụ một dòng:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | g1-collect-017 | 605 | -1162554504#0\_0 | 411925946 | 20.0 | 66.86 | 0.299 | 35.0 | 4.4 | 6 |
 
-Theo D-037: mỗi mốc lưới, từ giây 5 tới lúc run dừng (gồm warm-up và giai đoạn xả), có một dòng cho **mọi** dòng (`lane_id`, `tls_id`) của `dim_lane`, cả `in` lẫn `out`, kể cả của đèn một pha xanh. Reward và mức ùn tắc chỉ dùng dòng `in` khi ghép với `dim_lane`.
+Theo D-037: mỗi mốc lưới, từ giây 5 tới lúc run dừng (gồm warm-up và giai đoạn xả), có một dòng cho **mọi** dòng (`lane_id`, `tls_id`) của `dim_lane`, cả `in` lẫn `out`, kể cả của đèn một pha xanh. Reward và mức ùn tắc chỉ dùng dòng `in` khi ghép với `dim_lane`. `transitions` và KPI chỉ lấy khoảng đo bằng `in_measure_window` (D-038).
 
 ### 8.5. `signal_decision`: mỗi dòng là một đèn tại một mốc lưới trong pha xanh
 
@@ -816,7 +818,7 @@ Giống sổ nhật ký của tủ điều khiển đèn. Mỗi mốc 5 giây tr
 | `applied_sim_time` | float64 | s | **có** | Lúc hành động thật sự được áp dụng ở Live, ≥ `sim_time` và có thể lẻ giây; null ngoài run `live` (D-020, D-035) |
 | `model_version` | string | | **có** | Model của run hoặc của response; có giá trị **đúng khi** `mode` là `model`, kể cả ở mốc bị ép (D-021, D-035) |
 
-Luật kiểm thêm ở mốc bị ép (D-016, D-035): `action_requested` null và `prob` = 1,0; với `mode` là `model`, `random` hoặc `fallback`, `action_applied` phải đúng hành động bị ép (KEEP ở `min_green`, NEXT ở `max_green`). Dòng `native` và `override` không bị ràng buộc `action_applied`, vì native actuated có thể đổi pha trước 10 giây (architecture: Quyết định còn mở). Mọi dòng có `mode` là `native`, `fallback` hoặc `override` có `prob` = 1,0.
+Luật kiểm thêm ở mốc bị ép (D-016, D-035): `action_requested` null và `prob` = 1,0; với `mode` là `model`, `random` hoặc `fallback`, `action_applied` phải đúng hành động bị ép (KEEP ở `min_green`, NEXT ở `max_green`). Dòng `native` và `override` không bị hợp đồng ràng buộc `action_applied`. Từ D-038, pha xanh native dài ít nhất 15 giây nên dòng native của worker luôn mang đúng hành động bị ép; test trọn vòng của worker kiểm điều này. Mọi dòng có `mode` là `native`, `fallback` hoặc `override` có `prob` = 1,0.
 
 Ví dụ một dòng (không ghi ba cột cuối: `forced_reason` = null, `applied_sim_time` = null, `model_version` = `v0`):
 
@@ -1140,6 +1142,8 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `cooldown_max_s` | 900 | Giai đoạn xả tối đa sau giây 4500 (D-018) |
 | `time_to_teleport_s` | 300 | Kẹt bao lâu thì bị teleport |
 | `map_max_teleport_share` | 0,01 | Ngưỡng teleport của run native mức `high` khi kiểm bản đồ (mốc 2, D-036) |
+| `native_min_green_s` | 15 | Tính ra: `min_green_s` + `decision_period_s`. Cận dưới của pha xanh native (D-038) |
+| `measure_window` | (900, 4500) | Tính ra: [`warmup_s`, `warmup_s` + `measure_s`). Hàm `in_measure_window(sim_time)` dùng chung cho `transitions` và KPI (D-038) |
 | `demand_factors` | low 0,6; mid 1,0; high 1,4; shifted 1,0 | Hệ số lưu lượng; `shifted` chỉ cho E8b (D-032) |
 | `epsilon_first` | 0,30 | ε thế hệ 1 |
 | `epsilon_step` | 0,05 | ε giảm mỗi thế hệ |
@@ -1353,6 +1357,7 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | `version` | Phiên bản model | 3.9 |
 | `waiting_time` | Thời gian gần như đứng yên | 8.7 |
 | warm-up, `warmup_s` | 900 giây đầu, không tính KPI | 4.2 |
+| khoảng đo, `in_measure_window` | [900, 4500): KPI và điểm quyết định của `transitions` (D-038) | 4.2 |
 | `x`, `y` | Tọa độ trong bản đồ SUMO | 8.2, 8.6 |
 
 ---
