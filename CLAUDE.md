@@ -67,6 +67,7 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - Sự kiện phát lại phải mang tiền tố vùng trên `tls_id`, `edge_id`, `lane_id`, kể cả vùng đầu tiên; nếu không, chúng trộn với sự kiện live và ghi đè tự động chạm vào đèn đang chạy live (D-033).
 - Ghép `lane_obs` với `dim_lane` theo (`lane_id`, `tls_id`) và chỉ lấy `role = "in"` cho reward. Một làn có thể vừa là làn ra của đèn này vừa là làn vào của đèn kế; ghép chỉ theo `lane_id` sẽ trộn hai đèn.
 - Đổi pha giữa chương trình `native` và `rl` không đúng biên pha xanh.
+- Bronze có cả warm-up và giai đoạn xả (D-037). `transitions` và KPI chỉ lấy khoảng đo [900, 4500) qua `in_measure_window` của core; lọc điểm quyết định sau khi lấy `lead`, để quyết định cuối khoảng vẫn có t\_next (D-038).
 - Thống kê bootstrap của cổng thăng cấp và ngưỡng teleport khi giá trị gốc bằng 0. d\_i là log tỷ lệ với sàn 1 giây, bootstrap phân tầng theo mức lưu lượng (D-023).
 
 ## Ngôn ngữ
