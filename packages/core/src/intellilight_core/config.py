@@ -36,6 +36,20 @@ class CoreConfig(BaseModel):
     random_next_prob: float = 0.3
     epsilon_live: float = 0.05
 
+    @property
+    def native_min_green_s(self) -> int:
+        """Lower bound on native green phases (minDur and duration), see D-038.
+
+        A native switch at green_elapsed >= min green + 5 falls in (t, t + 5] of a grid point t
+        that is past min green, so a forced min_green point never carries a native NEXT.
+        """
+        return self.min_green_s + self.decision_period_s
+
+    @property
+    def measure_window(self) -> tuple[int, int]:
+        """[start, end) of the measured window in sim seconds, as for KPI departures (D-018)."""
+        return self.warmup_s, self.warmup_s + self.measure_s
+
     @model_validator(mode="after")
     def _check(self) -> CoreConfig:
         if self.decision_period_s <= 0:
@@ -48,6 +62,15 @@ class CoreConfig(BaseModel):
 
 
 CONFIG = CoreConfig()
+
+
+def in_measure_window(sim_time: int, config: CoreConfig = CONFIG) -> bool:
+    """Decision points that become transitions and KPI departures lie in this window (D-038).
+
+    Rows before (warm-up) and after (drain) stay in bronze; readers filter with this rule.
+    """
+    start, end = config.measure_window
+    return start <= sim_time < end
 
 
 def collect_epsilon(generation: int, config: CoreConfig = CONFIG) -> float:

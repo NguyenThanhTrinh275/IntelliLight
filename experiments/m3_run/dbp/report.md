@@ -9,23 +9,23 @@ Sinh bằng `make run-measure`; không sửa tay.
 
 | Run | Kịch bản | Làn con | Xe | Hết lúc (s) | Xả (s) | Teleport | SUMO + vòng 5 s (s) | Tổng (s) | Tốc độ (s mô phỏng / s thật) | MB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `g0-collect-000` | `dbp-low-hcm-r1` | không | 1491 | 4745 | 245 | 0 | 6.7 | 7.3 | 708 | 4.4 |
-| `g0-collect-001` | `dbp-mid-hcm-r1` | không | 2486 | 4725 | 225 | 0 | 8.6 | 9.3 | 552 | 6.8 |
-| `g0-collect-002` | `dbp-high-hcm-r1` | không | 3481 | 4845 | 345 | 0 | 12.2 | 13.1 | 398 | 10.4 |
-| `g0-collect-003` | `dbp-high-hcm-r2` | không | 3481 | 4805 | 305 | 1 | 13.2 | 14.2 | 363 | 11.3 |
-| `g0-collect-004` | `dbp-high-hcm-r3` | không | 3481 | 4855 | 355 | 0 | 14.4 | 15.3 | 338 | 11.5 |
-| `g0-collect-005` | `dbp-high-hcm-r1` | 0.8 | 3481 | 4910 | 410 | 2 | 19.6 | 20.5 | 250 | 10.6 |
+| `g0-collect-000` | `dbp-low-hcm-r1` | không | 1491 | 4755 | 255 | 0 | 7.0 | 7.6 | 678 | 4.5 |
+| `g0-collect-001` | `dbp-mid-hcm-r1` | không | 2486 | 4735 | 235 | 0 | 9.0 | 9.8 | 524 | 7.0 |
+| `g0-collect-002` | `dbp-high-hcm-r1` | không | 3481 | 4945 | 445 | 0 | 13.5 | 14.5 | 366 | 11.2 |
+| `g0-collect-003` | `dbp-high-hcm-r2` | không | 3481 | 5025 | 525 | 2 | 15.1 | 16.2 | 332 | 12.4 |
+| `g0-collect-004` | `dbp-high-hcm-r3` | không | 3481 | 5100 | 600 | 4 | 15.6 | 16.6 | 328 | 12.7 |
+| `g0-collect-005` | `dbp-high-hcm-r1` | 0.8 | 3481 | 5050 | 550 | 2 | 22.0 | 23.0 | 229 | 11.7 |
 
 ## Số dòng và dung lượng mỗi bảng
 
 | Run | `signal_decision` | `lane_obs` | `probe` | `trip` | `run_meta` |
 | --- | --- | --- | --- | --- | --- |
-| `g0-collect-000` | 28,911 (0.50 MB) | 467,857 (1.07 MB) | 183,339 (2.77 MB) | 1,491 (0.05 MB) | 1 (0.01 MB) |
-| `g0-collect-001` | 29,224 (0.62 MB) | 465,885 (1.45 MB) | 339,477 (4.68 MB) | 2,486 (0.08 MB) | 1 (0.01 MB) |
-| `g0-collect-002` | 30,097 (0.73 MB) | 477,717 (1.82 MB) | 610,667 (7.69 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
-| `g0-collect-003` | 30,046 (0.73 MB) | 473,773 (1.82 MB) | 713,655 (8.60 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
-| `g0-collect-004` | 30,396 (0.74 MB) | 478,703 (1.83 MB) | 727,584 (8.78 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
-| `g0-collect-005` | 30,278 (0.74 MB) | 484,126 (1.85 MB) | 631,052 (7.93 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
+| `g0-collect-000` | 33,966 (0.56 MB) | 468,843 (1.07 MB) | 188,979 (2.82 MB) | 1,491 (0.05 MB) | 1 (0.01 MB) |
+| `g0-collect-001` | 33,924 (0.70 MB) | 466,871 (1.45 MB) | 350,132 (4.78 MB) | 2,486 (0.08 MB) | 1 (0.01 MB) |
+| `g0-collect-002` | 35,710 (0.86 MB) | 487,577 (1.86 MB) | 688,962 (8.35 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
+| `g0-collect-003` | 36,327 (0.85 MB) | 495,465 (1.87 MB) | 833,665 (9.55 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
+| `g0-collect-004` | 36,936 (0.87 MB) | 502,860 (1.90 MB) | 860,007 (9.78 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
+| `g0-collect-005` | 36,472 (0.87 MB) | 497,930 (1.88 MB) | 748,651 (8.85 MB) | 3,481 (0.11 MB) | 1 (0.01 MB) |
 
 ## Ước tính một thế hệ 136 run
 
@@ -33,15 +33,15 @@ Trung bình của trung vị từng mức lưu lượng (không tính run làn c
 
 | Đại lượng | Một run | Một thế hệ |
 | --- | --- | --- |
-| Dòng `signal_decision` | 29,411 | 3,999,851 |
-| Dòng `lane_obs` | 470,486 | 63,986,141 |
-| Dòng `probe` | 412,157 | 56,053,352 |
+| Dòng `signal_decision` | 34,739 | 4,724,504 |
+| Dòng `lane_obs` | 477,060 | 64,880,115 |
+| Dòng `probe` | 457,592 | 62,232,512 |
 | Dòng `trip` | 2,486 | 338,096 |
 | Dòng `run_meta` | 1 | 136 |
-| Tổng số dòng | 914,541 | 124,377,576 |
-| Dung lượng Parquet | 7.5 MB | 1.00 GB |
-| Thời gian thật trên một lõi | 10.3 s | 0.39 giờ-lõi |
+| Tổng số dòng | 971,878 | 132,175,363 |
+| Dung lượng Parquet | 8.0 MB | 1.06 GB |
+| Thời gian thật trên một lõi | 11.2 s | 0.42 giờ-lõi |
 
 ## Mô hình làn con cho xe máy
 
-- `dbp-high-hcm-r1` với `--lateral-resolution 0.8`: SUMO và vòng 5 s mất 19.6 s, gấp 1.6 lần run cùng kịch bản không bật; 2 teleport.
+- `dbp-high-hcm-r1` với `--lateral-resolution 0.8`: SUMO và vòng 5 s mất 22.0 s, gấp 1.6 lần run cùng kịch bản không bật; 2 teleport.

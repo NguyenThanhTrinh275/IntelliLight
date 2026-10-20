@@ -2,19 +2,23 @@
 
 net.xml, detectors.add.xml, dim_tls.parquet, dim_lane.parquet and the default bindings.json, all
 written through fsspec; _SUCCESS is written last and a rebuild resets exactly this directory.
+net.xml is the map with its native green phases held to the controller limits (D-038).
 """
 
 from __future__ import annotations
 
 import gzip
 import io
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from intellilight_core.config import CONFIG, CoreConfig
 from intellilight_core.model import BINDINGS_FILE, Bindings
+from intellilight_core.phases import is_green
 from intellilight_core.schema import SCHEMAS, validate
 from intellilight_core.storage import LakeLayout, join, mark_success, reset_dir, write_bytes
 
@@ -25,6 +29,10 @@ NET_FILE = "net.xml"
 DETECTORS_FILE = "detectors.add.xml"
 DIM_TLS_FILE = "dim_tls.parquet"
 DIM_LANE_FILE = "dim_lane.parquet"
+
+_PHASE = re.compile(r"<phase\b[^>]*>")
+_ATTR = re.compile(r'(\w+)="([^"]*)"')
+_GREEN_TIMES = ("duration", "minDur", "maxDur")
 
 
 @dataclass
@@ -82,6 +90,32 @@ def default_bindings(net: Network) -> Bindings:
     )
 
 
+def native_program(net_xml: str, config: CoreConfig = CONFIG) -> str:
+    """The net with every native green phase held to [native_min_green_s, max_green_s] (D-038).
+
+    duration, minDur and maxDur of green phases are clamped in place; yellow and all-red phases
+    and the rest of the file are left byte for byte, so light ids and programs stay the same.
+    """
+    low, high = config.native_min_green_s, config.max_green_s
+
+    def clamp_attr(match: re.Match[str]) -> str:
+        name, value = match.groups()
+        if name not in _GREEN_TIMES:
+            return match.group(0)
+        seconds = min(max(float(value), low), high)
+        if seconds == float(value):
+            return match.group(0)
+        return f'{name}="{int(seconds) if seconds.is_integer() else seconds}"'
+
+    def clamp_phase(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        if not is_green(dict(_ATTR.findall(tag)).get("state", "")):
+            return tag
+        return _ATTR.sub(clamp_attr, tag)
+
+    return _PHASE.sub(clamp_phase, net_xml)
+
+
 def build_static(net_path: Path) -> StaticMap:
     return build_static_from_network(parse_network(net_path))
 
@@ -109,7 +143,8 @@ def publish_static(static: StaticMap, net_path: Path, map_id: str, lake: LakeLay
     out = lake.static_dir(map_id)
     reset_dir(out)
     raw = net_path.read_bytes()
-    write_bytes(join(out, NET_FILE), gzip.decompress(raw) if net_path.suffix == ".gz" else raw)
+    net_xml = (gzip.decompress(raw) if net_path.suffix == ".gz" else raw).decode()
+    write_bytes(join(out, NET_FILE), native_program(net_xml).encode())
     write_bytes(join(out, DETECTORS_FILE), detectors_xml(static.detectors).encode())
     write_bytes(join(out, DIM_TLS_FILE), _parquet_bytes(static.dim_tls))
     write_bytes(join(out, DIM_LANE_FILE), _parquet_bytes(static.dim_lane))

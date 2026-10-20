@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from intellilight_core.config import CONFIG, CoreConfig, collect_epsilon
+from intellilight_core.config import CONFIG, CoreConfig, collect_epsilon, in_measure_window
 from intellilight_core.ids import Demand
 
 
@@ -44,3 +44,26 @@ def test_collect_epsilon_schedule(generation: int, epsilon: float) -> None:
 def test_generation_zero_has_no_epsilon() -> None:
     with pytest.raises(ValueError):
         collect_epsilon(0)
+
+
+def test_native_min_green_covers_one_grid_step() -> None:
+    # A native switch at green_elapsed >= 15 lies in (t, t + 5] of a grid point t at or past
+    # min green, so a forced point never carries a native NEXT (D-038)
+    assert CONFIG.native_min_green_s == CONFIG.min_green_s + CONFIG.decision_period_s == 15
+    assert CoreConfig(min_green_s=20).native_min_green_s == 25
+
+
+@pytest.mark.parametrize(
+    ("sim_time", "inside"),
+    [(5, False), (895, False), (900, True), (4495, True), (4500, False), (4800, False)],
+)
+def test_measure_window(sim_time: int, inside: bool) -> None:
+    # Same half-open window as the KPI departures (D-018): [warmup_s, warmup_s + measure_s)
+    assert CONFIG.measure_window == (900, 4500)
+    assert in_measure_window(sim_time) is inside
+
+
+def test_measure_window_follows_the_config() -> None:
+    config = CoreConfig(warmup_s=100, measure_s=200)
+    assert config.measure_window == (100, 300)
+    assert in_measure_window(299, config) and not in_measure_window(300, config)

@@ -5,15 +5,19 @@ import pyarrow.parquet as pq
 import pytest
 from fsspec.core import url_to_fs
 
+from intellilight_core.config import CONFIG
 from intellilight_core.model import Bindings
+from intellilight_core.phases import is_green
 from intellilight_core.storage import LakeLayout, has_success, join, read_bytes
 from intellilight_sim_worker.scenario.check import SHORT_DETECTOR_M
 from intellilight_sim_worker.scenario.detectors import Stop
+from intellilight_sim_worker.scenario.network import parse_network, parse_network_xml
 from intellilight_sim_worker.scenario.static import (
     build_static,
     default_bindings,
     dim_lane_table,
     dim_tls_table,
+    native_program,
     publish_static,
 )
 
@@ -111,3 +115,57 @@ def test_dbp_detector_lengths_match_sumo(tmp_path: Path) -> None:
         ls.close()
     for row in static.lane_rows:  # detectors.add.xml writes pos with 2 decimals
         assert measured[row.detector_id] == pytest.approx(row.detector_len_m, abs=0.1), row
+
+
+_PROGRAM = """<net>
+    <tlLogic id="T" type="actuated" programID="0" offset="0">
+        <phase duration="6"  state="GGrr" minDur="5" maxDur="50"/>
+        <phase duration="4"  state="yyrr"/>
+        <phase duration="2"  state="rrrr"/>
+        <phase duration="39" state="rrGG" minDur="13" maxDur="200"/>
+        <phase duration="4"  state="rryy"/>
+    </tlLogic>
+    <tlLogic id="S" type="static" programID="0" offset="0">
+        <phase duration="150" state="G"/>
+        <phase duration="3"  state="y"/>
+    </tlLogic>
+</net>"""
+
+
+def _phases(xml: str) -> list[dict[str, str]]:
+    import xml.etree.ElementTree as ET
+
+    return [dict(p.attrib) for p in ET.fromstring(xml).iter("phase")]
+
+
+def test_native_program_keeps_the_controller_limits() -> None:
+    # D-038: native greens last at least min green + 5 s and at most max green; yellow and
+    # all-red phases and every other byte stay as they are
+    low, high = CONFIG.native_min_green_s, CONFIG.max_green_s
+    out = native_program(_PROGRAM)
+    assert _phases(out) == [
+        {"duration": f"{low}", "state": "GGrr", "minDur": f"{low}", "maxDur": "50"},
+        {"duration": "4", "state": "yyrr"},
+        {"duration": "2", "state": "rrrr"},
+        {"duration": "39", "state": "rrGG", "minDur": f"{low}", "maxDur": f"{high}"},
+        {"duration": "4", "state": "rryy"},
+        {"duration": f"{high}", "state": "G"},
+        {"duration": "3", "state": "y"},
+    ]
+    assert out.splitlines()[0] == "<net>" and len(out.splitlines()) == len(_PROGRAM.splitlines())
+    assert native_program(out) == out
+
+
+def test_dbp_native_greens_after_publish() -> None:
+    lake = LakeLayout(f"memory://lake-{uuid4().hex}")
+    out = publish_static(build_static(DBP), DBP, "dbp", lake)
+    net = parse_network_xml(read_bytes(join(out, "net.xml")).decode())
+    original = parse_network(DBP)
+    assert set(net.lights) == set(original.lights)  # light ids stay as in the edited map
+    greens = [p for light in net.lights.values() for p in light.phases if is_green(p.state)]
+    assert len(greens) == 106
+    assert all(p.min_dur >= CONFIG.native_min_green_s for p in greens)
+    assert all(p.duration >= p.min_dur for p in greens)
+    for tls_id, light in net.lights.items():  # yellow and all-red of the native program
+        before = [p for p in original.lights[tls_id].phases if not is_green(p.state)]
+        assert [p for p in light.phases if not is_green(p.state)] == before
