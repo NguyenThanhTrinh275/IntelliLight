@@ -1,5 +1,5 @@
-.PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-measure \
-	aws-check aws-smoke-up aws-smoke-down
+.PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
+	run-measure aws-check aws-smoke-up aws-smoke-down
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -34,6 +34,11 @@ sim-smoke:
 
 run-native:
 	uv run python -m intellilight_sim_worker.worker native --map $(MAP) --demand mid --seed 1
+
+# Milestone 5: the random policy of generation 0 on the signal controller, level high
+run-random:
+	uv run python -m intellilight_sim_worker.worker random --map $(MAP) --demand high --seed 1 \
+		--index 1
 
 run-measure:
 	uv run python -m intellilight_sim_worker.worker measure --map $(MAP) \

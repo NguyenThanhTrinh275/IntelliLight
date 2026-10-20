@@ -16,6 +16,7 @@ def test_documented_constants() -> None:
     assert CONFIG.time_to_teleport_s == 300
     assert CONFIG.map_max_teleport_share == 0.01
     assert CONFIG.cooldown_max_s == 900
+    assert CONFIG.random_next_prob == 0.5  # D-039
     assert CONFIG.demand_factors == {"low": 0.6, "mid": 1.0, "high": 1.4, "shifted": 1.0}
 
 

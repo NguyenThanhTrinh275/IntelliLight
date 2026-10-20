@@ -33,7 +33,7 @@ class CoreConfig(BaseModel):
     epsilon_first: float = 0.30
     epsilon_step: float = 0.05
     epsilon_min: float = 0.05
-    random_next_prob: float = 0.3
+    random_next_prob: float = 0.5  # chosen by trial runs on dbp (D-039)
     epsilon_live: float = 0.05
 
     @property

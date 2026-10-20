@@ -5,6 +5,12 @@ Layout (D-018): vehicles depart in [0, warmup_s + measure_s), then the drain run
 network is empty, at most cooldown_max_s. The worker steps the grid every 5 s: it reads every
 detector, logs lane_obs, and logs signal_decision for each light that shows a green phase.
 
+Policies: a native run leaves every light on its native program. A random or model run puts
+each multi-phase light bound to `model` (static bindings for random, the model's bindings for
+model) on the rl program at t = 0, where every phase starts; at a decision point the
+PolicyClient proposes an action and the signal controller applies it at that same grid point;
+at a forced point the controller applies the forced action without asking (D-016).
+
 Writing (D-014, invariant 8): the run first resets its own run_id= directory of every bronze
 table, then writes deterministic part-00000.parquet files, and _SUCCESS last.
 """
@@ -17,12 +23,15 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 from fsspec.core import url_to_fs
 from pydantic import BaseModel, ConfigDict
 
 from intellilight_core.config import CONFIG
+from intellilight_core.model import BINDINGS_FILE, Bindings
+from intellilight_core.phases import forced_reason
 from intellilight_core.schema import BRONZE_TABLES, SCHEMAS
 from intellilight_core.storage import (
     LakeLayout,
@@ -38,10 +47,12 @@ from ..scenario.builder import fetch
 from ..scenario.demand import ROUTES_FILE, SCENARIO_FILE, VTYPES_FILE
 from ..scenario.network import parse_network
 from ..scenario.static import DETECTORS_FILE, DIM_LANE_FILE, DIM_TLS_FILE, NET_FILE
+from .controller import SignalController
 from .manifest import ManifestEntry
 from .observe import LaneObsLog, MapView, read_detectors
 from .outputs import FCD_ATTRIBUTES, RunStats, read_probe, read_stats, read_trips
-from .tracker import NativeDecisions, green_state
+from .policy import ModelPolicy, PolicyClient, load_policy
+from .tracker import DecisionRow, GreenState, NativeDecisions, decision_table, green_state
 
 POD_ENV = "POD_NAME"  # set from the pod name by the Helm chart (downward API); unset on a laptop
 FCD_FILE = "fcd.csv"
@@ -93,35 +104,82 @@ def sumo_command(work: Path, entry: ManifestEntry, extra_args: Sequence[str] = (
 
 
 def _simulate(
-    work: Path, entry: ManifestEntry, view: MapView, extra_args: Sequence[str]
-) -> tuple[LaneObsLog, NativeDecisions, int]:
-    """Step the grid until the drain ends; return the logs and the last grid point."""
+    work: Path,
+    entry: ManifestEntry,
+    view: MapView,
+    extra_args: Sequence[str],
+    policy: PolicyClient | None,
+    controlled: frozenset[str],
+) -> tuple[LaneObsLog, pa.Table, int]:
+    """Step the grid until the drain ends; return lane_obs, signal_decision and the last point."""
     ls = sumo.libsumo()
     lane_log = LaneObsLog(entry.run_id, view)
-    decisions = NativeDecisions(entry.run_id)
+    native = NativeDecisions(entry.run_id)
+    rows: list[DecisionRow] = []
     period = CONFIG.decision_period_s
     demand_end = CONFIG.warmup_s + CONFIG.measure_s
     hard_end = demand_end + CONFIG.cooldown_max_s
     ls.start(sumo_command(work, entry, extra_args))
     try:
+        controllers = {
+            light.tls_id: SignalController(ls.trafficlight, light.tls_id, light.green)
+            for light in view.controlled
+            if light.tls_id in controlled
+        }
+        for controller in controllers.values():
+            controller.install()  # t = 0: a phase boundary of every light
         t = period  # detectors have a complete interval from the first grid point on
         while True:
             ls.simulationStep(t)
             lanes = lane_log.add(t, read_detectors(ls.lanearea, view.detector_ids))
+            drained = ls.simulation.getMinExpectedNumber() == 0
+            end = t >= demand_end and (drained or t >= hard_end)
             for light in view.controlled:
-                green = green_state(
-                    light.green,
-                    ls.trafficlight.getPhase(light.tls_id),
-                    ls.trafficlight.getSpentDuration(light.tls_id),
+                controller = controllers.get(light.tls_id)
+                green = (
+                    controller.green()
+                    if controller is not None
+                    else green_state(
+                        light.green,
+                        ls.trafficlight.getPhase(light.tls_id),
+                        ls.trafficlight.getSpentDuration(light.tls_id),
+                    )
                 )
                 obs = None if green is None else view.state(light, lanes, green)
-                decisions.observe(t, light.tls_id, green, obs)
-            drained = ls.simulation.getMinExpectedNumber() == 0
-            if t >= demand_end and (drained or t >= hard_end):
-                return lane_log, decisions, t
+                if controller is None:
+                    native.observe(t, light.tls_id, green, obs)
+                elif green is not None and not end:  # the last grid point has no row
+                    rows.append(_decide(t, light.tls_id, green, obs, policy, controller))
+            if end:
+                return lane_log, decision_table(entry.run_id, native.rows + rows), t
             t += period
     finally:
         ls.close()  # SUMO writes fcd, tripinfo and statistics here
+
+
+def _decide(
+    t: int,
+    tls_id: str,
+    green: GreenState,
+    obs: np.ndarray,
+    policy: PolicyClient,
+    controller: SignalController,
+) -> DecisionRow:
+    """Ask the policy at a decision point only, then let the controller apply (D-016)."""
+    proposal = None if forced_reason(green.green_elapsed) else policy.act(tls_id, obs)
+    applied = controller.apply(green, None if proposal is None else proposal.action)
+    return DecisionRow(
+        sim_time=t,
+        tls_id=tls_id,
+        mode=policy.mode,
+        state=green,
+        obs=obs,
+        action_applied=applied.action,
+        action_requested=None if proposal is None else proposal.action,
+        prob=1.0 if proposal is None else proposal.prob,
+        rejected_reason=applied.rejected_reason,
+        model_version=policy.model_version,
+    )
 
 
 def _run_meta(
@@ -164,14 +222,30 @@ def _size(dir_url: str) -> int:
     return sum(fs.size(p) for p in fs.find(path))
 
 
+def _policy(
+    entry: ManifestEntry, lake: LakeLayout, view: MapView, static_bindings: Path
+) -> tuple[PolicyClient | None, frozenset[str]]:
+    """The run's PolicyClient and the lights it controls; a native run controls none."""
+    if entry.policy == "native" or view.p_max is None:
+        return None, frozenset()
+    policy = load_policy(
+        entry.policy, entry.run_id, lake, view.p_max, entry.model_version, entry.epsilon
+    )
+    if isinstance(policy, ModelPolicy) and policy.bindings is not None:
+        bindings = policy.bindings
+    else:
+        bindings = Bindings.model_validate_json(static_bindings.read_bytes())
+    # a light missing from bindings stays native (glossary: source binding)
+    controlled = frozenset(
+        light.tls_id for light in view.controlled if bindings.root.get(light.tls_id) == "model"
+    )
+    return policy, controlled
+
+
 def run_entry(
     entry: ManifestEntry, lake: LakeLayout, work: Path, extra_sumo_args: Sequence[str] = ()
 ) -> RunSummary:
     """Run one manifest entry and write its bronze tables; work is a scratch directory."""
-    if entry.policy != "native":
-        raise NotImplementedError(
-            "model and random policies need the signal controller and PolicyClient (milestone 5)"
-        )
     started = time.monotonic()
     started_at = datetime.now(UTC)
     dirs = {t: lake.bronze_run_dir(t, entry.generation, entry.run_id) for t in BRONZE_TABLES}
@@ -183,7 +257,8 @@ def run_entry(
         raise FileNotFoundError(f"{static_url} is incomplete; run make map-static first")
     scenario_url = lake.scenario_dir(entry.scenario_id)
     work.mkdir(parents=True, exist_ok=True)
-    fetch(static_url, (NET_FILE, DETECTORS_FILE, DIM_TLS_FILE, DIM_LANE_FILE), work / "static")
+    fetch(static_url, (NET_FILE, DETECTORS_FILE, DIM_TLS_FILE, DIM_LANE_FILE, BINDINGS_FILE),
+          work / "static")  # fmt: skip
     fetch(scenario_url, (ROUTES_FILE, VTYPES_FILE, SCENARIO_FILE), work / "scenario")
     view = MapView.from_static(
         parse_network(work / "static" / NET_FILE),
@@ -191,12 +266,14 @@ def run_entry(
         pq.read_table(work / "static" / DIM_LANE_FILE),
     )
 
+    policy, controlled = _policy(entry, lake, view, work / "static" / BINDINGS_FILE)
+
     sim_started = time.monotonic()
-    lane_log, decisions, sim_end = _simulate(work, entry, view, extra_sumo_args)
+    lane_log, decisions, sim_end = _simulate(work, entry, view, extra_sumo_args, policy, controlled)
     wall_sim = time.monotonic() - sim_started
     stats = read_stats(work / STATS_FILE)
     tables = {
-        "signal_decision": decisions.table(),
+        "signal_decision": decisions,
         "lane_obs": lane_log.table(),
         "probe": read_probe(work / FCD_FILE, entry.run_id),
         "trip": read_trips(work / TRIPINFO_FILE, entry.run_id),
