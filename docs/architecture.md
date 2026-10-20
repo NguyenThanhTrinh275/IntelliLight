@@ -1,6 +1,6 @@
 # IntelliLight – Kiến trúc triển khai (bản hoàn chỉnh)
 
-Oct 13, 2026 · @Trinh · cập nhật 20/10/2026 theo D-014..D-038
+Oct 13, 2026 · @Trinh · cập nhật 20/10/2026 theo D-014..D-039
 
 ## Tổng quan
 
@@ -167,14 +167,14 @@ Worker chạy một lần SUMO; cứ 5 giây mô phỏng, nó hỏi chính sách
 - **Đèn chỉ có một pha xanh:** luôn gán `native` trong `bindings.json`, chỉ ghi `lane_obs` (không có dòng `signal_decision`, vì không dựng được `obs` với một pha; D-037), không vào `transitions` và không tính vào P\_max.
 - **Ràng buộc an toàn:** min green 10 giây, max green 120 giây, giống nhau cho mọi đèn. Chạm max green thì bộ điều khiển tự chuyển pha.
 - **Native cùng luật (D-038):** pha xanh native dài từ 15 giây (min green + 5) tới 120 giây. Native đổi pha ở giây xanh e nằm trong (t, t + 5] của mốc lưới t có `green_elapsed` ≥ e − 5 ≥ 10, nên mọi lần native đổi pha rơi vào một điểm quyết định và mốc bị ép luôn mang đúng hành động bị ép.
-- **Nhãn hành động khi model không quyết định** (native, fallback, override): NEXT nếu chỉ số pha xanh đổi trong bước 5 giây, ngược lại KEEP. Nhờ vậy dữ liệu native cũng thành bài học. `forced_reason` của các dòng này tính theo cùng quy tắc từ `green_elapsed`. Native actuated có thể đổi pha trước 10 giây, tức trong khoảng bị ép; cách gán nhãn các bước đó còn mở (mục Quyết định còn mở).
+- **Nhãn hành động khi model không quyết định** (native, fallback, override): NEXT nếu chỉ số pha xanh đổi trong bước 5 giây, ngược lại KEEP. Nhờ vậy dữ liệu native cũng thành bài học. `forced_reason` của các dòng này tính theo cùng quy tắc từ `green_elapsed`; từ D-038, native luôn đổi pha ở điểm quyết định.
 - **Kiểm thử bắt buộc** trên đèn 2, 3 và 4 pha trước khi chạy hàng loạt.
 
 ### Ba bộ phận bên trong worker
 
 1. **Thư viện `features`** là nơi duy nhất tính vector state và tỷ lệ hàng chờ. Worker ghi đúng vector đã dùng vào log; Spark không tính lại state.
 2. **`PolicyClient`** nhận state, trả hành động kèm xác suất đã chọn nó. Chế độ `local` nạp `model.npz` vào tiến trình (thu thập, thi); chế độ `remote` gọi Policy Service (Live). Với xác suất ε nó chọn ngẫu nhiên. RNG của ε-greedy và của chính sách ngẫu nhiên thế hệ 0 được seed bằng 8 byte đầu của sha256 của chuỗi `run_id`, ký tự `\0`, `tls_id`, mỗi đèn một `numpy.random.Generator`, để chạy lại cùng run cho đúng cùng dữ liệu (D-027).
-3. **Bộ điều khiển đèn** là nơi duy nhất đổi đèn. Nó kiểm tra min green, max green, chuyển tiếp vàng và đỏ, rồi chấp nhận hoặc từ chối. Vì worker chỉ hỏi chính sách ở điểm quyết định, `rejected_reason` bình thường luôn null; một giá trị khác null là dấu hiệu lỗi (D-016).
+3. **Bộ điều khiển đèn** là nơi duy nhất đổi đèn. Nó kiểm tra min green, max green, chuyển tiếp vàng và đỏ, rồi chấp nhận hoặc từ chối. Đèn gán `model` chạy chương trình `rl` từ giây 0, nơi mọi pha đều bắt đầu (`offset` = 0). `rl` là bản static của native, trong đó pha xanh không tự hết (dài max green + 5 giây, chỉ là lưới an toàn); NEXT chuyển sang pha sau pha xanh và SUMO tự chạy vàng, đỏ toàn phần của native (D-039). Vì worker chỉ hỏi chính sách ở điểm quyết định, `rejected_reason` bình thường luôn null; một giá trị khác null là dấu hiệu lỗi (D-016).
 
 ### Chu trình mỗi 5 giây, với mỗi đèn
 
@@ -194,7 +194,7 @@ SUMO ghi xe chưa chen được vào mạng với `depart` = −1, `arrival` = �
 
 ### Chính sách theo thế hệ
 
-- **Thế hệ 0:** một nửa run chạy native, một nửa chạy ngẫu nhiên. Chính sách ngẫu nhiên chọn NEXT với xác suất 0,3 khi đã qua min green; con số này chốt bằng một run thử.
+- **Thế hệ 0:** một nửa run chạy native, một nửa chạy ngẫu nhiên. Chính sách ngẫu nhiên chọn NEXT với xác suất 0,5 ở điểm quyết định; con số này được chốt bằng run thử trên `dbp` (D-039). Với 0,3, mức `high` kẹt tới 3,4% teleport.
 - **Thu thập từ thế hệ 1:** model hiện tại với ε-greedy, ε = 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05.
 - **Thi và tập kiểm tra cuối:** ε = 0.
 
@@ -849,7 +849,7 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | 2 | Bản đồ chạy được | 1 | 1 | Run native mức `high` hết 4500 giây, teleport dưới ngưỡng; báo cáo phân bố chiều dài detector, không làn vào nào dưới 50 m trừ khi ghi rõ lý do. **18/10: xong** (D-036): 8/8 kịch bản thi mức `high` dưới 0,06% teleport; 7 làn vào dưới 50 m đều có lý do (sau khi sửa chiều dài detector ở mốc 3, D-037); `experiments/m2_map/dbp/report.md`. Chạy lại sau D-038 (native min green 15 s): vẫn 8/8, teleport tối đa 0,14% |
 | 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở). **20/10: xong** (D-037, D-038): một run khoảng 11 giây, 1 triệu dòng, 8 MB, khoảng 14.000 điểm quyết định; native giữ min green 15 s; lý do cần cloud là K ứng viên Trainer song song; `experiments/m3_run/dbp/report.md` |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU. **20/10: xong.** `make aws-check` đạt mọi dòng (`experiments/m4_aws/report.md`): gói Paid còn $169 tín dụng, hạn mức on-demand 16 vCPU và Spot 32 vCPU, đủ 5 loại máy ở 5 AZ. Cụm thử `infra/terraform/smoke` lên ACTIVE (Kubernetes 1.36) với node group `system` (`t3.large`) và `batch` (Spot) đều ACTIVE, rồi được xóa sạch: không còn cụm, EC2, volume, ENI, load balancer hay IAM role |
-| 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh |
+| 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh. **20/10: xong** (D-039): `make run-random MAP=dbp` mức `high` chạy hết, 48 đèn, 23.612 điểm quyết định, không vi phạm luật nào, 0,98% teleport; test SUMO thật cho đèn 2, 3, 4 pha xanh và cả 48 đèn của `dbp` |
 | 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy |
 | 7 | Cột mốc 1: vòng lặp trên laptop | 3 | Cả nhóm | `make loop` chạy thế hệ 0 và 1 cỡ nhỏ, ra quyết định thăng cấp |
 | 8 | Kubernetes trên laptop | 4 | 5 | `make gen G=1` chạy cùng vòng lặp trên kind + Argo |
@@ -919,7 +919,7 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-038); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-039); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
