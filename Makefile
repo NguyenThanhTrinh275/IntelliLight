@@ -1,4 +1,5 @@
-.PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-measure
+.PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-measure \
+	aws-check aws-smoke-up aws-smoke-down
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -37,3 +38,14 @@ run-native:
 run-measure:
 	uv run python -m intellilight_sim_worker.worker measure --map $(MAP) \
 		--report experiments/m3_run/$(MAP)
+
+# Milestone 4: read-only account check, then a throwaway EKS cluster (costs money while it runs)
+aws-check:
+	uv run python infra/aws-check/check.py --report experiments/m4_aws
+
+aws-smoke-up:
+	terraform -chdir=infra/terraform/smoke init -input=false
+	terraform -chdir=infra/terraform/smoke apply
+
+aws-smoke-down:
+	terraform -chdir=infra/terraform/smoke destroy
