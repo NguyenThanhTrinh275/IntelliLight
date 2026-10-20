@@ -2,11 +2,13 @@
 
     python -m intellilight_sim_worker.worker run     --generation 3 [--index 17]
     python -m intellilight_sim_worker.worker native  --map dbp --demand mid --seed 1
+    python -m intellilight_sim_worker.worker random  --map dbp --demand high --seed 1 --index 1
     python -m intellilight_sim_worker.worker measure --map dbp --report experiments/m3_run/dbp
 
-`run` executes one manifest entry (index from JOB_COMPLETION_INDEX on Kubernetes). `native` builds
-the scenario if needed and runs it natively as g0-collect-<index>, without a manifest. `measure`
-runs the milestone 3 plan and writes its report. The lake root comes from INTELLILIGHT_LAKE_URL.
+`run` executes one manifest entry (index from JOB_COMPLETION_INDEX on Kubernetes). `native` and
+`random` build the scenario if needed and run it as g0-collect-<index> with that generation 0
+policy, without a manifest. `measure` runs the milestone 3 plan and writes its report. The
+lake root comes from INTELLILIGHT_LAKE_URL.
 """
 
 from __future__ import annotations
@@ -28,11 +30,14 @@ from .run import RunSummary, run_entry
 LATERAL_ARG = "--lateral-resolution"
 
 
-def native_entry(map_id: str, demand: Demand, mix: str, seed: int, index: int) -> ManifestEntry:
+def native_entry(
+    map_id: str, demand: Demand, mix: str, seed: int, index: int, policy: str = "native"
+) -> ManifestEntry:
+    """A generation 0 collection run: native or random (architecture: Chính sách theo thế hệ)."""
     return ManifestEntry(
         run_id=format_run_id(0, Stage.COLLECT, index),
         stage=Stage.COLLECT,
-        policy="native",
+        policy=policy,
         scenario_id=format_scenario_id(map_id, demand, mix, seed),
         sumo_seed=seed,
         epsilon=0.0,
@@ -54,13 +59,14 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="one manifest entry")
     run.add_argument("--generation", type=int, required=True)
     run.add_argument("--index", type=int, help="default $JOB_COMPLETION_INDEX")
-    native = sub.add_parser("native", help="one native run as g0-collect-<index>")
-    native.add_argument("--map", required=True)
-    native.add_argument("--demand", type=Demand, default=Demand.MID)
-    native.add_argument("--mix", default="hcm")
-    native.add_argument("--seed", type=int, required=True, help="route_seed = sumo_seed")
-    native.add_argument("--index", type=int, default=0)
-    native.add_argument(LATERAL_ARG, type=float, help="SUMO sublane model (resolution in m)")
+    for policy in ("native", "random"):
+        one = sub.add_parser(policy, help=f"one {policy} run as g0-collect-<index>")
+        one.add_argument("--map", required=True)
+        one.add_argument("--demand", type=Demand, default=Demand.MID)
+        one.add_argument("--mix", default="hcm")
+        one.add_argument("--seed", type=int, required=True, help="route_seed = sumo_seed")
+        one.add_argument("--index", type=int, default=0)
+        one.add_argument(LATERAL_ARG, type=float, help="SUMO sublane model (resolution in m)")
     measure = sub.add_parser("measure", help="milestone 3 measurement runs and report")
     measure.add_argument("--map", required=True)
     measure.add_argument("--mix", default="hcm")
@@ -73,11 +79,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     spec, net_path = load_map(args.maps, args.map)
-    if args.command == "native":
+    if args.command in ("native", "random"):
         ensure_scenario(spec, net_path, args.demand, args.mix, args.seed, lake)
         lateral = args.lateral_resolution
         extra = [] if lateral is None else [LATERAL_ARG, str(lateral)]
-        _run(native_entry(args.map, args.demand, args.mix, args.seed, args.index), lake, extra)
+        entry = native_entry(args.map, args.demand, args.mix, args.seed, args.index, args.command)
+        _run(entry, lake, extra)
         return 0
 
     runs = []

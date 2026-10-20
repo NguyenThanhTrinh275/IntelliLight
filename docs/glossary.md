@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-038 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-039 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -1148,7 +1148,7 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `epsilon_first` | 0,30 | ε thế hệ 1 |
 | `epsilon_step` | 0,05 | ε giảm mỗi thế hệ |
 | `epsilon_min` | 0,05 | ε tối thiểu |
-| `random_next_prob` | 0,3 | Xác suất chính sách ngẫu nhiên thế hệ 0 chọn NEXT |
+| `random_next_prob` | 0,5 | Xác suất chính sách ngẫu nhiên thế hệ 0 chọn NEXT ở điểm quyết định; chốt bằng run thử (D-039) |
 | `epsilon_live` | 0,05 | ε\_live của Policy Service |
 
 ---

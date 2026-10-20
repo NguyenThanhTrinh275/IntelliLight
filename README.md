@@ -17,6 +17,7 @@ Tài liệu chính:
 | 2 | Bản đồ `dbp` 56 đèn chạy được: detector, lưu lượng xe, kiểm teleport | Xong ([báo cáo](experiments/m2_map/dbp/report.md)) |
 | 3 | Một run native ghi đủ 5 bảng bronze | Xong ([báo cáo](experiments/m3_run/dbp/report.md), D-037, D-038) |
 | 4 | Kiểm tra tài khoản AWS | Xong ([báo cáo](experiments/m4_aws/report.md); cụm EKS thử lên rồi xóa sạch) |
+| 5 | Bộ điều khiển đèn và `PolicyClient` (chính sách ngẫu nhiên, model ε-greedy) | Xong (D-039) |
 
 ## Cài đặt (một lần)
 
@@ -96,6 +97,7 @@ make map-check                       # 8 run native mức high, seed 1001–1008
 ```bash
 make run-native                      # dbp, mức mid, seed 1 → data/bronze/<bảng>/generation=0/run_id=g0-collect-000/
 make run-measure                     # 6 run đo số dòng và thời gian → experiments/m3_run/dbp/report.md
+make run-random                      # mốc 5: chính sách ngẫu nhiên điều khiển 48 đèn, mức high → g0-collect-001
 make sim-smoke                       # test trọn vòng trên bản đồ 2 đèn, vài giây
 ```
 

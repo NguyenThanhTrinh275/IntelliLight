@@ -1,10 +1,13 @@
-"""signal_decision rows of lights running their native program (mode native).
+"""signal_decision rows (architecture: Ngữ nghĩa pha và hành động, D-013, D-016, D-035).
 
 A row is written at every grid point where the light shows a green phase, decision point or
-forced point alike (D-016); yellow and all-red grid points have none. Native decides by itself,
-so the action is the label of what happened (architecture: Ngữ nghĩa pha và hành động): NEXT
-when the light left the green it showed at t within (t, t + 5], else KEEP. A row is therefore
-complete one grid point later; the row of the last grid point of a run is not written.
+forced point alike (D-016); yellow and all-red grid points have none. The row of the last grid
+point of a run is not written.
+
+Lights on the rl program log what the controller applied (mode random or model). Lights running
+their native program (mode native) decide by themselves, so the action is the label of what
+happened: NEXT when the light left the green it showed at t within (t, t + 5], else KEEP. Such
+a row is complete one grid point later.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import pyarrow as pa
 
 from intellilight_core.config import CONFIG
 from intellilight_core.ids import Mode
-from intellilight_core.phases import Action, forced_reason, label_action
+from intellilight_core.phases import Action, ForcedReason, forced_reason, label_action
 from intellilight_core.schema import SCHEMAS
 
 _LEFT_GREEN = -1  # not a phase_index: the light no longer shows the green it had at t
@@ -41,6 +44,56 @@ def green_state(green: Sequence[int], tl_phase: int, spent_s: float) -> GreenSta
 
 
 @dataclass(frozen=True)
+class DecisionRow:
+    sim_time: int
+    tls_id: str
+    mode: Mode
+    state: GreenState
+    obs: np.ndarray
+    action_applied: Action
+    action_requested: Action | None = None  # set at decision points of mode random or model
+    prob: float = 1.0
+    rejected_reason: ForcedReason | None = None
+    model_version: str | None = None
+
+
+def decision_table(run_id: str, rows: Sequence[DecisionRow]) -> pa.Table:
+    rows = sorted(rows, key=lambda r: (r.sim_time, r.tls_id))
+    n = len(rows)
+    dim = rows[0].obs.shape[0] if rows else 0
+    values = np.concatenate([r.obs for r in rows]) if rows else np.zeros(0, np.float32)
+    obs = pa.ListArray.from_arrays(
+        pa.array(np.arange(n + 1, dtype=np.int32) * dim),
+        pa.array(values.astype(np.float32, copy=False)),
+    )
+    reasons = [forced_reason(r.state.green_elapsed) for r in rows]
+    columns = {
+        "run_id": [run_id] * n,
+        "sim_time": [r.sim_time for r in rows],
+        "tls_id": [r.tls_id for r in rows],
+        "mode": [r.mode.value for r in rows],
+        "obs": obs,
+        "action_requested": [
+            None if r.action_requested is None else int(r.action_requested) for r in rows
+        ],  # fmt: skip
+        "action_applied": [int(r.action_applied) for r in rows],
+        "prob": [r.prob for r in rows],
+        "rejected_reason": [
+            None if r.rejected_reason is None else r.rejected_reason.value for r in rows
+        ],  # fmt: skip
+        "phase_index": [r.state.phase_index for r in rows],
+        "green_elapsed": [r.state.green_elapsed for r in rows],
+        "forced_reason": [None if reason is None else reason.value for reason in reasons],
+        "applied_sim_time": pa.nulls(n, pa.float64()),  # set only by the Live Simulator (D-020)
+        "model_version": [r.model_version for r in rows],
+    }
+    schema = SCHEMAS["signal_decision"]
+    return pa.Table.from_arrays(
+        [pa.array(columns[f.name], type=f.type) for f in schema], schema=schema
+    )
+
+
+@dataclass(frozen=True)
 class _Pending:
     sim_time: int
     state: GreenState
@@ -51,7 +104,7 @@ class NativeDecisions:
     def __init__(self, run_id: str) -> None:
         self.run_id = run_id
         self._pending: dict[str, _Pending] = {}
-        self._rows: list[tuple[_Pending, str, Action]] = []
+        self.rows: list[DecisionRow] = []
 
     def observe(
         self, sim_time: int, tls_id: str, state: GreenState | None, obs: np.ndarray | None
@@ -70,37 +123,14 @@ class NativeDecisions:
                 and state.green_elapsed == previous.state.green_elapsed + CONFIG.decision_period_s
             )
             seen = previous.state.phase_index if kept else _LEFT_GREEN
-            self._rows.append((previous, tls_id, label_action(previous.state.phase_index, seen)))
+            action = label_action(previous.state.phase_index, seen)
+            self.rows.append(
+                DecisionRow(
+                    previous.sim_time, tls_id, Mode.NATIVE, previous.state, previous.obs, action
+                )  # fmt: skip
+            )
         if state is not None:
             self._pending[tls_id] = _Pending(sim_time, state, obs)
 
     def table(self) -> pa.Table:
-        rows = sorted(self._rows, key=lambda r: (r[0].sim_time, r[1]))
-        n = len(rows)
-        dim = rows[0][0].obs.shape[0] if rows else 0
-        values = np.concatenate([p.obs for p, _, _ in rows]) if rows else np.zeros(0, np.float32)
-        obs = pa.ListArray.from_arrays(
-            pa.array(np.arange(n + 1, dtype=np.int32) * dim),
-            pa.array(values.astype(np.float32, copy=False)),
-        )
-        reasons = [forced_reason(p.state.green_elapsed) for p, _, _ in rows]
-        columns = {
-            "run_id": [self.run_id] * n,
-            "sim_time": [p.sim_time for p, _, _ in rows],
-            "tls_id": [tls_id for _, tls_id, _ in rows],
-            "mode": [Mode.NATIVE.value] * n,
-            "obs": obs,
-            "action_requested": pa.nulls(n, pa.int8()),
-            "action_applied": [int(action) for _, _, action in rows],
-            "prob": [1.0] * n,
-            "rejected_reason": pa.nulls(n, pa.string()),
-            "phase_index": [p.state.phase_index for p, _, _ in rows],
-            "green_elapsed": [p.state.green_elapsed for p, _, _ in rows],
-            "forced_reason": [None if r is None else r.value for r in reasons],
-            "applied_sim_time": pa.nulls(n, pa.float64()),
-            "model_version": pa.nulls(n, pa.string()),
-        }
-        schema = SCHEMAS["signal_decision"]
-        return pa.Table.from_arrays(
-            [pa.array(columns[f.name], type=f.type) for f in schema], schema=schema
-        )
+        return decision_table(self.run_id, self.rows)

@@ -36,6 +36,7 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - `make contracts` – sinh lại các tệp golden của hợp đồng; `make test` báo đỏ nếu tệp golden cũ.
 - `make sim-smoke` – chạy worker trọn vòng trên bản đồ 2 đèn trong vài giây.
 - `make run-native MAP=<map>` – một run native ghi 5 bảng bronze vào lake (`g0-collect-000`).
+- `make run-random MAP=<map>` – một run chính sách ngẫu nhiên mức `high` qua bộ điều khiển đèn (`g0-collect-001`, mốc 5).
 - `make run-measure MAP=<map>` – 6 run native, sinh `experiments/m3_run/<map>/report.md`.
 - `make map-static MAP=<map>` – dựng `static/<map>/` (detector, `dim_tls`, `dim_lane`, bindings) vào lake.
 - `make map-check MAP=<map>` – chạy native mức `high` trên 8 kịch bản thi và sinh `experiments/m2_map/<map>/report.md`.
