@@ -16,7 +16,7 @@ Tài liệu chính:
 | 1 | Repo, Makefile, khung test, bốn hợp đồng trong `packages/core` | Xong |
 | 2 | Bản đồ `dbp` 56 đèn chạy được: detector, lưu lượng xe, kiểm teleport | Xong ([báo cáo](experiments/m2_map/dbp/report.md)) |
 | 3 | Một run native ghi đủ 5 bảng bronze | Xong ([báo cáo](experiments/m3_run/dbp/report.md), D-037, D-038) |
-| 4 | Kiểm tra tài khoản AWS | Script sẵn sàng; chờ chạy trên tài khoản nhóm (mục dưới) |
+| 4 | Kiểm tra tài khoản AWS | Xong ([báo cáo](experiments/m4_aws/report.md); cụm EKS thử lên rồi xóa sạch) |
 
 ## Cài đặt (một lần)
 
