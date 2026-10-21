@@ -32,6 +32,12 @@ intellilight-sim-worker = { workspace = true }
 intellilight-spark-jobs = { workspace = true }
 intellilight-trainer = { workspace = true }
 intellilight-policy-service = { workspace = true }
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.ruff]
 target-version = "py312"

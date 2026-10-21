@@ -36,6 +36,15 @@ class CoreConfig(BaseModel):
     random_next_prob: float = 0.5  # chosen by trial runs on dbp (D-039)
     epsilon_live: float = 0.05
 
+    # Trainer (architecture: Thiết kế RL; starting point, D-017)
+    train_generations: int = 3  # transitions of the last 3 collection generations
+    hidden_units: int = 128  # MLP (5 * P_max + 3) -> 128 -> 128 -> 2, ReLU
+    learning_rate: float = 1e-3
+    batch_size: int = 512
+    target_update_steps: int = 1000
+    gradient_steps: int = 50_000
+    cql_alpha: float = 1.0
+
     @property
     def native_min_green_s(self) -> int:
         """Lower bound on native green phases (minDur and duration), see D-038.

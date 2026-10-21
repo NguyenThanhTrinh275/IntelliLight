@@ -1,5 +1,5 @@
 .PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
-	run-measure aws-check aws-smoke-up aws-smoke-down
+	run-measure gen0 etl train aws-check aws-smoke-up aws-smoke-down
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -43,6 +43,21 @@ run-random:
 run-measure:
 	uv run python -m intellilight_sim_worker.worker measure --map $(MAP) \
 		--report experiments/m3_run/$(MAP)
+
+# Milestone 6: generation 0 on this machine, its lessons, and a first model
+RUNS ?= 12
+JOBS ?= 12
+G ?= 0
+V ?= v1
+gen0:
+	uv run python -m intellilight_sim_worker.worker plan0 --map $(MAP) --runs $(RUNS)
+	uv run python -m intellilight_sim_worker.worker local --generation 0 --jobs $(JOBS)
+
+etl:
+	uv run python -m intellilight_spark_jobs.etl --generation $(G)
+
+train:
+	uv run python -m intellilight_trainer train --generation $(G) --version $(V) --map $(MAP)
 
 # Milestone 4: read-only account check, then a throwaway EKS cluster (costs money while it runs)
 aws-check:

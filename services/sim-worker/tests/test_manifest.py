@@ -89,3 +89,33 @@ def test_job_index_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(JOB_INDEX_ENV)
     with pytest.raises(RuntimeError, match=JOB_INDEX_ENV):
         job_index()
+
+
+def test_generation0_plan_is_half_native_half_random() -> None:
+    from intellilight_sim_worker.worker.manifest import generation0
+
+    manifest = generation0("dbp", 12)
+    entries = [manifest.entry(i) for i in range(12)]
+    assert [e.run_id for e in entries] == [f"g0-collect-{i:03d}" for i in range(12)]
+    assert [e.policy for e in entries].count("native") == 6
+    assert [e.policy for e in entries].count("random") == 6
+    assert {e.stage for e in entries} == {Stage.COLLECT} and {e.epsilon for e in entries} == {0.0}
+    by_scenario: dict[str, set[str]] = {}
+    for e in entries:  # native and random drive the same scenario: paired data
+        by_scenario.setdefault(e.scenario_id, set()).add(e.policy)
+        assert e.route_seed == e.sumo_seed and 1 <= e.sumo_seed <= 999
+    assert set(map(frozenset, by_scenario.values())) == {frozenset({"native", "random"})}
+    demands = [Demand.LOW, Demand.MID, Demand.HIGH]
+    assert sorted({e.demand for e in entries}, key=demands.index) == demands
+    with pytest.raises(ValueError, match="even"):
+        generation0("dbp", 5)
+
+
+def test_write_then_read_manifest() -> None:
+    from intellilight_sim_worker.worker.manifest import generation0, write_manifest
+
+    lake = LakeLayout(f"memory://lake-{uuid4().hex}")
+    write_manifest(lake, 0, generation0("dbp", 4))
+    assert read_manifest(lake, 0) == generation0("dbp", 4)
+    with pytest.raises(ValueError, match="generation 1"):
+        write_manifest(lake, 1, generation0("dbp", 4))

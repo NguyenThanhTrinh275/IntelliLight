@@ -17,6 +17,13 @@ def test_documented_constants() -> None:
     assert CONFIG.map_max_teleport_share == 0.01
     assert CONFIG.cooldown_max_s == 900
     assert CONFIG.random_next_prob == 0.5  # D-039
+    assert (CONFIG.train_generations, CONFIG.hidden_units) == (3, 128)
+    assert (CONFIG.learning_rate, CONFIG.batch_size, CONFIG.target_update_steps) == (
+        1e-3,
+        512,
+        1000,
+    )
+    assert (CONFIG.gradient_steps, CONFIG.cql_alpha) == (50_000, 1.0)
     assert CONFIG.demand_factors == {"low": 0.6, "mid": 1.0, "high": 1.4, "shifted": 1.0}
 
 

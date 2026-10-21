@@ -1,0 +1,76 @@
+{
+  "transitions": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sim_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "obs",
+      "nullable": false,
+      "type": "list<item: float>",
+      "unit": null
+    },
+    {
+      "name": "action_applied",
+      "nullable": false,
+      "type": "int8",
+      "unit": null
+    },
+    {
+      "name": "reward",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "next_state",
+      "nullable": false,
+      "type": "list<item: float>",
+      "unit": null
+    },
+    {
+      "name": "dt",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "n_steps",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "mode",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "prob",
+      "nullable": false,
+      "type": "float",
+      "unit": null
+    },
+    {
+      "name": "source",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    }
+  ]
+}

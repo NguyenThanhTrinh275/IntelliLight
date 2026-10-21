@@ -7,9 +7,17 @@ import os
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
 
-from intellilight_core.ids import Demand, Stage, check_seed, parse_run_id, parse_scenario_id
+from intellilight_core.ids import (
+    Demand,
+    Stage,
+    check_seed,
+    format_run_id,
+    format_scenario_id,
+    parse_run_id,
+    parse_scenario_id,
+)
 from intellilight_core.schema import POLICIES
-from intellilight_core.storage import LakeLayout, read_bytes
+from intellilight_core.storage import LakeLayout, read_bytes, write_bytes
 
 JOB_INDEX_ENV = "JOB_COMPLETION_INDEX"
 
@@ -90,6 +98,41 @@ def read_manifest(lake: LakeLayout, generation: int) -> Manifest:
     if wrong:
         raise ValueError(f"manifest of generation {generation} lists runs {wrong}")
     return manifest
+
+
+def write_manifest(lake: LakeLayout, generation: int, manifest: Manifest) -> str:
+    wrong = [e.run_id for e in manifest.root.values() if e.generation != generation]
+    if wrong:
+        raise ValueError(f"manifest of generation {generation} lists runs {wrong}")
+    url = lake.manifest(generation)
+    write_bytes(url, manifest.model_dump_json(indent=2).encode())
+    return url
+
+
+GENERATION0_DEMANDS = (Demand.LOW, Demand.MID, Demand.HIGH)
+
+
+def generation0(map_id: str, n_runs: int, mix: str = "hcm") -> Manifest:
+    """Generation 0: half native, half random (architecture: Chính sách theo thế hệ).
+
+    Run 2i is native and run 2i + 1 random on the same scenario (route_seed = sumo_seed = i + 1),
+    so both policies see the same traffic; the demand level cycles low, mid, high.
+    """
+    if n_runs <= 0 or n_runs % 2:
+        raise ValueError(f"generation 0 needs an even number of runs, got {n_runs}")
+    entries = {}
+    for i in range(n_runs):
+        seed = i // 2 + 1
+        demand = GENERATION0_DEMANDS[(i // 2) % len(GENERATION0_DEMANDS)]
+        entries[str(i)] = ManifestEntry(
+            run_id=format_run_id(0, Stage.COLLECT, i),
+            stage=Stage.COLLECT,
+            policy="native" if i % 2 == 0 else "random",
+            scenario_id=format_scenario_id(map_id, demand, mix, seed),
+            sumo_seed=seed,
+            epsilon=0.0,
+        )
+    return Manifest(entries)
 
 
 def job_index(index: int | None = None) -> int:
