@@ -16,7 +16,7 @@ import pyarrow.parquet as pq
 from fsspec.core import url_to_fs
 
 from .ids import Stage, parse_run_id
-from .schema import BRONZE_TABLES, SCHEMAS, validate
+from .schema import BRONZE_TABLES, table_schema, validate
 
 LAKE_URL_ENV = "INTELLILIGHT_LAKE_URL"
 SUCCESS_FILE = "_SUCCESS"
@@ -132,7 +132,7 @@ def read_parquet(table_name: str, dir_url: str) -> pa.Table:
     tables = []
     for part in parts:
         with fs.open(part, "rb") as f:
-            tables.append(pq.read_table(f, schema=SCHEMAS[table_name]))
+            tables.append(pq.read_table(f).cast(table_schema(table_name)))
     return pa.concat_tables(tables)
 
 

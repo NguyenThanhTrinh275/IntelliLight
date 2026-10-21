@@ -4,11 +4,15 @@
     python -m intellilight_sim_worker.worker native  --map dbp --demand mid --seed 1
     python -m intellilight_sim_worker.worker random  --map dbp --demand high --seed 1 --index 1
     python -m intellilight_sim_worker.worker measure --map dbp --report experiments/m3_run/dbp
+    python -m intellilight_sim_worker.worker plan0   --map dbp --runs 12
+    python -m intellilight_sim_worker.worker local   --generation 0 --jobs 12
 
 `run` executes one manifest entry (index from JOB_COMPLETION_INDEX on Kubernetes). `native` and
 `random` build the scenario if needed and run it as g0-collect-<index> with that generation 0
-policy, without a manifest. `measure` runs the milestone 3 plan and writes its report. The
-lake root comes from INTELLILIGHT_LAKE_URL.
+policy, without a manifest. `measure` runs the milestone 3 plan and writes its report. `plan0`
+writes the generation 0 manifest (half native, half random) and builds its scenarios; `local`
+runs every entry of a manifest in parallel processes on this machine, as the Indexed Job does
+on Kubernetes. The lake root comes from INTELLILIGHT_LAKE_URL.
 """
 
 from __future__ import annotations
@@ -17,13 +21,14 @@ import argparse
 import json
 import sys
 import tempfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from intellilight_core.ids import Demand, Stage, format_run_id, format_scenario_id
 from intellilight_core.storage import LakeLayout, lake_root_from_env
 
 from ..scenario.builder import ensure_scenario, load_map
-from .manifest import ManifestEntry, job_index, read_manifest
+from .manifest import ManifestEntry, generation0, job_index, read_manifest, write_manifest
 from .report import MEASURE_PLAN, render_report
 from .run import RunSummary, run_entry
 
@@ -51,6 +56,26 @@ def _run(entry: ManifestEntry, lake: LakeLayout, extra: list[str]) -> RunSummary
     return summary
 
 
+def _run_in_process(entry_json: str, lake_root: str) -> dict:
+    """One manifest entry in a fresh process (libsumo runs one simulation per process)."""
+    entry = ManifestEntry.model_validate_json(entry_json)
+    with tempfile.TemporaryDirectory() as tmp:
+        summary = run_entry(entry, LakeLayout(lake_root), Path(tmp))
+    return summary.model_dump(mode="json")
+
+
+def run_local(lake: LakeLayout, generation: int, jobs: int) -> list[dict]:
+    entries = list(read_manifest(lake, generation).root.values())
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        futures = [pool.submit(_run_in_process, e.model_dump_json(), lake.root) for e in entries]
+        summaries = []
+        for future in futures:
+            summary = future.result()
+            print(json.dumps(summary), flush=True)
+            summaries.append(summary)
+    return summaries
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m intellilight_sim_worker.worker")
     parser.add_argument("--maps", type=Path, default=Path("scenarios"), help="repo scenarios/")
@@ -67,6 +92,13 @@ def main(argv: list[str] | None = None) -> int:
         one.add_argument("--seed", type=int, required=True, help="route_seed = sumo_seed")
         one.add_argument("--index", type=int, default=0)
         one.add_argument(LATERAL_ARG, type=float, help="SUMO sublane model (resolution in m)")
+    plan0 = sub.add_parser("plan0", help="write the generation 0 manifest and its scenarios")
+    plan0.add_argument("--map", required=True)
+    plan0.add_argument("--runs", type=int, default=12, help="even: half native, half random")
+    plan0.add_argument("--mix", default="hcm")
+    local = sub.add_parser("local", help="run every entry of a manifest on this machine")
+    local.add_argument("--generation", type=int, required=True)
+    local.add_argument("--jobs", type=int, default=8, help="parallel SUMO processes")
     measure = sub.add_parser("measure", help="milestone 3 measurement runs and report")
     measure.add_argument("--map", required=True)
     measure.add_argument("--mix", default="hcm")
@@ -77,8 +109,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         _run(read_manifest(lake, args.generation).entry(job_index(args.index)), lake, [])
         return 0
+    if args.command == "local":
+        run_local(lake, args.generation, args.jobs)
+        return 0
 
     spec, net_path = load_map(args.maps, args.map)
+    if args.command == "plan0":
+        manifest = generation0(args.map, args.runs, args.mix)
+        for scenario_id in sorted({e.scenario_id for e in manifest.root.values()}):
+            entry = next(e for e in manifest.root.values() if e.scenario_id == scenario_id)
+            ensure_scenario(spec, net_path, entry.demand, entry.mix, entry.route_seed, lake)
+        print(write_manifest(lake, 0, manifest))
+        return 0
     if args.command in ("native", "random"):
         ensure_scenario(spec, net_path, args.demand, args.mix, args.seed, lake)
         lateral = args.lateral_resolution

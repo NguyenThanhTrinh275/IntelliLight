@@ -5,6 +5,7 @@ description = "Spark batch jobs: etl and analytics"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "intellilight-core",
+    "pyspark>=3.5,<3.6",  # needs Java 17 (D-040)
 ]
 
 [tool.uv.sources]

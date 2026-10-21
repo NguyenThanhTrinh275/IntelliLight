@@ -1,6 +1,6 @@
 # IntelliLight – Kiến trúc triển khai (bản hoàn chỉnh)
 
-Oct 13, 2026 · @Trinh · cập nhật 20/10/2026 theo D-014..D-039
+Oct 13, 2026 · @Trinh · cập nhật 21/10/2026 theo D-014..D-040
 
 ## Tổng quan
 
@@ -392,7 +392,7 @@ Spark batch ghi lên S3 qua S3A magic committer: `spark.hadoop.fs.s3a.committer.
 
 ### Nguồn dữ liệu cho mỗi thế hệ
 
-- `transitions` của 3 thế hệ thu thập gần nhất, chỉ các đèn có `n_green_phases` ≥ 2 trong `dim_tls` (lọc theo đèn, không lọc theo `mode`, vì dữ liệu native của đèn nhiều pha vẫn là bài học).
+- `transitions` của 3 thế hệ thu thập gần nhất trước thế hệ của model (`CONFIG.train_generations`; thế hệ nào chưa có `_SUCCESS` thì bỏ qua), chỉ các đèn có `n_green_phases` ≥ 2 trong `dim_tls` (lọc theo đèn, không lọc theo `mode`, vì dữ liệu native của đèn nhiều pha vẫn là bài học).
 - Log live trong `bronze/live/` từ lần thăng cấp trước. Vùng này chỉ do Live Simulator ghi, nên không có dữ liệu phát lại; `replayed` chỉ là cột của sự kiện Kafka, không có trong bronze (D-035).
 - Không dùng log của kỳ thi và tập kiểm tra cuối, để model không học trên đề thi.
 
@@ -415,7 +415,7 @@ Một model dùng chung cho mọi đèn, học offline từ `transitions` bằng
 | Reward | Công thức ở mục Từ log đến bài học; Spark tính, đổi công thức không cần chạy lại mô phỏng |
 | Chiết khấu | γ = 0,9 cho mỗi 5 giây. Một bài học k = dt/5 bước có reward là tổng có chiết khấu của k mốc (D-015) và target R + γ^k · max Q(s\_next, ·) |
 | Model | MLP (5 × P\_max + 3) → 128 → 128 → 2, ReLU |
-| Huấn luyện | Khởi tạo lại từ đầu mỗi thế hệ để tái lập được. Chiết khấu theo từng dòng bằng γ^k từ `n_steps` (D-017). Mốc 6 kiểm d3rlpy 2.x: nếu nó tính target bằng γ^interval theo từng dòng (trường `interval` của `Transition`) và nạp được `n_steps` vào đó thì dùng d3rlpy; nếu không thì tự viết Discrete CQL và Double DQN bằng PyTorch (khoảng 250 dòng). `torch` chỉ có trong image `trainer`. Test bắt buộc: bộ dữ liệu nhỏ có k khác nhau cho Q khớp nghiệm tính tay. Mốc khởi đầu: lr 1e-3, batch 512, target cập nhật mỗi 1000 bước, 50.000 bước gradient, hệ số phạt CQL α = 1,0 |
+| Huấn luyện | Khởi tạo lại từ đầu mỗi thế hệ từ seed (mặc định là số thế hệ) để tái lập được. Chiết khấu theo từng dòng bằng γ^k từ `n_steps` (D-017). Tự viết Discrete CQL và Double DQN bằng PyTorch (`intellilight_trainer.qlearning`), không dùng d3rlpy (D-040). Loss Huber, Adam, mạng target chép cứng. `torch` (bản CPU) chỉ có trong `trainer`. Test bắt buộc: bộ dữ liệu nhỏ có k khác nhau cho Q khớp nghiệm tính tay. Mốc khởi đầu, nằm trong `CONFIG`: lr 1e-3, batch 512, target cập nhật mỗi 1000 bước, 50.000 bước gradient, hệ số phạt CQL α = 1,0 |
 | Khám phá | ε-greedy lúc thu thập: 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05; thi luôn ε = 0. Live dùng khám phá an toàn ở mục Nối nhánh Live |
 | Suy luận | Trọng số xuất ra `model.npz`; worker và Policy Service tính bằng numpy (ba phép nhân ma trận), không cần PyTorch |
 
@@ -850,7 +850,7 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | 3 | Một run native ghi đủ 5 bảng | 1 | 1, 2 | Có số dòng và thời gian thật của một run (gồm giai đoạn xả); cập nhật ước tính dữ liệu và chi phí; quyết định lý do cần cloud cho phần tính toán (mục Quyết định còn mở). **20/10: xong** (D-037, D-038): một run khoảng 11 giây, 1 triệu dòng, 8 MB, khoảng 14.000 điểm quyết định; native giữ min green 15 s; lý do cần cloud là K ứng viên Trainer song song; `experiments/m3_run/dbp/report.md` |
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU. **20/10: xong.** `make aws-check` đạt mọi dòng (`experiments/m4_aws/report.md`): gói Paid còn $169 tín dụng, hạn mức on-demand 16 vCPU và Spot 32 vCPU, đủ 5 loại máy ở 5 AZ. Cụm thử `infra/terraform/smoke` lên ACTIVE (Kubernetes 1.36) với node group `system` (`t3.large`) và `batch` (Spot) đều ACTIVE, rồi được xóa sạch: không còn cụm, EC2, volume, ENI, load balancer hay IAM role |
 | 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh. **20/10: xong** (D-039): `make run-random MAP=dbp` mức `high` chạy hết, 48 đèn, 23.612 điểm quyết định, không vi phạm luật nào, 0,98% teleport; test SUMO thật cho đèn 2, 3, 4 pha xanh và cả 48 đèn của `dbp` |
-| 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy |
+| 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy. **21/10: xong** (D-040): `make gen0` chạy 12 run (6 native, 6 random) trên `dbp`; `make etl G=0` ra 159.170 bài học, khớp tuyệt đối với bản tính lại bằng `intellilight_core.reward` (27.331 bài học của 2 run, sai số tối đa 4·10⁻¹⁶); `make train G=1 V=v1` ra `models/v1/` nạp được bằng numpy và điều khiển được 48 đèn |
 | 7 | Cột mốc 1: vòng lặp trên laptop | 3 | Cả nhóm | `make loop` chạy thế hệ 0 và 1 cỡ nhỏ, ra quyết định thăng cấp |
 | 8 | Kubernetes trên laptop | 4 | 5 | `make gen G=1` chạy cùng vòng lặp trên kind + Argo |
 | 9 | Policy Service và Live Simulator | 4 | 6 | Tắt Policy Service thì đèn về FALLBACK rồi tự hồi phục |
@@ -919,12 +919,11 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-039); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-040); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
 | Bật mô hình làn con cho xe máy không | Mốc 3 đo được: `--lateral-resolution 0.8` chậm hơn 1,6 lần (khoảng 22 giây một run mức `high`), vẫn rẻ; cần quyết theo độ thật của hàng chờ xe máy | Người 1, 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Đang dùng hồ sơ tự dựng (D-036). Nếu tìm được số đếm xe dùng được thì thay bằng `routeSampler.py` và hiệu chỉnh lại mức gốc | Người 1 | Tuần 1–2 |
-| d3rlpy 2.x có chiết khấu γ^k theo từng dòng không | Thử ở mốc 6 (D-017) | Người 4 | Tuần 2 |
 
-Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1.
+Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).

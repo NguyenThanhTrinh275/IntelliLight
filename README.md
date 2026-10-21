@@ -18,6 +18,7 @@ Tài liệu chính:
 | 3 | Một run native ghi đủ 5 bảng bronze | Xong ([báo cáo](experiments/m3_run/dbp/report.md), D-037, D-038) |
 | 4 | Kiểm tra tài khoản AWS | Xong ([báo cáo](experiments/m4_aws/report.md); cụm EKS thử lên rồi xóa sạch) |
 | 5 | Bộ điều khiển đèn và `PolicyClient` (chính sách ngẫu nhiên, model ε-greedy) | Xong (D-039) |
+| 6 | Spark `etl` ra `transitions`, Trainer (Discrete CQL, Double DQN) ra `model.npz` | Xong (D-040) |
 
 ## Cài đặt (một lần)
 
@@ -99,6 +100,14 @@ make run-native                      # dbp, mức mid, seed 1 → data/bronze/<b
 make run-measure                     # 6 run đo số dòng và thời gian → experiments/m3_run/dbp/report.md
 make run-random                      # mốc 5: chính sách ngẫu nhiên điều khiển 48 đèn, mức high → g0-collect-001
 make sim-smoke                       # test trọn vòng trên bản đồ 2 đèn, vài giây
+```
+
+**Thế hệ 0, bài học và model đầu tiên** (mốc 6; cần Java 17 cho Spark: `sudo apt install -y openjdk-17-jre-headless`):
+
+```bash
+make gen0                            # 12 run (6 native, 6 random) song song → runs/generation=0/manifest.json, bronze
+make etl G=0                         # Spark: bronze thế hệ 0 → data/gold/transitions/generation=0/
+make train G=1 V=v1                  # Discrete CQL 50.000 bước → data/models/v1/ (model.npz, metadata.json, bindings.json)
 ```
 
 Worker dùng `libsumo` của chính bản SUMO đã cài (nạp từ `$SUMO_HOME/tools`), không cần cài thêm gói Python. Trên Kubernetes, mỗi pod chạy `python -m intellilight_sim_worker.worker run --generation <g>` và đọc dòng manifest theo `JOB_COMPLETION_INDEX`.

@@ -1,4 +1,4 @@
-"""Bronze, static table and streaming event schemas (architecture: Dữ liệu, D-012, D-013).
+"""Bronze, static, gold and streaming event schemas (architecture: Dữ liệu, D-012, D-013).
 
 The contract was raised once for D-016, D-018, D-019, D-020, D-021 and D-033.
 
@@ -22,6 +22,7 @@ REJECTED_REASONS: tuple[str, ...] = ("min_green", "max_green")
 FORCED_REASONS: tuple[str, ...] = tuple(r.value for r in ForcedReason)
 LANE_ROLES: tuple[str, ...] = ("in", "out")
 POLICIES: tuple[str, ...] = ("model", "native", "random")
+TRANSITION_SOURCES: tuple[str, ...] = ("sim", "live")  # gold.transitions.source (D-032)
 # Modes in which a policy proposes an action at decision points; other modes log
 # action_requested = null and prob = 1.0 (D-013, D-016, D-020)
 REQUESTING_MODES: tuple[str, ...] = (Mode.MODEL.value, Mode.RANDOM.value)
@@ -154,6 +155,28 @@ SCHEMAS: dict[str, pa.Schema] = {
 BRONZE_TABLES: tuple[str, ...] = ("signal_decision", "lane_obs", "probe", "trip", "run_meta")
 STATIC_TABLES: tuple[str, ...] = ("dim_tls", "dim_lane")
 
+# Gold tables written by Spark (architecture: Từ log đến bài học, D-015, D-040); a lesson per
+# decision point t with t in the measured window, next_state at the next decision point t_next
+GOLD_SCHEMAS: dict[str, pa.Schema] = {
+    "transitions": pa.schema(
+        [
+            _f("run_id", pa.string()),
+            _f("tls_id", pa.string()),
+            _f("sim_time", pa.int32(), unit="s"),
+            _f("obs", pa.list_(pa.float32())),
+            _f("action_applied", pa.int8()),
+            _f("reward", pa.float64()),
+            _f("next_state", pa.list_(pa.float32())),
+            _f("dt", pa.int32(), unit="s"),
+            _f("n_steps", pa.int32()),
+            _f("mode", pa.string()),
+            _f("prob", pa.float32()),
+            _f("source", pa.string()),
+        ]
+    ),
+}
+GOLD_TABLES: tuple[str, ...] = tuple(GOLD_SCHEMAS)
+
 # Streaming events (D-033): the bronze row plus event_time (= sim_time) and replayed
 EVENT_TOPICS: tuple[str, ...] = ("lane_obs", "probe", "signal_decision")
 EVENT_FIELDS: tuple[pa.Field, ...] = (
@@ -269,17 +292,22 @@ def _check_signal_decision(t: pa.Table) -> None:
     )
     _require(name, "phase_index >= 0", pc.greater_equal(t["phase_index"], 0))
     _require(name, "green_elapsed >= 0", pc.greater_equal(t["green_elapsed"], 0))
-    values = pc.list_flatten(t["obs"])
+    _check_state(name, "obs", t["obs"])
+
+
+def _check_state(name: str, column: str, col: pa.ChunkedArray) -> None:
+    """A state vector column: finite values, 5 * p_max + 3 of them, the same in every row."""
+    values = pc.list_flatten(col)
     if values.null_count:
-        raise SchemaError(f"{name}: rule violated: obs must not contain nulls")
-    _require(name, "obs values are finite", pc.is_finite(values))
-    if t.num_rows:
-        lengths = pc.unique(pc.list_value_length(t["obs"])).to_pylist()
+        raise SchemaError(f"{name}: rule violated: {column} must not contain nulls")
+    _require(name, f"{column} values are finite", pc.is_finite(values))
+    if len(col):
+        lengths = pc.unique(pc.list_value_length(col)).to_pylist()
         width = len(FEATURE_ORDER)
         extra = len(GLOBAL_FEATURES)
         if len(lengths) != 1 or (lengths[0] - extra) % width or (lengths[0] - extra) // width < 2:
             raise SchemaError(
-                f"{name}: rule violated: obs length must be {width} * p_max + {extra} with "
+                f"{name}: rule violated: {column} length must be {width} * p_max + {extra} with "
                 f"p_max >= 2, identical for all rows; got {lengths}"
             )
 
@@ -350,6 +378,33 @@ def _check_dim_lane(t: pa.Table) -> None:
     _require(name, "detector_lanes contains lane_id", pa.array(covered, type=pa.bool_()))
 
 
+def _check_transitions(t: pa.Table) -> None:
+    name = "transitions"
+    period = CONFIG.decision_period_s
+    _require(name, f"sim_time on the {period} s grid", _on_grid(t["sim_time"]))
+    _require(name, "dt is a positive multiple of the grid", pc.and_(
+        pc.greater(t["dt"], 0), _on_grid(t["dt"])))  # fmt: skip
+    _require(name, "n_steps = dt / 5", pc.equal(pc.multiply(t["n_steps"], period), t["dt"]))
+    _require(name, "action_applied in {0, 1}", _in(t["action_applied"], [0, 1]))
+    _require(name, "mode is a known Mode", _in(t["mode"], [m.value for m in Mode]))
+    _require(name, "prob in (0, 1]", pc.and_(pc.greater(t["prob"], 0), pc.less_equal(t["prob"], 1)))
+    _require(name, f"source in {TRANSITION_SOURCES}", _in(t["source"], TRANSITION_SOURCES))
+    # every grid point scores r in [-1, 0], so k of them discount to [-(1 - g^k) / (1 - g), 0]
+    gamma = CONFIG.gamma
+    k = t["n_steps"].to_numpy()
+    floor = pa.array(-(1 - gamma**k) / (1 - gamma) - 1e-9)
+    _require(name, "reward in [-(1 - gamma^n_steps) / (1 - gamma), 0]", pc.and_(
+        pc.less_equal(t["reward"], 0), pc.greater_equal(t["reward"], floor)))  # fmt: skip
+    _check_state(name, "obs", t["obs"])
+    _check_state(name, "next_state", t["next_state"])
+    if (
+        t.num_rows
+        and pc.unique(pc.list_value_length(t["obs"])).to_pylist()
+        != pc.unique(pc.list_value_length(t["next_state"])).to_pylist()
+    ):
+        raise SchemaError(f"{name}: rule violated: next_state has the length of obs")
+
+
 _CHECKS: dict[str, Callable[[pa.Table], None]] = {
     "signal_decision": _check_signal_decision,
     "lane_obs": _check_lane_obs,
@@ -357,7 +412,16 @@ _CHECKS: dict[str, Callable[[pa.Table], None]] = {
     "run_meta": _check_run_meta,
     "dim_tls": _check_dim_tls,
     "dim_lane": _check_dim_lane,
+    "transitions": _check_transitions,
 }
+
+
+def table_schema(table_name: str) -> pa.Schema:
+    """The contract of a bronze, static or gold table."""
+    for schemas in (SCHEMAS, GOLD_SCHEMAS):
+        if table_name in schemas:
+            return schemas[table_name]
+    raise SchemaError(f"unknown table {table_name!r}")
 
 
 def _schema_diff(expected: pa.Schema, actual: pa.Schema) -> str:
@@ -388,9 +452,7 @@ def _check_columns(name: str, expected: pa.Schema, table: pa.Table) -> None:
 
 def validate(table_name: str, table: pa.Table) -> None:
     """Raise SchemaError unless `table` matches the contract for `table_name` exactly."""
-    if table_name not in SCHEMAS:
-        raise SchemaError(f"unknown table {table_name!r}")
-    _check_columns(table_name, SCHEMAS[table_name], table)
+    _check_columns(table_name, table_schema(table_name), table)
     check = _CHECKS.get(table_name)
     if check:
         check(table)
@@ -424,6 +486,11 @@ def _describe(schemas: dict[str, pa.Schema]) -> dict[str, list[dict[str, object]
 def describe() -> dict[str, list[dict[str, object]]]:
     """Plain-JSON view of every table schema, written to contracts/bronze_schema.json."""
     return _describe(SCHEMAS)
+
+
+def describe_gold() -> dict[str, list[dict[str, object]]]:
+    """Plain-JSON view of every gold table schema, written to contracts/gold_schema.json."""
+    return _describe(GOLD_SCHEMAS)
 
 
 def describe_events() -> dict[str, list[dict[str, object]]]:

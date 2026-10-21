@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-039 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-040 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -912,7 +912,9 @@ Cùng các bảng bronze nhưng đã làm sạch: ép đúng kiểu, bỏ dòng 
 
 Dòng cuối mỗi (run, đèn) không có bước kế tiếp nên bị bỏ.
 
-Các bảng gold khác do Spark `analytics` tạo. Tên cột chi tiết sẽ chốt khi làm mốc 6–7.
+Schema của `transitions` nằm ở `intellilight_core.schema.GOLD_SCHEMAS`, tệp golden là `contracts/gold_schema.json` (D-040). Không có cột `generation`: thế hệ nằm trong đường dẫn `gold/transitions/generation=<g>/`, giống bronze. `reward` là float64, `obs` và `next_state` là list float32. Luật kiểm gồm `n_steps` = `dt` / 5 và reward nằm trong [−(1 − γ^k) / (1 − γ), 0].
+
+Các bảng gold khác do Spark `analytics` tạo. Tên cột chi tiết sẽ chốt khi làm mốc 7.
 
 | Bảng | Mỗi dòng là | Dùng để |
 | --- | --- | --- |
@@ -1142,6 +1144,11 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `cooldown_max_s` | 900 | Giai đoạn xả tối đa sau giây 4500 (D-018) |
 | `time_to_teleport_s` | 300 | Kẹt bao lâu thì bị teleport |
 | `map_max_teleport_share` | 0,01 | Ngưỡng teleport của run native mức `high` khi kiểm bản đồ (mốc 2, D-036) |
+| `train_generations` | 3 | Trainer học từ `transitions` của 3 thế hệ thu thập gần nhất |
+| `hidden_units` | 128 | Số nơ-ron mỗi lớp ẩn của MLP |
+| `learning_rate`, `batch_size` | 1e-3, 512 | Adam và cỡ batch của Trainer |
+| `target_update_steps`, `gradient_steps` | 1000, 50.000 | Chép mạng target sau mỗi 1000 bước; tổng số bước gradient |
+| `cql_alpha` | 1,0 | Hệ số phạt của Discrete CQL |
 | `native_min_green_s` | 15 | Tính ra: `min_green_s` + `decision_period_s`. Cận dưới của pha xanh native (D-038) |
 | `measure_window` | (900, 4500) | Tính ra: [`warmup_s`, `warmup_s` + `measure_s`). Hàm `in_measure_window(sim_time)` dùng chung cho `transitions` và KPI (D-038) |
 | `demand_factors` | low 0,6; mid 1,0; high 1,4; shifted 1,0 | Hệ số lưu lượng; `shifted` chỉ cho E8b (D-032) |
@@ -1219,8 +1226,6 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 
 | Biến | Bảng hoặc nơi | Nghĩa | Quyết định | Mốc |
 | --- | --- | --- | --- | --- |
-| `source` | `transitions` | `sim` hoặc `live`: bài học từ run mô phỏng hay từ log Live | Thay đổi 3 của nhánh Live, D-032 | 6, 11 |
-| `n_steps` | `transitions` | k = dt / 5, số bước 5 giây gộp trong một bài học | D-015 | 6 |
 | `discounted_return` | `run_kpi` | Return có chiết khấu thực nghiệm, để so với FQE | D-024 | 6, 11 |
 | `until_sim_time` | `overrides` | Hạn ghi đè theo thời gian mô phỏng | D-026 | 9, 11 |
 

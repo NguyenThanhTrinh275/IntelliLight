@@ -274,3 +274,18 @@ def test_model_run_refuses_another_state_contract(lake: LakeLayout, tmp_path: Pa
     entry = MODEL.model_copy(update={"model_version": "v2", "run_id": "g1-collect-001"})
     with pytest.raises(SignatureMismatch):
         run_entry(entry, lake, tmp_path)
+
+
+def test_local_runs_a_manifest_in_parallel(corridor_net: Path, tmp_path: Path) -> None:
+    from intellilight_sim_worker.worker.__main__ import run_local
+    from intellilight_sim_worker.worker.manifest import Manifest, write_manifest
+
+    lake = LakeLayout(f"file://{tmp_path / 'lake'}")  # processes share a file lake, not memory
+    publish_static(build_static(corridor_net), corridor_net, "corridor", lake)
+    ensure_scenario(SPEC, corridor_net, Demand.MID, "hcm", 7, lake)
+    write_manifest(lake, 0, Manifest({"0": ENTRY, "1": RANDOM}))
+    summaries = run_local(lake, 0, jobs=2)
+    assert [s["policy"] for s in summaries] == ["native", "random"]
+    for entry in (ENTRY, RANDOM):
+        for table in BRONZE_TABLES:
+            assert has_success(lake.bronze_run_dir(table, 0, entry.run_id))
