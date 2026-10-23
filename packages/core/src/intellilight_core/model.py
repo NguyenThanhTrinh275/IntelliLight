@@ -14,12 +14,13 @@ from datetime import datetime
 from typing import Literal
 
 import numpy as np
+from fsspec.core import url_to_fs
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 from .config import CONFIG, CoreConfig
 from .features import FEATURE_ORDER, GLOBAL_FEATURES, PHASE_ROTATION
 from .phases import Action
-from .storage import join, read_bytes, write_bytes
+from .storage import LakeLayout, join, read_bytes, write_bytes
 
 MODEL_FILE = "model.npz"
 METADATA_FILE = "metadata.json"
@@ -131,6 +132,14 @@ class CurrentPointer(BaseModel):
     version: str = Field(pattern=r"^v\d+$")
     generation: int = Field(ge=0)
     promoted_at: datetime
+
+
+def read_current(lake: LakeLayout) -> CurrentPointer | None:
+    """models/current.json, or None while native serves (before the first promotion)."""
+    fs, path = url_to_fs(lake.current_pointer())
+    if not fs.exists(path):
+        return None
+    return CurrentPointer.model_validate_json(read_bytes(lake.current_pointer()))
 
 
 @dataclass(frozen=True)

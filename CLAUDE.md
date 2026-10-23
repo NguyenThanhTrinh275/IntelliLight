@@ -38,11 +38,12 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - `make run-native MAP=<map>` – một run native ghi 5 bảng bronze vào lake (`g0-collect-000`).
 - `make run-random MAP=<map>` – một run chính sách ngẫu nhiên mức `high` qua bộ điều khiển đèn (`g0-collect-001`, mốc 5).
 - `make gen0` – manifest thế hệ 0 (nửa native, nửa random) và chạy song song trên máy; `make etl G=<g>` – Spark ra `gold/transitions` (cần Java 17); `make train G=<g> V=<vN>` – Trainer ra `models/<vN>/` (mốc 6).
+- `make exam G=<g>` – thêm kỳ thi của ứng viên `v<g>` vào manifest và chạy; `make analytics G=<g>` – Spark ra các bảng gold của kỳ thi và `promotion_decision`; `make promote G=<g>` – ghi `models/current.json` nếu đạt (mốc 7, D-041).
 - `make run-measure MAP=<map>` – 6 run native, sinh `experiments/m3_run/<map>/report.md`.
 - `make map-static MAP=<map>` – dựng `static/<map>/` (detector, `dim_tls`, `dim_lane`, bindings) vào lake.
 - `make map-check MAP=<map>` – chạy native mức `high` trên 8 kịch bản thi và sinh `experiments/m2_map/<map>/report.md`.
 - `make aws-check` – kiểm tài khoản AWS chỉ đọc (mốc 4); `make aws-smoke-up` / `aws-smoke-down` tạo rồi xóa cụm EKS thử (tốn tiền, hỏi trước).
-- `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop.
+- `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop, trên lake riêng `data-loop/` dựng lại từ đầu, ra `experiments/m7_loop/<map>/report.md`.
 - `make gen G=<n>` – chạy một thế hệ trên kind/EKS.
 
 ## Cách làm việc

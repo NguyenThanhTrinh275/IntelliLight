@@ -15,7 +15,7 @@ import pyarrow.compute as pc
 
 from .config import CONFIG
 from .features import FEATURE_ORDER, GLOBAL_FEATURES
-from .ids import Demand, Mode, Stage
+from .ids import EXAM_DEMANDS, Demand, Mode, Stage, candidate_version
 from .phases import FORCED_ACTION, ForcedReason
 
 REJECTED_REASONS: tuple[str, ...] = ("min_green", "max_green")
@@ -23,6 +23,9 @@ FORCED_REASONS: tuple[str, ...] = tuple(r.value for r in ForcedReason)
 LANE_ROLES: tuple[str, ...] = ("in", "out")
 POLICIES: tuple[str, ...] = ("model", "native", "random")
 TRANSITION_SOURCES: tuple[str, ...] = ("sim", "live")  # gold.transitions.source (D-032)
+# Exam roles (architecture: Kỳ thi): the candidate of the generation, the current model, native
+EXAM_ROLES: tuple[str, ...] = ("candidate", "current", "native")
+COMPARE_DEMANDS: tuple[str, ...] = ("all", *(d.value for d in EXAM_DEMANDS))
 # Modes in which a policy proposes an action at decision points; other modes log
 # action_requested = null and prob = 1.0 (D-013, D-016, D-020)
 REQUESTING_MODES: tuple[str, ...] = (Mode.MODEL.value, Mode.RANDOM.value)
@@ -30,6 +33,7 @@ REQUESTING_MODES: tuple[str, ...] = (Mode.MODEL.value, Mode.RANDOM.value)
 # program, which may change phase before min green (architecture: Quyết định còn mở).
 CONTROLLED_MODES: tuple[str, ...] = (Mode.MODEL.value, Mode.RANDOM.value, Mode.FALLBACK.value)
 _LIVE_RUN_ID = rf"^g\d+-{Stage.LIVE.value}-\d{{3,}}$"
+_EVAL_RUN_ID = rf"^g\d+-{Stage.EVAL.value}-\d{{3,}}$"
 
 
 class SchemaError(ValueError):
@@ -172,6 +176,87 @@ GOLD_SCHEMAS: dict[str, pa.Schema] = {
             _f("mode", pa.string()),
             _f("prob", pa.float32()),
             _f("source", pa.string()),
+        ]
+    ),
+    # Spark analytics over the exam runs of a generation (architecture: Các bảng do Spark
+    # analytics tạo, D-018, D-023, D-024, D-041); every exam run, KPI vehicles only
+    "run_kpi": pa.schema(
+        [
+            _f("run_id", pa.string()),
+            _f("role", pa.string()),
+            _f("policy", pa.string()),
+            _f("model_version", pa.string(), nullable=True),
+            _f("scenario_id", pa.string()),
+            _f("demand", pa.string()),
+            _f("sumo_seed", pa.int32()),
+            _f("n_vehicles", pa.int32()),
+            _f("mean_travel_time_s", pa.float64(), unit="s"),
+            _f("p95_travel_time_s", pa.float64(), unit="s"),
+            _f("mean_wait_s", pa.float64(), unit="s"),
+            _f("mean_time_loss_s", pa.float64(), unit="s"),
+            _f("arrival_rate", pa.float64()),
+            _f("n_teleports", pa.int32()),
+            _f("mean_queue_ratio", pa.float64()),
+            _f("rejected_share", pa.float64()),
+            _f("discounted_return", pa.float64(), nullable=True),
+        ]
+    ),
+    # Paired comparison of `policy` against `baseline` by log ratio of the waiting time (D-023)
+    "policy_compare": pa.schema(
+        [
+            _f("policy", pa.string()),
+            _f("baseline", pa.string()),
+            _f("demand", pa.string()),
+            _f("n_pairs", pa.int32()),
+            _f("mean_d", pa.float64()),
+            _f("ci_low", pa.float64()),
+            _f("ci_high", pa.float64()),
+            _f("pct_change", pa.float64()),
+        ]
+    ),
+    # Delay on the approach of a light (incoming edge and the lanes its detectors chain over)
+    "node_delay": pa.schema(
+        [
+            _f("role", pa.string()),
+            _f("tls_id", pa.string()),
+            _f("in_edge_id", pa.string()),
+            _f("n_vehicles", pa.int32()),
+            _f("median_delay_s", pa.float64(), unit="s"),
+            _f("mean_delay_s", pa.float64(), unit="s"),
+        ]
+    ),
+    # The four promotion conditions of the generation's candidate (architecture: Bốn điều kiện)
+    "promotion_decision": pa.schema(
+        [
+            _f("generation", pa.int32()),
+            _f("candidate_version", pa.string()),
+            _f("current_version", pa.string(), nullable=True),
+            _f("wait_ci_high", pa.float64()),
+            _f("wait_ok", pa.bool_()),
+            _f("arrival_drop_pp", pa.float64()),
+            _f("arrival_ok", pa.bool_()),
+            _f("teleports_candidate", pa.int32()),
+            _f("teleports_current", pa.int32()),
+            _f("teleport_limit", pa.float64()),
+            _f("teleport_ok", pa.bool_()),
+            _f("n_bad_cells", pa.int32()),
+            _f("node_ok", pa.bool_()),
+            _f("promoted", pa.bool_()),
+        ]
+    ),
+    # One row per generation for the learning curve: the model serving after the decision
+    # against native; vs_native_* are null while native itself serves
+    "generation_summary": pa.schema(
+        [
+            _f("generation", pa.int32()),
+            _f("candidate_version", pa.string()),
+            _f("previous_version", pa.string(), nullable=True),
+            _f("promoted", pa.bool_()),
+            _f("current_version", pa.string(), nullable=True),
+            _f("vs_native_mean_d", pa.float64(), nullable=True),
+            _f("vs_native_ci_low", pa.float64(), nullable=True),
+            _f("vs_native_ci_high", pa.float64(), nullable=True),
+            _f("vs_native_pct_change", pa.float64(), nullable=True),
         ]
     ),
 }
@@ -405,6 +490,65 @@ def _check_transitions(t: pa.Table) -> None:
         raise SchemaError(f"{name}: rule violated: next_state has the length of obs")
 
 
+def _check_run_kpi(t: pa.Table) -> None:
+    name = "run_kpi"
+    _require(name, "run_id is an eval run", pc.match_substring_regex(t["run_id"], _EVAL_RUN_ID))
+    _require(name, f"role in {EXAM_ROLES}", _in(t["role"], EXAM_ROLES))
+    _require(name, f"policy in {POLICIES}", _in(t["policy"], POLICIES))
+    _require(name, "role is native exactly when policy is native", pc.equal(
+        pc.equal(t["role"], "native"), pc.equal(t["policy"], "native")))  # fmt: skip
+    _require(name, "model_version set exactly when policy is model", pc.equal(
+        pc.equal(t["policy"], "model"), pc.is_valid(t["model_version"])))  # fmt: skip
+    _require(name, "demand is an exam level", _in(t["demand"], [d.value for d in EXAM_DEMANDS]))
+    _require(name, "n_vehicles >= 0", pc.greater_equal(t["n_vehicles"], 0))
+    for column in ("mean_travel_time_s", "p95_travel_time_s", "mean_wait_s", "mean_time_loss_s"):
+        _require(name, f"{column} >= 0", pc.greater_equal(t[column], 0))
+    for column in ("arrival_rate", "mean_queue_ratio", "rejected_share"):
+        _require(name, f"{column} in [0, 1]", _between(t[column], 0, 1))
+    _require(name, "n_teleports >= 0", pc.greater_equal(t["n_teleports"], 0))
+    # r(tau) is in [-1, 0], so a discounted return lies in [-1 / (1 - gamma), 0]
+    floor = -1 / (1 - CONFIG.gamma) - 1e-9
+    _require(name, "discounted_return in [-1 / (1 - gamma), 0]",
+             _between(t["discounted_return"], floor, 0))  # fmt: skip
+
+
+def _check_policy_compare(t: pa.Table) -> None:
+    name = "policy_compare"
+    _require(name, "policy in (candidate, current)", _in(t["policy"], EXAM_ROLES[:2]))
+    _require(name, "baseline in (current, native)", _in(t["baseline"], EXAM_ROLES[1:]))
+    _require(name, "a policy is never compared with itself",
+             pc.not_equal(t["policy"], t["baseline"]))  # fmt: skip
+    _require(name, f"demand in {COMPARE_DEMANDS}", _in(t["demand"], COMPARE_DEMANDS))
+    _require(name, "n_pairs > 0", pc.greater(t["n_pairs"], 0))
+    _require(name, "ci_low <= ci_high", pc.less_equal(t["ci_low"], t["ci_high"]))
+
+
+def _check_node_delay(t: pa.Table) -> None:
+    name = "node_delay"
+    _require(name, f"role in {EXAM_ROLES}", _in(t["role"], EXAM_ROLES))
+    _require(name, "n_vehicles > 0", pc.greater(t["n_vehicles"], 0))
+
+
+def _check_promotion_decision(t: pa.Table) -> None:
+    name = "promotion_decision"
+    expected = pa.array([candidate_version(g) for g in t["generation"].to_pylist()], pa.string())
+    _require(name, "candidate_version is v<generation> (D-041)",
+             pc.equal(t["candidate_version"], expected))  # fmt: skip
+    all_ok = pc.and_(pc.and_(t["wait_ok"], t["arrival_ok"]), pc.and_(t["teleport_ok"],
+                                                                      t["node_ok"]))  # fmt: skip
+    _require(name, "promoted exactly when all four conditions hold",
+             pc.equal(t["promoted"], all_ok))  # fmt: skip
+    _require(name, "n_bad_cells >= 0", pc.greater_equal(t["n_bad_cells"], 0))
+
+
+def _check_generation_summary(t: pa.Table) -> None:
+    name = "generation_summary"
+    serving = pc.if_else(t["promoted"], t["candidate_version"], t["previous_version"])
+    _require(name, "current_version is the candidate if promoted, else the previous version",
+             pc.and_(pc.equal(pc.is_valid(serving), pc.is_valid(t["current_version"])),
+                     pc.fill_null(pc.equal(serving, t["current_version"]), True)))  # fmt: skip
+
+
 _CHECKS: dict[str, Callable[[pa.Table], None]] = {
     "signal_decision": _check_signal_decision,
     "lane_obs": _check_lane_obs,
@@ -413,6 +557,11 @@ _CHECKS: dict[str, Callable[[pa.Table], None]] = {
     "dim_tls": _check_dim_tls,
     "dim_lane": _check_dim_lane,
     "transitions": _check_transitions,
+    "run_kpi": _check_run_kpi,
+    "policy_compare": _check_policy_compare,
+    "node_delay": _check_node_delay,
+    "promotion_decision": _check_promotion_decision,
+    "generation_summary": _check_generation_summary,
 }
 
 

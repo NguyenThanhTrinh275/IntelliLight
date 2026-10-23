@@ -1,4 +1,338 @@
 {
+  "generation_summary": [
+    {
+      "name": "generation",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "candidate_version",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "previous_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "promoted",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    },
+    {
+      "name": "current_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "vs_native_mean_d",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "vs_native_ci_low",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "vs_native_ci_high",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "vs_native_pct_change",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    }
+  ],
+  "node_delay": [
+    {
+      "name": "role",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "in_edge_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "n_vehicles",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "median_delay_s",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "mean_delay_s",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    }
+  ],
+  "policy_compare": [
+    {
+      "name": "policy",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "baseline",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "demand",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "n_pairs",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "mean_d",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "ci_low",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "ci_high",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "pct_change",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    }
+  ],
+  "promotion_decision": [
+    {
+      "name": "generation",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "candidate_version",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "current_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "wait_ci_high",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "wait_ok",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    },
+    {
+      "name": "arrival_drop_pp",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "arrival_ok",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    },
+    {
+      "name": "teleports_candidate",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "teleports_current",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "teleport_limit",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "teleport_ok",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    },
+    {
+      "name": "n_bad_cells",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "node_ok",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    },
+    {
+      "name": "promoted",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    }
+  ],
+  "run_kpi": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "role",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "policy",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "model_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "scenario_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "demand",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sumo_seed",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "n_vehicles",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "mean_travel_time_s",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "p95_travel_time_s",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "mean_wait_s",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "mean_time_loss_s",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "arrival_rate",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "n_teleports",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "mean_queue_ratio",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "rejected_share",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "discounted_return",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    }
+  ],
   "transitions": [
     {
       "name": "run_id",

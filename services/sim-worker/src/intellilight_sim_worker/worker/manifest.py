@@ -8,8 +8,11 @@ import os
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
 
 from intellilight_core.ids import (
+    EXAM_DEMANDS,
+    SEED_RANGES,
     Demand,
     Stage,
+    candidate_version,
     check_seed,
     format_run_id,
     format_scenario_id,
@@ -133,6 +136,51 @@ def generation0(map_id: str, n_runs: int, mix: str = "hcm") -> Manifest:
             epsilon=0.0,
         )
     return Manifest(entries)
+
+
+def exam(
+    generation: int,
+    map_id: str,
+    current: str | None,
+    manifest: Manifest | None = None,
+    mix: str = "hcm",
+) -> Manifest:
+    """The exam of generation g appended to its manifest (architecture: Kỳ thi, D-041).
+
+    The candidate v<g>, the current model (none while native serves) and native each run the 24
+    exam scenarios (3 levels x seeds 1001-1008, route_seed = sumo_seed), with epsilon 0. The
+    run_id number is the job completion index. Existing entries are never changed, and planning
+    the same exam again returns the manifest as it is.
+    """
+    candidate = candidate_version(generation)
+    if current == candidate:
+        raise ValueError(f"the current model {current} cannot be the candidate of generation "
+                         f"{generation}")  # fmt: skip
+    existing = dict(manifest.root) if manifest else {}
+    planned = {k: e for k, e in existing.items() if e.stage is Stage.EVAL}
+    others = [int(k) for k in existing if k not in planned]
+    start = min(map(int, planned)) if planned else max(others, default=-1) + 1
+    policies = [("model", candidate), *([("model", current)] if current else []), ("native", None)]
+    entries: dict[str, ManifestEntry] = {}
+    for policy, version in policies:
+        for demand in EXAM_DEMANDS:
+            for seed in SEED_RANGES[Stage.EVAL]:
+                index = start + len(entries)
+                entries[str(index)] = ManifestEntry(
+                    run_id=format_run_id(generation, Stage.EVAL, index),
+                    stage=Stage.EVAL,
+                    policy=policy,
+                    model_version=version,
+                    scenario_id=format_scenario_id(map_id, demand, mix, seed),
+                    sumo_seed=seed,
+                    epsilon=0.0,
+                )
+    if planned:
+        if planned != entries:
+            raise ValueError(f"the exam of generation {generation} is already planned with "
+                             "other runs")  # fmt: skip
+        return Manifest(existing)
+    return Manifest({**existing, **entries})
 
 
 def job_index(index: int | None = None) -> int:

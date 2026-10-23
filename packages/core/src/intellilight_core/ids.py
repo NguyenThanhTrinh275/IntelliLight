@@ -37,6 +37,9 @@ SEED_RANGES: dict[Stage, range] = {
     Stage.LIVE: range(3001, 4000),  # D-022
 }
 
+# The exam: 3 levels x the 8 evaluation seeds = 24 fixed scenarios (architecture: Kỳ thi)
+EXAM_DEMANDS: tuple[Demand, ...] = (Demand.LOW, Demand.MID, Demand.HIGH)
+
 _SCENARIO_RE = re.compile(r"^([a-z0-9]+)-(low|mid|high|shifted)-([a-z0-9]+)-r(\d+)$")
 _RUN_RE = re.compile(r"^g(\d+)-(collect|eval|test|live)-(\d{3,})$")
 
@@ -76,3 +79,10 @@ def check_seed(stage: Stage, seed: int) -> None:
         raise ValueError(f"stage {stage} has no fixed seed set")
     if seed not in allowed:
         raise ValueError(f"seed {seed} outside {stage} range {allowed.start}-{allowed.stop - 1}")
+
+
+def candidate_version(generation: int) -> str:
+    """The candidate trained in generation g is models/v<g>/ (D-041)."""
+    if generation < 1:
+        raise ValueError("generation 0 trains no model; candidates start at generation 1")
+    return f"v{generation}"

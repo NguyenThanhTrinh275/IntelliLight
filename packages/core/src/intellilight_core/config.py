@@ -45,6 +45,20 @@ class CoreConfig(BaseModel):
     gradient_steps: int = 50_000
     cql_alpha: float = 1.0
 
+    # Exam statistics and promotion (architecture: Thống kê, Bốn điều kiện thăng cấp; D-023)
+    wait_floor_s: float = 1.0  # floor of W in d_i = ln(W_cand / W_base)
+    bootstrap_resamples: int = 10_000
+    bootstrap_seed: int = 0
+    ci_level: float = 0.95
+    max_arrival_drop_pp: float = 2.0
+    teleport_factor: float = 1.1
+    teleport_slack: int = 5  # teleport limit = max(factor x current, current + slack)
+    node_min_vehicles: int = 200  # cells (light x incoming edge) with fewer are not judged
+    node_delay_factor: float = 1.2
+    node_max_bad_cells: int = 1
+    free_flow_quantile: float = 0.1  # of approach times in native low exam runs (D-041)
+    return_tail_s: int = 300  # decision points this close to the run end have no return (D-024)
+
     @property
     def native_min_green_s(self) -> int:
         """Lower bound on native green phases (minDur and duration), see D-038.

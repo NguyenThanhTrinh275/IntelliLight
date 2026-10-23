@@ -13,6 +13,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from intellilight_core.config import CONFIG
+from intellilight_core.ids import parse_run_id
 from intellilight_core.phases import FORCED_ACTION, Action, forced_reason
 from intellilight_core.schema import SCHEMAS, validate
 from intellilight_core.storage import LakeLayout, join, mark_success, write_bytes, write_parquet
@@ -26,6 +27,7 @@ class Light:
     tls_id: str
     phase_lanes: list[list[str]]  # incoming lanes per green phase
     out_lanes: list[str] = field(default_factory=list)
+    chains: dict[str, list[str]] = field(default_factory=dict)  # lane -> detector_lanes
 
     @property
     def n_green(self) -> int:
@@ -39,6 +41,20 @@ class SyntheticRun:
     decisions: list[dict] = field(default_factory=list)
     lane_obs: list[dict] = field(default_factory=list)
     complete: bool = True
+    policy: str = "random"
+    model_version: str | None = None
+    trips: list[dict] = field(default_factory=list)
+    probe: list[dict] = field(default_factory=list)
+    n_teleports: int = 0
+    cooldown_s: int = 0
+
+    @property
+    def mode(self) -> str:
+        return self.policy  # model, random or native, as the worker logs it
+
+    @property
+    def end_s(self) -> int:
+        return CONFIG.warmup_s + CONFIG.measure_s + self.cooldown_s
 
 
 def _obs(p_max: int, sim_time: int, phase: int, elapsed: int) -> list[float]:
@@ -49,24 +65,33 @@ def _obs(p_max: int, sim_time: int, phase: int, elapsed: int) -> list[float]:
 
 
 def decision_row(
-    run_id: str, tls_id: str, t: int, phase: int, elapsed: int, action: Action, p_max: int
+    run_id: str,
+    tls_id: str,
+    t: int,
+    phase: int,
+    elapsed: int,
+    action: Action,
+    p_max: int,
+    mode: str = "random",
+    model_version: str | None = None,
 ) -> dict:
     reason = forced_reason(elapsed)
+    requested = mode != "native" and reason is None
     return {
         "run_id": run_id,
         "sim_time": t,
         "tls_id": tls_id,
-        "mode": "random",
+        "mode": mode,
         "obs": _obs(p_max, t, phase, elapsed),
-        "action_requested": None if reason else int(action),
+        "action_requested": int(action) if requested else None,
         "action_applied": int(action),
-        "prob": 1.0 if reason else 0.5,
+        "prob": 0.5 if requested else 1.0,
         "rejected_reason": None,
         "phase_index": phase,
         "green_elapsed": elapsed,
         "forced_reason": None if reason is None else reason.value,
         "applied_sim_time": None,
-        "model_version": None,
+        "model_version": model_version,
     }
 
 
@@ -85,7 +110,7 @@ def drive_light(
         else:
             action = Action.NEXT if rng.random() < 0.4 else Action.KEEP
         run.decisions.append(decision_row(run.run_id, light.tls_id, t, phase, elapsed, action,
-                                          p_max))  # fmt: skip
+                                          p_max, run.mode, run.model_version))  # fmt: skip
         if action is Action.NEXT:
             phase, green_start = (phase + 1) % light.n_green, t + TRANSITION_S
 
@@ -116,7 +141,7 @@ def dim_tables(lights: list[Light]) -> tuple[pa.Table, pa.Table]:
             lanes.append({"lane_id": lane, "tls_id": light.tls_id, "role": "in",
                           "phases": phases, "length_m": 100.0, "detector_len_m": 100.0,
                           "detector_id": f"e2_{light.tls_id}_{lane}",
-                          "detector_lanes": [lane]})  # fmt: skip
+                          "detector_lanes": light.chains.get(lane, [lane])})  # fmt: skip
         for lane in light.out_lanes:
             lanes.append({"lane_id": lane, "tls_id": light.tls_id, "role": "out",
                           "phases": [0], "length_m": 100.0, "detector_len_m": 100.0,
@@ -130,17 +155,18 @@ def dim_tables(lights: list[Light]) -> tuple[pa.Table, pa.Table]:
 
 
 def run_meta(run: SyntheticRun, generation: int) -> pa.Table:
-    from intellilight_core.ids import parse_run_id, parse_scenario_id
+    from intellilight_core.ids import parse_scenario_id
 
     _, stage, _ = parse_run_id(run.run_id)
     _, demand, mix, seed = parse_scenario_id(run.scenario_id)
     row = {
         "run_id": run.run_id, "generation": generation, "stage": stage.value,
-        "policy": "random", "model_version": None, "scenario_id": run.scenario_id,
+        "policy": run.policy, "model_version": run.model_version, "scenario_id": run.scenario_id,
         "demand": demand.value, "mix": mix, "route_seed": seed, "sumo_seed": seed,
         "epsilon": 0.0, "warmup_s": CONFIG.warmup_s,
-        "duration_s": CONFIG.warmup_s + CONFIG.measure_s, "n_teleports": 0, "sim_speed": 100.0,
-        "pod": None, "started_at": T0, "finished_at": T0, "cooldown_s": 0, "n_inserted": 1,
+        "duration_s": CONFIG.warmup_s + CONFIG.measure_s, "n_teleports": run.n_teleports,
+        "sim_speed": 100.0, "pod": None, "started_at": T0, "finished_at": T0,
+        "cooldown_s": run.cooldown_s, "n_inserted": 1,
         "n_pending_insert": 0,
     }  # fmt: skip
     return pa.Table.from_pylist([row], schema=SCHEMAS["run_meta"])
@@ -161,7 +187,8 @@ def write_lake(
     write_bytes(join(static, "dim_tls.parquet"), _parquet(dim_tls))
     write_bytes(join(static, "dim_lane.parquet"), _parquet(dim_lane))
     mark_success(static)
-    manifest = {str(i): {"run_id": run.run_id} for i, run in enumerate(runs)}
+    manifest = {str(i): {"run_id": run.run_id, "stage": parse_run_id(run.run_id)[1].value}
+                for i, run in enumerate(runs)}  # fmt: skip
     write_bytes(lake.manifest(generation), json.dumps(manifest).encode())
     for run in runs:
         tables = {
@@ -169,6 +196,8 @@ def write_lake(
                                                     schema=SCHEMAS["signal_decision"]),
             "lane_obs": pa.Table.from_pylist(run.lane_obs, schema=SCHEMAS["lane_obs"]),
             "run_meta": run_meta(run, generation),
+            "trip": pa.Table.from_pylist(run.trips, schema=SCHEMAS["trip"]),
+            "probe": pa.Table.from_pylist(run.probe, schema=SCHEMAS["probe"]),
         }  # fmt: skip
         for name, table in tables.items():
             out = lake.bronze_run_dir(name, generation, run.run_id)
@@ -176,3 +205,29 @@ def write_lake(
             if run.complete:
                 mark_success(out)
     return lake
+
+
+def trip_row(run_id: str, veh_id: str, depart: float | None, depart_delay: float,
+             duration: float, waiting: float, finished: bool = True,
+             vtype: str = "passenger") -> dict:  # fmt: skip
+    """A tripinfo row as the worker writes it (D-018): an undeparted vehicle has no depart."""
+    arrival = depart + duration if finished and depart is not None else None
+    return {"run_id": run_id, "veh_id": veh_id, "vtype": vtype, "depart": depart,
+            "arrival": arrival, "duration": duration, "waiting_time": waiting,
+            "time_loss": waiting + 1.0, "route_length": 500.0, "depart_delay": depart_delay,
+            "finished": arrival is not None}  # fmt: skip
+
+
+def probe_rows(run_id: str, veh_id: str, t0: int, edges: list[tuple[str, int]],
+               vtype: str = "passenger", gap_after: int | None = None) -> list[dict]:  # fmt: skip
+    """One row per second on each (edge, seconds); `gap_after` drops seconds like a teleport."""
+    rows, t = [], t0
+    for i, (edge, seconds) in enumerate(edges):
+        for _ in range(seconds):
+            rows.append({"run_id": run_id, "sim_time": t, "veh_id": veh_id, "vtype": vtype,
+                         "edge_id": edge, "lane_id": f"{edge}_0", "pos": 1.0, "speed": 5.0,
+                         "x": 0.0, "y": 0.0})  # fmt: skip
+            t += 1
+        if gap_after == i:
+            t += 30
+    return rows

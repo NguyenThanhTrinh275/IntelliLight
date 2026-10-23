@@ -152,7 +152,7 @@ Mặc định xe máy đi theo làn như ô tô. Mô hình làn con (`--lateral-
 
 ## Simulation Worker và điều khiển đèn
 
-Worker chạy một lần SUMO; cứ 5 giây mô phỏng, nó hỏi chính sách KEEP hay NEXT cho từng đèn, để bộ điều khiển áp dụng, rồi ghi log. Cùng một code dùng cho thu thập (bước 1), thi (bước 4) và Live Simulator.
+Worker chạy một lần SUMO; cứ 5 giây mô phỏng, nó hỏi chính sách KEEP hay NEXT cho từng đèn, để bộ điều khiển áp dụng, rồi ghi log. Cùng một code dùng cho thu thập, thi và Live Simulator. Thứ tự một thế hệ g ≥ 1 (D-041): Trainer học ứng viên `v<g>` từ `transitions` của các thế hệ trước, ứng viên đi thi, Spark `analytics` ra quyết định, Promoter thăng cấp hoặc không, rồi model current mới thu thập với ε của thế hệ g và `etl` ra `transitions` của g. Thế hệ 0 chỉ thu thập và `etl`.
 
 - **Input:** một dòng manifest, kịch bản, `static/`, và `model.npz` + `metadata.json` + `bindings.json` của model cần chạy.
 - **Output:** 5 bảng bronze (`signal_decision`, `lane_obs`, `probe`, `trip`, `run_meta`), rồi tệp `_SUCCESS` sau cùng.
@@ -195,7 +195,7 @@ SUMO ghi xe chưa chen được vào mạng với `depart` = −1, `arrival` = �
 ### Chính sách theo thế hệ
 
 - **Thế hệ 0:** một nửa run chạy native, một nửa chạy ngẫu nhiên. Chính sách ngẫu nhiên chọn NEXT với xác suất 0,5 ở điểm quyết định; con số này được chốt bằng run thử trên `dbp` (D-039). Với 0,3, mức `high` kẹt tới 3,4% teleport.
-- **Thu thập từ thế hệ 1:** model hiện tại với ε-greedy, ε = 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05.
+- **Thu thập từ thế hệ 1:** model hiện tại với ε-greedy, ε = 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05. "Hiện tại" là model current sau bước thăng cấp của chính thế hệ đó (D-041).
 - **Thi và tập kiểm tra cuối:** ε = 0.
 
 ### Ghi đúng một lần
@@ -462,12 +462,12 @@ Ngoài đời không thể cho agent thử sai thoải mái trên đường th�
 | --- | --- | --- | --- |
 | `run_kpi` | `trip`, `lane_obs`, `run_meta`, `signal_decision` | Chỉ xe có giờ xuất phát dự kiến trong [900, 4500) (D-018): thời gian đi trung bình và p95, thời gian chờ W = `waiting_time` + `depart_delay`, time loss, tỷ lệ đến đích (xe đến đích / xe được sinh ra, gồm xe còn chờ chèn), số teleport (cả giai đoạn xả), tỷ lệ hàng chờ, tỷ lệ lệnh bị từ chối (bình thường bằng 0, khác 0 là lỗi), `discounted_return` (D-024) | `policy_compare`, web, E8 |
 | `policy_compare` | `run_kpi` | Ghép cặp theo kịch bản; log tỷ lệ thời gian chờ của ứng viên so với hiện tại và với native (D-023); trung bình, khoảng tin cậy 95% bằng bootstrap phân tầng, cả tổng và từng mức lưu lượng | `promotion_decision`, web |
-| `node_delay` | `probe`, `dim_lane`, `trip` | Tách quỹ đạo từng xe theo cạnh vào ngã tư; độ trễ = thời gian qua cạnh − thời gian thông thoáng của cạnh đó cho loại xe đó; gộp theo đèn, hướng vào, chính sách | `promotion_decision`, web |
+| `node_delay` | `probe`, `dim_lane`, `trip` | Tách quỹ đạo từng xe theo hướng vào ngã tư (cạnh vào cùng các cạnh detector làn vào nối qua, D-041); độ trễ = thời gian qua hướng vào − thời gian thông thoáng của hướng vào đó cho loại xe đó; gộp theo đèn, hướng vào, chính sách | `promotion_decision`, web |
 | `promotion_decision` | `policy_compare`, `node_delay`, `run_kpi` | Bốn điều kiện bên dưới | Promoter, web |
-| `tls_hotspot` | `lane_obs`, `signal_decision` | Hàng chờ trung bình theo đèn × khung 5 phút × chính sách | Bản đồ nhiệt |
+| `tls_hotspot` | `lane_obs`, `signal_decision` | Hàng chờ trung bình theo đèn × khung 5 phút × chính sách; làm cùng màn Live ở mốc 11 (D-041) | Bản đồ nhiệt |
 | `generation_summary` | `run_kpi`, `promotion_decision` | Mỗi thế hệ một dòng: model hiện tại so với native, có thăng cấp không | Đường cong học |
 
-`node_delay` là phép tính nặng nhất vì chạy trên `probe`: shuffle theo (`run_id`, `veh_id`), sắp theo thời gian, cắt theo cạnh. Thời gian thông thoáng của mỗi cạnh và loại xe lấy từ các run native mức `low` (phân vị 10), thay cho chiều dài chia tốc độ cho phép vốn sai với xe máy và xe tải. Bỏ xe bị teleport, cạnh đầu và cạnh cuối của chuyến.
+`node_delay` là phép tính nặng nhất vì chạy trên `probe`: shuffle theo (`run_id`, `veh_id`), sắp theo thời gian, cắt theo cạnh. Thời gian thông thoáng của mỗi hướng vào và loại xe lấy từ các run native mức `low` của chính kỳ thi (phân vị 10), thay cho chiều dài chia tốc độ cho phép vốn sai với xe máy và xe tải. Bỏ xe bị teleport (có lỗ hổng trong `probe`), hướng vào chứa cạnh đầu hoặc cạnh cuối của chuyến, và xe không tới cạnh vào. Hướng vào gồm cả các cạnh detector nối qua vì ở `dbp` có cạnh sát ngã tư dài dưới 1 m (D-041). Code: `intellilight_spark_jobs.analytics`; thống kê và bốn điều kiện chạy bằng numpy trên driver (`stats.py`).
 
 ### Thống kê (đã chốt)
 
@@ -490,7 +490,7 @@ Giới hạn: bootstrap phần trăm với 8 mẫu mỗi tầng cho khoảng tin
 
 Đạt cả bốn thì Promoter chép `models/current.json` cũ vào `models/history/<promoted_at>.json` rồi ghi bản mới qua fsspec; không đạt thì ứng viên được đánh dấu `rejected`. WorkflowTemplate `generation` có `synchronization.mutex`, nên mỗi lúc chỉ một thế hệ chạy và không bao giờ có hai Promoter cùng ghi `current.json` (D-025).
 
-**Quay lui:** `promote --rollback <version>` trỏ `current.json` về một phiên bản đã từng là current, ghi lý do vào bảng `promotions`, không qua kỳ thi. Đây là ngoại lệ duy nhất của quy tắc mọi thay đổi model phải qua kỳ thi, và chỉ áp dụng cho phiên bản đã từng thắng kỳ thi.
+**Quay lui (làm ở mốc 8, cùng bảng `promotions` trong Postgres, D-041):** `promote --rollback <version>` trỏ `current.json` về một phiên bản đã từng là current, ghi lý do vào bảng `promotions`, không qua kỳ thi. Đây là ngoại lệ duy nhất của quy tắc mọi thay đổi model phải qua kỳ thi, và chỉ áp dụng cho phiên bản đã từng thắng kỳ thi.
 
 ## Đường điều khiển
 
@@ -851,7 +851,7 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | 4 | Kiểm tra AWS | 1 | 5 | Biết chắc tài khoản dùng được EKS và loại máy; biết hạn mức vCPU. **20/10: xong.** `make aws-check` đạt mọi dòng (`experiments/m4_aws/report.md`): gói Paid còn $169 tín dụng, hạn mức on-demand 16 vCPU và Spot 32 vCPU, đủ 5 loại máy ở 5 AZ. Cụm thử `infra/terraform/smoke` lên ACTIVE (Kubernetes 1.36) với node group `system` (`t3.large`) và `batch` (Spot) đều ACTIVE, rồi được xóa sạch: không còn cụm, EC2, volume, ENI, load balancer hay IAM role |
 | 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh. **20/10: xong** (D-039): `make run-random MAP=dbp` mức `high` chạy hết, 48 đèn, 23.612 điểm quyết định, không vi phạm luật nào, 0,98% teleport; test SUMO thật cho đèn 2, 3, 4 pha xanh và cả 48 đèn của `dbp` |
 | 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy. **21/10: xong** (D-040): `make gen0` chạy 12 run (6 native, 6 random) trên `dbp`; `make etl G=0` ra 159.170 bài học, khớp tuyệt đối với bản tính lại bằng `intellilight_core.reward` (27.331 bài học của 2 run, sai số tối đa 4·10⁻¹⁶); `make train G=1 V=v1` ra `models/v1/` nạp được bằng numpy và điều khiển được 48 đèn |
-| 7 | Cột mốc 1: vòng lặp trên laptop | 3 | Cả nhóm | `make loop` chạy thế hệ 0 và 1 cỡ nhỏ, ra quyết định thăng cấp |
+| 7 | Cột mốc 1: vòng lặp trên laptop | 3 | Cả nhóm | `make loop` chạy thế hệ 0 và 1 cỡ nhỏ, ra quyết định thăng cấp. **23/10: xong** (D-041): `make loop` chạy trọn trong khoảng 6 phút trên laptop (thế hệ 0: 12 run, 159.170 bài học, giống hệt mốc 6; Trainer 167 giây; kỳ thi 48 run; `analytics` khoảng 30 giây). Quyết định: **v1 không thăng cấp**. v1 chờ ít hơn native 11,7 % (CI 95 % của d là [−0,158; −0,094]; mức `high` −39,5 %, nhưng mức `low` +17,6 %), không giảm tỷ lệ đến đích, teleport 3 so với 17, nhưng trượt điều kiện 4 với 51 ô trễ hơn 1,2 lần native; `experiments/m7_loop/dbp/report.md` |
 | 8 | Kubernetes trên laptop | 4 | 5 | `make gen G=1` chạy cùng vòng lặp trên kind + Argo |
 | 9 | Policy Service và Live Simulator | 4 | 6 | Tắt Policy Service thì đèn về FALLBACK rồi tự hồi phục |
 | 10 | Cột mốc 2: lên AWS | 5 | 5 | Một thế hệ 16 run chạy trên EKS, pool `batch` tự tăng rồi về 0, `make aws-down` xuất số liệu và xóa sạch, script kiểm không còn ALB, ENI, volume sót |
@@ -919,11 +919,13 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-040); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-041); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
 | Bật mô hình làn con cho xe máy không | Mốc 3 đo được: `--lateral-resolution 0.8` chậm hơn 1,6 lần (khoảng 22 giây một run mức `high`), vẫn rẻ; cần quyết theo độ thật của hàng chờ xe máy | Người 1, 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Đang dùng hồ sơ tự dựng (D-036). Nếu tìm được số đếm xe dùng được thì thay bằng `routeSampler.py` và hiệu chỉnh lại mức gốc | Người 1 | Tuần 1–2 |
+| Ngưỡng điều kiện 4 (200 xe, 1,2 lần, tối đa 1 ô) | Thế hệ 1 của `make loop`: 51 ô vượt 1,2 lần native, phần lớn là ô native có trễ trung vị khoảng 3 giây còn v1 khoảng 10–17 giây; tỷ lệ trên trung vị nhỏ rất khắt khe. Cân nhắc thêm sàn tuyệt đối (ví dụ vượt cả 1,2 lần lẫn 5 giây). Chốt trước mốc 13 bằng lý do, không chỉnh theo kết quả của một ứng viên (D-041) | Người 4 | Trước mốc 13 |
+| Số kịch bản vòng loại (seed 4001–4999) | D-038 hẹn chốt ở mốc 6 nhưng chưa chốt; `make loop` dùng K = 1 nên chưa cần. Chốt bằng thời gian chạy K = 4 ứng viên trên EKS (D-041) | Người 4, 5 | Mốc 10 |
 
 Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).

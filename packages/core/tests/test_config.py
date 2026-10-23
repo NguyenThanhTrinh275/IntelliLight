@@ -27,6 +27,17 @@ def test_documented_constants() -> None:
     assert CONFIG.demand_factors == {"low": 0.6, "mid": 1.0, "high": 1.4, "shifted": 1.0}
 
 
+def test_promotion_constants() -> None:
+    # architecture: Thống kê, Bốn điều kiện thăng cấp (D-023, D-024, D-041)
+    assert (CONFIG.wait_floor_s, CONFIG.bootstrap_resamples, CONFIG.ci_level) == (1.0, 10_000, 0.95)
+    assert CONFIG.max_arrival_drop_pp == 2.0
+    assert (CONFIG.teleport_factor, CONFIG.teleport_slack) == (1.1, 5)
+    assert (CONFIG.node_min_vehicles, CONFIG.node_delay_factor) == (200, 1.2)
+    assert CONFIG.node_max_bad_cells == 1
+    assert CONFIG.free_flow_quantile == 0.1
+    assert CONFIG.return_tail_s == 300
+
+
 def test_every_demand_has_a_factor() -> None:
     assert set(CONFIG.demand_factors) == {d.value for d in Demand}
 

@@ -1,4 +1,5 @@
-"""gold.transitions: one lesson per decision point (architecture: Từ log đến bài học, D-015)."""
+"""Gold tables: transitions, one lesson per decision point (architecture: Từ log đến bài học,
+D-015), and the exam tables of Spark analytics (architecture: Đánh giá và thăng cấp, D-041)."""
 
 from typing import Any
 from uuid import uuid4
@@ -40,7 +41,7 @@ def table(*rows: dict[str, Any]) -> pa.Table:
 
 
 def test_transitions_is_the_gold_table() -> None:
-    assert GOLD_TABLES == ("transitions",)
+    assert GOLD_TABLES[0] == "transitions"
     names = GOLD_SCHEMAS["transitions"].names
     assert names == ["run_id", "tls_id", "sim_time", "obs", "action_applied", "reward",
                      "next_state", "dt", "n_steps", "mode", "prob", "source"]  # fmt: skip
@@ -104,3 +105,94 @@ def test_read_parquet_conforms_spark_output() -> None:
 def test_gold_schema_is_a_golden_file() -> None:
     assert generated()["gold_schema.json"] == describe_gold()
     assert [c["name"] for c in describe_gold()["transitions"]][-1] == "source"
+
+
+# --- exam tables (D-041) ------------------------------------------------------------------------
+
+
+def kpi(**overrides: Any) -> dict[str, Any]:
+    row = {
+        "run_id": "g1-eval-000", "role": "candidate", "policy": "model", "model_version": "v1",
+        "scenario_id": "dbp-low-hcm-r1001", "demand": "low", "sumo_seed": 1001,
+        "n_vehicles": 1800, "mean_travel_time_s": 210.0, "p95_travel_time_s": 480.0,
+        "mean_wait_s": 35.0, "mean_time_loss_s": 80.0, "arrival_rate": 0.99, "n_teleports": 0,
+        "mean_queue_ratio": 0.12, "rejected_share": 0.0, "discounted_return": -1.4,
+    }  # fmt: skip
+    return {**row, **overrides}
+
+
+def compare(**overrides: Any) -> dict[str, Any]:
+    row = {"policy": "candidate", "baseline": "native", "demand": "all", "n_pairs": 24,
+           "mean_d": -0.1, "ci_low": -0.15, "ci_high": -0.05, "pct_change": -0.0952}  # fmt: skip
+    return {**row, **overrides}
+
+
+def decision(**overrides: Any) -> dict[str, Any]:
+    row = {
+        "generation": 1, "candidate_version": "v1", "current_version": None,
+        "wait_ci_high": -0.05, "wait_ok": True, "arrival_drop_pp": 0.3, "arrival_ok": True,
+        "teleports_candidate": 3, "teleports_current": 0, "teleport_limit": 5.0,
+        "teleport_ok": True, "n_bad_cells": 1, "node_ok": True, "promoted": True,
+    }  # fmt: skip
+    return {**row, **overrides}
+
+
+def summary(**overrides: Any) -> dict[str, Any]:
+    row = {"generation": 1, "candidate_version": "v1", "previous_version": None,
+           "promoted": True, "current_version": "v1", "vs_native_mean_d": -0.1,
+           "vs_native_ci_low": -0.15, "vs_native_ci_high": -0.05,
+           "vs_native_pct_change": -0.0952}  # fmt: skip
+    return {**row, **overrides}
+
+
+def gold(name: str, *rows: dict[str, Any]) -> pa.Table:
+    return pa.Table.from_pylist(list(rows), schema=GOLD_SCHEMAS[name])
+
+
+def test_exam_tables_are_gold_tables() -> None:
+    assert GOLD_TABLES == ("transitions", "run_kpi", "policy_compare", "node_delay",
+                           "promotion_decision", "generation_summary")  # fmt: skip
+
+
+def test_valid_exam_rows() -> None:
+    native = kpi(run_id="g1-eval-024", role="native", policy="native", model_version=None)
+    validate("run_kpi", gold("run_kpi", kpi(), native))
+    validate("policy_compare", gold("policy_compare", compare(), compare(demand="high")))
+    cell = {"role": "native", "tls_id": "A", "in_edge_id": "e1", "n_vehicles": 250,
+            "median_delay_s": 12.0, "mean_delay_s": 15.5}  # fmt: skip
+    validate("node_delay", gold("node_delay", cell))
+    validate("promotion_decision", gold("promotion_decision", decision()))
+    validate("promotion_decision", gold("promotion_decision", decision(
+        teleports_candidate=9, teleport_ok=False, promoted=False)))  # fmt: skip
+    validate("generation_summary", gold("generation_summary", summary()))
+    validate("generation_summary", gold("generation_summary", summary(
+        promoted=False, current_version=None, vs_native_mean_d=None, vs_native_ci_low=None,
+        vs_native_ci_high=None, vs_native_pct_change=None)))  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("name", "row", "rule"),
+    [
+        ("run_kpi", kpi(role="teacher"), "role"),
+        ("run_kpi", kpi(role="native"), "native"),  # a model run is never the native role
+        ("run_kpi", kpi(model_version=None), "model_version"),
+        ("run_kpi", kpi(arrival_rate=1.2), "arrival_rate"),
+        ("run_kpi", kpi(mean_queue_ratio=-0.1), "mean_queue_ratio"),
+        ("run_kpi", kpi(rejected_share=2.0), "rejected_share"),
+        ("run_kpi", kpi(discounted_return=0.5), "discounted_return"),
+        ("run_kpi", kpi(discounted_return=-11.0), "discounted_return"),  # below -1 / (1 - 0.9)
+        ("run_kpi", kpi(run_id="g1-collect-000"), "eval"),
+        ("run_kpi", kpi(mean_wait_s=-1.0), "mean_wait_s"),
+        ("policy_compare", compare(baseline="candidate"), "baseline"),
+        ("policy_compare", compare(policy="current", baseline="current"), "itself"),
+        ("policy_compare", compare(demand="shifted"), "demand"),
+        ("policy_compare", compare(ci_low=0.1), "ci_low"),
+        ("policy_compare", compare(n_pairs=0), "n_pairs"),
+        ("promotion_decision", decision(wait_ok=False), "promoted"),
+        ("promotion_decision", decision(candidate_version="v2"), "candidate_version"),
+        ("generation_summary", summary(current_version="v0"), "current_version"),
+    ],
+)
+def test_broken_exam_rows_are_rejected(name: str, row: dict[str, Any], rule: str) -> None:
+    with pytest.raises(SchemaError, match=rule):
+        validate(name, gold(name, row))
