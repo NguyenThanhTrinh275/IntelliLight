@@ -914,10 +914,43 @@ Dòng cuối mỗi (run, đèn) không có bước kế tiếp nên bị bỏ.
 
 Schema của `transitions` nằm ở `intellilight_core.schema.GOLD_SCHEMAS`, tệp golden là `contracts/gold_schema.json` (D-040). Không có cột `generation`: thế hệ nằm trong đường dẫn `gold/transitions/generation=<g>/`, giống bronze. `reward` là float64, `obs` và `next_state` là list float32. Luật kiểm gồm `n_steps` = `dt` / 5 và reward nằm trong [−(1 − γ^k) / (1 − γ), 0].
 
-Các bảng gold khác do Spark `analytics` tạo. Tên cột chi tiết sẽ chốt khi làm mốc 7.
+Các bảng gold khác do Spark `analytics` tạo từ các run thi của thế hệ (`intellilight_spark_jobs.analytics`, D-041). Schema ở `GOLD_SCHEMAS`, tệp golden `contracts/gold_schema.json`. **Vai trò** (`role`) của một run thi: `candidate` (model `v<g>` của thế hệ), `current` (model đang phục vụ), `native`. Khi native đang là current (thế hệ 1), mốc so sánh `current` chính là các run native.
 
 | Bảng | Mỗi dòng là | Dùng để |
 | --- | --- | --- |
+| `run_kpi` | Một run thi | KPI của xe KPI (mục dưới) |
+| `policy_compare` | Một cặp chính sách × mức lưu lượng | So `policy` với `baseline` bằng log tỷ lệ thời gian chờ, kèm khoảng tin cậy (mục 12) |
+| `node_delay` | Một ô (vai trò × đèn × hướng vào) | Độ trễ khi qua hướng vào của ngã tư, tính từ `probe` |
+| `promotion_decision` | Một ứng viên (một thế hệ) | Kết quả bốn điều kiện thăng cấp |
+| `generation_summary` | Một thế hệ | Model phục vụ sau quyết định so với native; vẽ đường cong học |
+| `tls_hotspot` | Đèn × khung 5 phút × chính sách | Bản đồ nhiệt; làm ở mốc 11 |
+
+**Xe KPI:** xe có giờ xuất phát dự kiến trong [900, 4500). Giờ dự kiến = `depart` − `depart_delay`; xe chưa chen được vào mạng thì dùng lúc dừng run thay cho `depart` (D-018).
+
+**`run_kpi`**
+
+| Cột | Ý nghĩa |
+| --- | --- |
+| `run_id`, `role`, `policy`, `model_version`, `scenario_id`, `demand`, `sumo_seed` | Run thi và vai trò của nó |
+| `n_vehicles` | Số xe KPI |
+| `mean_travel_time_s`, `p95_travel_time_s` | Thời gian đi = `duration` + `depart_delay` (xe chưa xong tính đến lúc dừng) |
+| `mean_wait_s` | W = `waiting_time` + `depart_delay` (D-018), trung bình mỗi xe |
+| `mean_time_loss_s` | `time_loss` + `depart_delay` |
+| `arrival_rate` | Tỷ lệ xe KPI tới đích (`finished`) |
+| `n_teleports` | Teleport của cả run, gồm giai đoạn xả |
+| `mean_queue_ratio` | Trung bình `queue_ratio` các làn vào trong khoảng đo |
+| `rejected_share` | Tỷ lệ yêu cầu bị bộ điều khiển từ chối; khác 0 là lỗi |
+| `discounted_return` | Trung bình return có chiết khấu từ mỗi điểm quyết định (đèn ≥ 2 pha, trong khoảng đo, cách lúc dừng run ≥ 300 s) đến hết run (D-024) |
+
+**`policy_compare`**: `policy` (`candidate`, `current`), `baseline` (`current`, `native`), `demand` (`all`, `low`, `mid`, `high`), `n_pairs`, `mean_d`, `ci_low`, `ci_high`, `pct_change` = exp(`mean_d`) − 1.
+
+**`node_delay`**: `role`, `tls_id`, `in_edge_id`, `n_vehicles`, `median_delay_s`, `mean_delay_s`. **Hướng vào** của đèn = cạnh vào cùng các cạnh mà detector làn vào nối qua (`detector_lanes`). Độ trễ = số giây xe có mặt trên hướng vào − thời gian thông thoáng (phân vị 10 của chính đại lượng đó trong các run native mức `low` của kỳ thi, theo loại xe).
+
+**`promotion_decision`**: `generation`, `candidate_version` (= `v<generation>`), `current_version` (null = native), `wait_ci_high`, `wait_ok`, `arrival_drop_pp`, `arrival_ok`, `teleports_candidate`, `teleports_current`, `teleport_limit`, `teleport_ok`, `n_bad_cells`, `node_ok`, `promoted` (đúng khi cả bốn `*_ok` đúng).
+
+**`generation_summary`**: `generation`, `candidate_version`, `previous_version`, `promoted`, `current_version` (sau quyết định), `vs_native_mean_d`, `vs_native_ci_low`, `vs_native_ci_high`, `vs_native_pct_change` (null khi native vẫn phục vụ).
+
+--- | --- | --- |
 | `run_kpi` | Một run | KPI: thời gian đi (trung bình, p95), thời gian chờ W, time loss, tỷ lệ đến đích, số teleport, tỷ lệ hàng chờ, tỷ lệ lệnh bị từ chối, `discounted_return` (return có chiết khấu trung bình, để so với FQE; D-024) |
 | `policy_compare` | Một cặp chính sách × mức lưu lượng | So ứng viên với model hiện tại và với native bằng log tỷ lệ thời gian chờ, kèm khoảng tin cậy (mục 12) |
 | `node_delay` | Một ô (đèn × hướng vào × chính sách) | Độ trễ khi qua từng ngã tư, tính từ `probe` |
@@ -1157,6 +1190,13 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `epsilon_min` | 0,05 | ε tối thiểu |
 | `random_next_prob` | 0,5 | Xác suất chính sách ngẫu nhiên thế hệ 0 chọn NEXT ở điểm quyết định; chốt bằng run thử (D-039) |
 | `epsilon_live` | 0,05 | ε\_live của Policy Service |
+| `wait_floor_s` | 1,0 | Sàn của W và của trung vị độ trễ ở điều kiện 4 (D-023, D-041) |
+| `bootstrap_resamples`, `bootstrap_seed`, `ci_level` | 10.000; 0; 0,95 | Bootstrap phân tầng của `policy_compare` |
+| `max_arrival_drop_pp` | 2,0 | Điều kiện 2: tỷ lệ đến đích giảm tối đa 2 điểm % |
+| `teleport_factor`, `teleport_slack` | 1,1; 5 | Điều kiện 3: ngưỡng = max(1,1 × hiện tại; hiện tại + 5) |
+| `node_min_vehicles`, `node_delay_factor`, `node_max_bad_cells` | 200; 1,2; 1 | Điều kiện 4 |
+| `free_flow_quantile` | 0,1 | Thời gian thông thoáng = phân vị 10 trong run native mức `low` của kỳ thi |
+| `return_tail_s` | 300 | `discounted_return` bỏ điểm quyết định cách lúc dừng run dưới 300 giây (D-024) |
 
 ---
 
@@ -1226,7 +1266,6 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 
 | Biến | Bảng hoặc nơi | Nghĩa | Quyết định | Mốc |
 | --- | --- | --- | --- | --- |
-| `discounted_return` | `run_kpi` | Return có chiết khấu thực nghiệm, để so với FQE | D-024 | 6, 11 |
 | `until_sim_time` | `overrides` | Hạn ghi đè theo thời gian mô phỏng | D-026 | 9, 11 |
 
 ---

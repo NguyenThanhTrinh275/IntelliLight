@@ -19,6 +19,7 @@ Tài liệu chính:
 | 4 | Kiểm tra tài khoản AWS | Xong ([báo cáo](experiments/m4_aws/report.md); cụm EKS thử lên rồi xóa sạch) |
 | 5 | Bộ điều khiển đèn và `PolicyClient` (chính sách ngẫu nhiên, model ε-greedy) | Xong (D-039) |
 | 6 | Spark `etl` ra `transitions`, Trainer (Discrete CQL, Double DQN) ra `model.npz` | Xong (D-040) |
+| 7 | Cột mốc 1: `make loop` chạy thế hệ 0 và 1, kỳ thi, Spark `analytics`, quyết định thăng cấp | Xong ([báo cáo](experiments/m7_loop/dbp/report.md), D-041; v1 không thăng cấp) |
 
 ## Cài đặt (một lần)
 
@@ -108,6 +109,15 @@ make sim-smoke                       # test trọn vòng trên bản đồ 2 đ�
 make gen0                            # 12 run (6 native, 6 random) song song → runs/generation=0/manifest.json, bronze
 make etl G=0                         # Spark: bronze thế hệ 0 → data/gold/transitions/generation=0/
 make train G=1 V=v1                  # Discrete CQL 50.000 bước → data/models/v1/ (model.npz, metadata.json, bindings.json)
+```
+
+**Kỳ thi, quyết định thăng cấp và vòng lặp trên laptop** (mốc 7, cột mốc 1; D-041):
+
+```bash
+make exam G=1                        # thêm 48 run thi (v1 và native × 24 kịch bản) vào manifest thế hệ 1 rồi chạy
+make analytics G=1                   # Spark: run_kpi, node_delay, policy_compare, promotion_decision, generation_summary
+make promote G=1                     # đạt bốn điều kiện thì ghi data/models/current.json
+make loop                            # cả vòng thế hệ 0 và 1 trên lake riêng data-loop/ → experiments/m7_loop/dbp/report.md
 ```
 
 Worker dùng `libsumo` của chính bản SUMO đã cài (nạp từ `$SUMO_HOME/tools`), không cần cài thêm gói Python. Trên Kubernetes, mỗi pod chạy `python -m intellilight_sim_worker.worker run --generation <g>` và đọc dòng manifest theo `JOB_COMPLETION_INDEX`.
