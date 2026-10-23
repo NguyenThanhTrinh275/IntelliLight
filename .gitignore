@@ -10,6 +10,7 @@ dist/
 
 # Local data lake (fsspec file://) and run outputs
 /data/
+/data-loop/
 /outputs/
 
 # SUMO outputs written next to scenario files

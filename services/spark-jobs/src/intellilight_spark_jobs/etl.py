@@ -24,78 +24,21 @@ from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
 from intellilight_core.config import CONFIG, CoreConfig
-from intellilight_core.ids import Stage, parse_run_id, parse_scenario_id
-from intellilight_core.reward import REWARD_SPEC
-from intellilight_core.storage import (
-    LakeLayout,
-    has_success,
-    join,
-    lake_root_from_env,
-    read_bytes,
-    read_parquet,
-)
+from intellilight_core.ids import Stage
+from intellilight_core.storage import LakeLayout, lake_root_from_env, read_parquet
 
+from .inputs import complete_runs, read_bronze, static_tables
+from .rewards import reward_spec, step_rewards
 from .session import hadoop_path, local_session
 
 INPUT_TABLES = ("signal_decision", "lane_obs", "run_meta")
 LESSON_STAGES = (Stage.COLLECT,)  # exam and final-test logs never become lessons
 ROWS_PER_FILE = 600_000  # about 128 MB of Parquet per output file
-_AGGREGATES = {"max": F.max, "mean": F.avg, "min": F.min}
-
-
-def _aggregate(name: str):
-    if name not in _AGGREGATES:
-        raise ValueError(f"REWARD_SPEC aggregate {name!r} has no Spark expression yet")
-    return _AGGREGATES[name]
 
 
 def lesson_runs(lake: LakeLayout, generation: int) -> list[str]:
     """Complete collection runs of the generation manifest, in run_id order."""
-    manifest = json.loads(read_bytes(lake.manifest(generation)))
-    run_ids = sorted(entry["run_id"] for entry in manifest.values())
-    return [
-        run_id
-        for run_id in run_ids
-        if parse_run_id(run_id)[1] in LESSON_STAGES
-        and all(has_success(lake.bronze_run_dir(t, generation, run_id)) for t in INPUT_TABLES)
-    ]
-
-
-def _read_bronze(spark: SparkSession, lake: LakeLayout, table: str, generation: int,
-                 run_ids: list[str]) -> DataFrame:  # fmt: skip
-    dirs = [hadoop_path(lake.bronze_run_dir(table, generation, r)) for r in run_ids]
-    return spark.read.option("recursiveFileLookup", "true").parquet(*dirs)
-
-
-def _static(spark: SparkSession, lake: LakeLayout, run_ids: list[str], generation: int):
-    """run_id -> map_id from run_meta, and dim_tls / dim_lane of those maps with map_id."""
-    run_map = []
-    for run_id in run_ids:
-        meta = read_parquet("run_meta", lake.bronze_run_dir("run_meta", generation, run_id))
-        run_map.append((run_id, parse_scenario_id(meta["scenario_id"][0].as_py())[0]))
-    tls_rows, lane_rows = [], []
-    for map_id in sorted({m for _, m in run_map}):
-        static = lake.static_dir(map_id)
-        if not has_success(static):
-            raise FileNotFoundError(f"{static} is incomplete; run make map-static first")
-        for name, rows in (("dim_tls", tls_rows), ("dim_lane", lane_rows)):
-            import io
-
-            import pyarrow.parquet as pq
-
-            table = pq.read_table(io.BytesIO(read_bytes(join(static, f"{name}.parquet"))))
-            rows += [{**r, "map_id": map_id} for r in table.to_pylist()]
-    run_df = spark.createDataFrame(run_map, "run_id string, map_id string")
-    tls_df = spark.createDataFrame(
-        [(r["map_id"], r["tls_id"], int(r["n_green_phases"])) for r in tls_rows],
-        "map_id string, tls_id string, n_green_phases int",
-    )
-    lane_df = spark.createDataFrame(
-        [(r["map_id"], r["lane_id"], r["tls_id"], r["role"], [int(p) for p in r["phases"]])
-         for r in lane_rows],
-        "map_id string, lane_id string, tls_id string, role string, phases array<int>",
-    )  # fmt: skip
-    return run_df, tls_df, lane_df
+    return complete_runs(lake, generation, LESSON_STAGES, INPUT_TABLES)
 
 
 def build_transitions(
@@ -107,10 +50,7 @@ def build_transitions(
     config: CoreConfig = CONFIG,
 ) -> DataFrame:
     """gold.transitions rows plus n_owned, the number of grid points summed in each reward."""
-    spec = REWARD_SPEC.as_dict(config)
-    if spec["step_agg"] != "discounted_sum":
-        raise ValueError(f"REWARD_SPEC step_agg {spec['step_agg']!r} has no Spark expression")
-    gamma, period = float(spec["gamma"]), config.decision_period_s
+    gamma, period = float(reward_spec(config)["gamma"]), config.decision_period_s
     start, end = config.measure_window
     keys = ["run_id", "tls_id"]
 
@@ -133,19 +73,7 @@ def build_transitions(
         .filter((F.col("sim_time") >= start) & (F.col("sim_time") < end))
     )
 
-    # r(tau) at every grid point: incoming lanes joined on (lane_id, tls_id), never lane_id alone
-    lane_phase = dim_lane.filter(F.col("role") == spec["lane_role"]).select(
-        "map_id", "lane_id", "tls_id", F.explode("phases").alias("phase")
-    )
-    step_reward = (
-        lane_obs.join(F.broadcast(run_map), "run_id")
-        .join(F.broadcast(lane_phase), ["map_id", "lane_id", "tls_id"])
-        .groupBy("run_id", "tls_id", "sim_time", "phase")
-        .agg(_aggregate(spec["phase_agg"])("queue_ratio").alias("q_phase"))
-        .groupBy("run_id", "tls_id", "sim_time")
-        .agg((F.lit(float(spec["sign"])) * _aggregate(spec["tls_agg"])("q_phase")).alias("r"))
-        .withColumnRenamed("sim_time", "step_time")
-    )
+    step_reward = step_rewards(lane_obs, run_map, dim_lane, config)
 
     # Each tau belongs to the latest decision point strictly before it: tau in (t, t_next]
     marks = points.select(*keys, F.col("sim_time").alias("step_time"),
@@ -185,10 +113,10 @@ def run_etl(spark: SparkSession, lake: LakeLayout, generation: int) -> str:
     run_ids = lesson_runs(lake, generation)
     if not run_ids:
         raise FileNotFoundError(f"no complete collection run in generation {generation}")
-    run_map, dim_tls, dim_lane = _static(spark, lake, run_ids, generation)
+    run_map, dim_tls, dim_lane = static_tables(spark, lake, run_ids, generation)
     lessons = build_transitions(
-        _read_bronze(spark, lake, "signal_decision", generation, run_ids),
-        _read_bronze(spark, lake, "lane_obs", generation, run_ids),
+        read_bronze(spark, lake, "signal_decision", generation, run_ids),
+        read_bronze(spark, lake, "lane_obs", generation, run_ids),
         run_map,
         dim_tls,
         dim_lane,

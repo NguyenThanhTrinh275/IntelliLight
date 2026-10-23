@@ -1,5 +1,5 @@
 .PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
-	run-measure gen0 etl train aws-check aws-smoke-up aws-smoke-down
+	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -58,6 +58,32 @@ etl:
 
 train:
 	uv run python -m intellilight_trainer train --generation $(G) --version $(V) --map $(MAP)
+
+# Milestone 7: the exam of generation G (candidate v<G>, D-041), its gold tables and decision
+REPORT ?=
+exam:
+	uv run python -m intellilight_sim_worker.worker exam --generation $(G) --map $(MAP)
+	uv run python -m intellilight_sim_worker.worker local --generation $(G) --stage eval \
+		--jobs $(JOBS)
+
+analytics:
+	uv run python -m intellilight_spark_jobs.analytics --generation $(G) \
+		$(if $(REPORT),--report $(REPORT))
+
+promote:
+	uv run python -m intellilight_trainer promote --generation $(G)
+
+# Milestone 7 (cột mốc 1): generation 0 collects, generation 1 trains v1, sits the exam against
+# native and decides. Runs in a lake of its own, rebuilt from empty every time.
+LOOP_LAKE ?= $(CURDIR)/data-loop
+loop:
+	rm -rf $(LOOP_LAKE)
+	$(MAKE) map-static gen0 INTELLILIGHT_LAKE_URL=file://$(LOOP_LAKE)
+	$(MAKE) etl G=0 INTELLILIGHT_LAKE_URL=file://$(LOOP_LAKE)
+	$(MAKE) train G=1 V=v1 INTELLILIGHT_LAKE_URL=file://$(LOOP_LAKE)
+	$(MAKE) exam G=1 INTELLILIGHT_LAKE_URL=file://$(LOOP_LAKE)
+	$(MAKE) analytics G=1 REPORT=experiments/m7_loop/$(MAP) INTELLILIGHT_LAKE_URL=file://$(LOOP_LAKE)
+	$(MAKE) promote G=1 INTELLILIGHT_LAKE_URL=file://$(LOOP_LAKE)
 
 # Milestone 4: read-only account check, then a throwaway EKS cluster (costs money while it runs)
 aws-check:

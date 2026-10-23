@@ -6,12 +6,16 @@
     python -m intellilight_sim_worker.worker measure --map dbp --report experiments/m3_run/dbp
     python -m intellilight_sim_worker.worker plan0   --map dbp --runs 12
     python -m intellilight_sim_worker.worker local   --generation 0 --jobs 12
+    python -m intellilight_sim_worker.worker exam    --generation 1 --map dbp
+    python -m intellilight_sim_worker.worker local   --generation 1 --stage eval
 
 `run` executes one manifest entry (index from JOB_COMPLETION_INDEX on Kubernetes). `native` and
 `random` build the scenario if needed and run it as g0-collect-<index> with that generation 0
 policy, without a manifest. `measure` runs the milestone 3 plan and writes its report. `plan0`
-writes the generation 0 manifest (half native, half random) and builds its scenarios; `local`
-runs every entry of a manifest in parallel processes on this machine, as the Indexed Job does
+writes the generation 0 manifest (half native, half random) and builds its scenarios; `exam`
+appends the exam of generation g (candidate v<g>, models/current.json or native, and native on
+the 24 exam scenarios) to its manifest and builds those scenarios. `local` runs the entries of a
+manifest, optionally of one stage, in parallel processes on this machine, as the Indexed Job does
 on Kubernetes. The lake root comes from INTELLILIGHT_LAKE_URL.
 """
 
@@ -24,11 +28,28 @@ import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from intellilight_core.ids import Demand, Stage, format_run_id, format_scenario_id
-from intellilight_core.storage import LakeLayout, lake_root_from_env
+from fsspec.core import url_to_fs
+
+from intellilight_core.ids import (
+    Demand,
+    Stage,
+    candidate_version,
+    format_run_id,
+    format_scenario_id,
+)
+from intellilight_core.model import METADATA_FILE, read_current
+from intellilight_core.storage import LakeLayout, join, lake_root_from_env
 
 from ..scenario.builder import ensure_scenario, load_map
-from .manifest import ManifestEntry, generation0, job_index, read_manifest, write_manifest
+from .manifest import (
+    Manifest,
+    ManifestEntry,
+    exam,
+    generation0,
+    job_index,
+    read_manifest,
+    write_manifest,
+)
 from .report import MEASURE_PLAN, render_report
 from .run import RunSummary, run_entry
 
@@ -64,8 +85,11 @@ def _run_in_process(entry_json: str, lake_root: str) -> dict:
     return summary.model_dump(mode="json")
 
 
-def run_local(lake: LakeLayout, generation: int, jobs: int) -> list[dict]:
-    entries = list(read_manifest(lake, generation).root.values())
+def run_local(
+    lake: LakeLayout, generation: int, jobs: int, stage: Stage | None = None
+) -> list[dict]:
+    entries = [e for e in read_manifest(lake, generation).root.values()
+               if stage is None or e.stage is stage]  # fmt: skip
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         futures = [pool.submit(_run_in_process, e.model_dump_json(), lake.root) for e in entries]
         summaries = []
@@ -74,6 +98,30 @@ def run_local(lake: LakeLayout, generation: int, jobs: int) -> list[dict]:
             print(json.dumps(summary), flush=True)
             summaries.append(summary)
     return summaries
+
+
+def plan_exam_runs(
+    lake: LakeLayout, generation: int, map_id: str, mix: str, spec, net_path: Path
+) -> str:
+    """Append the exam to the generation manifest and build its scenarios (architecture: Kỳ thi).
+
+    The candidate must already be trained; the current model is models/current.json, or native
+    before the first promotion.
+    """
+    candidate = lake.model_dir(candidate_version(generation))
+    fs, path = url_to_fs(join(candidate, METADATA_FILE))
+    if not fs.exists(path):
+        raise FileNotFoundError(f"{candidate} holds no model; train it first")
+    pointer = read_current(lake)
+    fs, path = url_to_fs(lake.manifest(generation))
+    existing = read_manifest(lake, generation) if fs.exists(path) else Manifest({})
+    manifest = exam(generation, map_id, None if pointer is None else pointer.version, existing,
+                    mix)  # fmt: skip
+    for scenario_id in sorted({e.scenario_id for e in manifest.root.values()
+                               if e.stage is Stage.EVAL}):  # fmt: skip
+        entry = next(e for e in manifest.root.values() if e.scenario_id == scenario_id)
+        ensure_scenario(spec, net_path, entry.demand, entry.mix, entry.route_seed, lake)
+    return write_manifest(lake, generation, manifest)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -99,6 +147,11 @@ def main(argv: list[str] | None = None) -> int:
     local = sub.add_parser("local", help="run every entry of a manifest on this machine")
     local.add_argument("--generation", type=int, required=True)
     local.add_argument("--jobs", type=int, default=8, help="parallel SUMO processes")
+    local.add_argument("--stage", type=Stage, help="only the entries of this stage")
+    plan_exam = sub.add_parser("exam", help="append the exam of a generation to its manifest")
+    plan_exam.add_argument("--generation", type=int, required=True)
+    plan_exam.add_argument("--map", required=True)
+    plan_exam.add_argument("--mix", default="hcm")
     measure = sub.add_parser("measure", help="milestone 3 measurement runs and report")
     measure.add_argument("--map", required=True)
     measure.add_argument("--mix", default="hcm")
@@ -110,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         _run(read_manifest(lake, args.generation).entry(job_index(args.index)), lake, [])
         return 0
     if args.command == "local":
-        run_local(lake, args.generation, args.jobs)
+        run_local(lake, args.generation, args.jobs, args.stage)
         return 0
 
     spec, net_path = load_map(args.maps, args.map)
@@ -120,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
             entry = next(e for e in manifest.root.values() if e.scenario_id == scenario_id)
             ensure_scenario(spec, net_path, entry.demand, entry.mix, entry.route_seed, lake)
         print(write_manifest(lake, 0, manifest))
+        return 0
+    if args.command == "exam":
+        print(plan_exam_runs(lake, args.generation, args.map, args.mix, spec, net_path))
         return 0
     if args.command in ("native", "random"):
         ensure_scenario(spec, net_path, args.demand, args.mix, args.seed, lake)

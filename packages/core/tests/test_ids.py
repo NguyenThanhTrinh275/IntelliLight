@@ -1,9 +1,11 @@
 import pytest
 
 from intellilight_core.ids import (
+    EXAM_DEMANDS,
     SEED_RANGES,
     Demand,
     Stage,
+    candidate_version,
     check_seed,
     format_run_id,
     format_scenario_id,
@@ -41,6 +43,19 @@ def test_run_id_round_trip() -> None:
     run_id = format_run_id(3, Stage.COLLECT, 17)
     assert run_id == "g3-collect-017"
     assert parse_run_id(run_id) == (3, Stage.COLLECT, 17)
+
+
+def test_candidate_version_follows_the_generation() -> None:
+    # D-041: the candidate trained in generation g is models/v<g>/
+    assert candidate_version(1) == "v1"
+    assert candidate_version(12) == "v12"
+    with pytest.raises(ValueError):
+        candidate_version(0)  # generation 0 only collects with native and random
+
+
+def test_exam_covers_three_levels() -> None:
+    assert EXAM_DEMANDS == (Demand.LOW, Demand.MID, Demand.HIGH)
+    assert len(SEED_RANGES[Stage.EVAL]) == 8  # 3 levels x 8 seeds = 24 exam scenarios
 
 
 def test_run_id_rejects_unknown_stage() -> None:

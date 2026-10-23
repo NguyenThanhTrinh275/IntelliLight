@@ -16,6 +16,7 @@ from intellilight_core.model import (
     greedy_action,
     load_model,
     q_values,
+    read_current,
     save_model,
     state_contract,
 )
@@ -160,3 +161,17 @@ def test_current_pointer() -> None:
         {"version": "v3", "generation": 3, "promoted_at": "2026-11-20T10:00:00Z"}
     )
     assert pointer.version == "v3"
+
+
+def test_read_current_is_none_while_native_serves() -> None:
+    from uuid import uuid4
+
+    from intellilight_core.storage import LakeLayout, write_bytes
+
+    lake = LakeLayout(f"memory://lake-{uuid4().hex}")
+    assert read_current(lake) is None  # before the first promotion native is current
+    pointer = CurrentPointer.model_validate(
+        {"version": "v1", "generation": 1, "promoted_at": "2026-10-23T10:00:00Z"}
+    )
+    write_bytes(lake.current_pointer(), pointer.model_dump_json().encode())
+    assert read_current(lake) == pointer
