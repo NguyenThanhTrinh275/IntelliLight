@@ -20,6 +20,7 @@ Tài liệu chính:
 | 5 | Bộ điều khiển đèn và `PolicyClient` (chính sách ngẫu nhiên, model ε-greedy) | Xong (D-039) |
 | 6 | Spark `etl` ra `transitions`, Trainer (Discrete CQL, Double DQN) ra `model.npz` | Xong (D-040) |
 | 7 | Cột mốc 1: `make loop` chạy thế hệ 0 và 1, kỳ thi, Spark `analytics`, quyết định thăng cấp | Xong ([báo cáo](experiments/m7_loop/dbp/report.md), D-041; v1 không thăng cấp) |
+| 8 | Cùng vòng lặp trên kind + Argo: image, Helm chart, `make gen`, Postgres `models`/`promotions`, `promote --rollback` | Xong ([báo cáo](experiments/m8_kind/dbp/report.md), D-042) |
 
 ## Cài đặt (một lần)
 
@@ -40,7 +41,17 @@ sudo apt install sumo sumo-tools
 sumo --version          # dòng đầu phải là: Eclipse SUMO sumo 1.27.1
 ```
 
-Cả nhóm cần dùng **cùng một phiên bản SUMO**. Mỗi kịch bản ghi phiên bản SUMO vào `scenario.json`, và phiên bản khác có thể sinh tuyến xe khác. PPA hiện đã có bản 1.28; nếu máy bạn cài bản khác 1.27.1, báo nhóm trước khi chạy kiểm tra hay đẩy kết quả.
+Cả nhóm cần dùng **cùng một phiên bản SUMO**. Mỗi kịch bản ghi phiên bản SUMO vào `scenario.json`, và phiên bản khác có thể sinh tuyến xe khác. PPA đã lên 1.28 và không còn tệp 1.27.1, nên máy cài mới bằng apt sẽ ra 1.28. Khi đó dùng đúng cách của image `sim-worker` (D-042): giải nén wheel chính thức 1.27.1 rồi trỏ `SUMO_HOME` và `PATH` vào đó (bản này cho bronze giống hệt bản apt 1.27.1, đã kiểm ở mốc 8):
+
+```bash
+mkdir -p ~/.local/sumo-1.27.1 && cd ~/.local/sumo-1.27.1
+uv run --no-project --with pip pip download --no-deps --only-binary=:all: --python-version 3.12 \
+  --platform manylinux2014_x86_64 eclipse-sumo==1.27.1 libsumo==1.27.1 -d wheels
+unzip -q wheels/eclipse_sumo-*.whl -d . && unzip -q wheels/libsumo-*.whl -d sumo/tools
+sudo apt install -y libgl1 libx11-6 libxext6 libxrender1 libexpat1   # thư viện hệ thống wheel cần
+export SUMO_HOME=~/.local/sumo-1.27.1/sumo PATH=~/.local/sumo-1.27.1/sumo/bin:$PATH
+sumo --version          # Eclipse SUMO sumo 1.27.1
+```
 
 SUMO được tìm qua biến `SUMO_HOME`, mặc định là `/usr/share/sumo` (đúng với bản cài bằng apt). Cài ở chỗ khác thì đặt biến này:
 
@@ -132,6 +143,22 @@ sumo-gui -n data/static/dbp/net.xml \
 
 Bấm ▶ để chạy. Tìm một đèn bằng menu *Edit → Locate → Traffic Lights*.
 
+## Chạy trên Kubernetes trên laptop (mốc 8)
+
+Cần Docker, `kind` (≥ 0.33), `kubectl` và `helm` (≥ 3.14). Cụm cần khoảng 8 GB RAM trống; tắt các cụm Kubernetes khác trước khi chạy.
+
+```bash
+make local-up                        # build 3 image, dựng cụm kind `intellilight` (MinIO, Argo, Spark Operator, Postgres)
+make gen G=0                         # thế hệ 0 trên Argo: static → plan-collect → collect (12 run) → etl
+make gen G=1                         # thế hệ 1: train v1 → kỳ thi 48 run → analytics → promote → thu thập 12 run → etl
+make rollback V=v1 REASON='...'      # quay lui về một phiên bản đã từng là current (cần đã có lần thăng cấp)
+make local-down                      # xóa cụm cùng lake MinIO và Postgres
+```
+
+`make gen` in từng bước khi đổi trạng thái rồi ghi thời gian các bước vào `experiments/m8_kind/<map>/g<G>.json`. Xem giao diện Argo: `kubectl --context kind-intellilight -n platform port-forward svc/argo-workflows-server 2746`, rồi mở http://localhost:2746. Đọc lake MinIO từ máy: `infra/local/with-lake.sh <lệnh>` (port-forward và đặt sẵn biến môi trường), ví dụ `INTELLILIGHT_E2E_GENERATION=1 infra/local/with-lake.sh uv run pytest tests/e2e -q`.
+
+Sửa code thì chạy lại `make local-up`: lệnh build lại image (tag theo commit, thêm `-dirty` nếu còn thay đổi chưa commit), nạp vào cụm và cập nhật chart; cụm, lake và Postgres giữ nguyên.
+
 ## Kiểm tra tài khoản AWS (mốc 4)
 
 Cần AWS CLI v2, Terraform ≥ 1.6, kubectl và credential của tài khoản nhóm (`aws configure` hoặc `AWS_PROFILE`). Không đưa khóa vào repo.
@@ -168,10 +195,12 @@ Mức gốc hiện tại (2400 xe mỗi giờ) đã được hiệu chỉnh: m�
 
 ```text
 packages/core/        hợp đồng dùng chung: schema bronze, state, reward, model, lưu trữ fsspec
-services/sim-worker/  Scenario Builder, Simulation Worker chạy native (đã có); bộ điều khiển đèn, Live Simulator (sắp làm)
-services/spark-jobs/  etl, analytics, streaming (chưa làm)
-services/trainer/     Discrete CQL và lệnh promote (chưa làm)
-services/policy-service/  FastAPI POST /v1/act (chưa làm)
+services/sim-worker/  Scenario Builder, Simulation Worker, bộ điều khiển đèn; Live Simulator (mốc 9); Dockerfile
+services/spark-jobs/  etl, analytics; streaming (mốc 12); Dockerfile cho Spark Operator
+services/trainer/     Discrete CQL, Double DQN, lệnh promote và rollback; Dockerfile
+services/policy-service/  FastAPI POST /v1/act (mốc 9)
+infra/local/          cụm kind, MinIO, script make local-up / gen
+infra/helm/intellilight/  chart: WorkflowTemplate generation và rollback, Postgres
 scenarios/dbp/        bản đồ net.xml.gz, scenarios.toml, dữ liệu OSM gốc
 experiments/          báo cáo và kết quả thí nghiệm
 docs/                 kiến trúc, nhật ký quyết định, từ điển
@@ -193,3 +222,5 @@ docs/                 kiến trúc, nhật ký quyết định, từ điển
 | `StaleScenario: ... rerun with --force` | `scenarios.toml` đã đổi; thêm `--force` để sinh lại kịch bản |
 | Test có chữ `skipped` | Máy chưa có SUMO; các test cần SUMO tự bỏ qua, cài SUMO để chạy đủ |
 | `libsumo not importable` | SUMO cài thiếu `libsumo` hoặc `SUMO_HOME` sai; bản apt của PPA `sumo/stable` có sẵn `libsumo` trong `$SUMO_HOME/tools/libsumo` |
+| `make gen`: bước `collect` chờ mãi, pod `Pending` | Node `batch` thiếu tài nguyên hoặc image chưa nạp: `kubectl --context kind-intellilight -n jobs describe pod <pod>`; chạy lại `make local-up` |
+| `rollback records its reason in the promotions table` | `promote --rollback` cần Postgres (biến `PG*`); chạy bằng `make rollback` trên cụm |

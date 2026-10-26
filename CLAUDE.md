@@ -44,7 +44,9 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - `make map-check MAP=<map>` – chạy native mức `high` trên 8 kịch bản thi và sinh `experiments/m2_map/<map>/report.md`.
 - `make aws-check` – kiểm tài khoản AWS chỉ đọc (mốc 4); `make aws-smoke-up` / `aws-smoke-down` tạo rồi xóa cụm EKS thử (tốn tiền, hỏi trước).
 - `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop, trên lake riêng `data-loop/` dựng lại từ đầu, ra `experiments/m7_loop/<map>/report.md`.
-- `make gen G=<n>` – chạy một thế hệ trên kind/EKS.
+- `make local-up` – build 3 image và dựng cụm kind `intellilight` (MinIO, Argo, Spark Operator, Postgres, chart `infra/helm/intellilight`); `make local-down` xóa cụm.
+- `make gen G=<n>` – chạy một thế hệ trên kind/EKS từ WorkflowTemplate `generation`, ghi thời gian từng bước vào `experiments/m8_kind/<map>/g<n>.json` (mốc 8, D-042); `make rollback V=<vN> REASON='...'` – quay lui qua WorkflowTemplate `rollback`.
+- `infra/local/with-lake.sh <lệnh>` – chạy lệnh trên máy với lake MinIO của cụm kind (ví dụ `INTELLILIGHT_E2E_GENERATION=1 infra/local/with-lake.sh uv run pytest tests/e2e`).
 
 ## Cách làm việc
 

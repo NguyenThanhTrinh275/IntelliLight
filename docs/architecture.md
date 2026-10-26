@@ -1,6 +1,6 @@
 # IntelliLight – Kiến trúc triển khai (bản hoàn chỉnh)
 
-Oct 13, 2026 · @Trinh · cập nhật 21/10/2026 theo D-014..D-040
+Oct 13, 2026 · @Trinh · cập nhật 26/10/2026 theo D-014..D-042
 
 ## Tổng quan
 
@@ -195,7 +195,8 @@ SUMO ghi xe chưa chen được vào mạng với `depart` = −1, `arrival` = �
 ### Chính sách theo thế hệ
 
 - **Thế hệ 0:** một nửa run chạy native, một nửa chạy ngẫu nhiên. Chính sách ngẫu nhiên chọn NEXT với xác suất 0,5 ở điểm quyết định; con số này được chốt bằng run thử trên `dbp` (D-039). Với 0,3, mức `high` kẹt tới 3,4% teleport.
-- **Thu thập từ thế hệ 1:** model hiện tại với ε-greedy, ε = 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05. "Hiện tại" là model current sau bước thăng cấp của chính thế hệ đó (D-041).
+- **Thu thập từ thế hệ 1:** model hiện tại với ε-greedy, ε = 0,3 ở thế hệ 1, giảm 0,05 mỗi thế hệ, tối thiểu 0,05. "Hiện tại" là model current sau bước thăng cấp của chính thế hệ đó (D-041). Khi chưa có model current vì chưa ứng viên nào được thăng cấp, native không nhận được ε, nên thế hệ đó thu thập như thế hệ 0: từng cặp native và random trên cùng kịch bản (D-042).
+- **Seed thu thập (D-042):** run thứ i của thế hệ g dùng `route_seed` = `sumo_seed` = 100 g + i + 1 (cặp thứ i khi native và random đi cặp), mức lưu lượng xoay vòng low, mid, high; mỗi thế hệ tối đa 100 kịch bản, nên seed không bao giờ trùng giữa các thế hệ và vẫn nằm trong 1–999 tới thế hệ 8.
 - **Thi và tập kiểm tra cuối:** ε = 0.
 
 ### Ghi đúng một lần
@@ -276,7 +277,7 @@ reports/results.csv
 
 ### Postgres
 
-Postgres chỉ giữ siêu dữ liệu và bảng nhỏ cho web: `generations`, `runs`, `models` (trạng thái candidate, current, rejected), `promotions` (gồm cả các lần rollback kèm lý do), `kpi_summary`, `hotspot_summary`, `overrides` (`tls_id`, `reason`, `until`, `until_sim_time`), và `live_congestion`, `alerts` của streaming. Bucket là nguồn sự thật duy nhất; mất Postgres thì một job sync dựng lại từ bucket.
+Postgres chỉ giữ siêu dữ liệu và bảng nhỏ cho web: `generations`, `runs`, `models` (trạng thái candidate, current, rejected, retired), `promotions` (gồm cả các lần rollback kèm lý do; cột ở glossary 11.4), `kpi_summary`, `hotspot_summary`, `overrides` (`tls_id`, `reason`, `until`, `until_sim_time`), và `live_congestion`, `alerts` của streaming. Bucket là nguồn sự thật duy nhất; mất Postgres thì một job sync dựng lại từ bucket. Từ mốc 8 có `models` và `promotions`: Trainer và Promoter ghi bucket trước rồi cập nhật hai bảng theo cách idempotent, nên chạy lại một bước sẽ bù dòng còn thiếu (D-042). Các bảng còn lại làm cùng mốc dùng chúng (9, 11, 12).
 
 ## Từ log đến bài học
 
@@ -388,7 +389,7 @@ Repartition theo (`run_id`, `tls_id`) trước phép window, broadcast bảng t�
 
 Bản tham chiếu của reward là `intellilight_core.reward` (D-011, D-015): `reward()` cho r(τ) tại một mốc, và một hàm tổng có chiết khấu cho R\_t. Spark dựng biểu thức từ `REWARD_SPEC` (`lane_role = in`, `phase_agg = max`, `tls_agg = mean`, `sign = −1`, `step_agg = discounted_sum`; γ lấy từ `CONFIG.gamma`, không khai báo lại) chứ không tự đặt công thức. Test của job `etl` phải cho đúng mọi trường hợp trong `contracts/reward_vectors.json`, gồm cả các ca k = 2 và k = 3.
 
-Spark batch ghi lên S3 qua S3A magic committer: `spark.hadoop.fs.s3a.committer.name=magic`, `spark.sql.sources.commitProtocolClass=org.apache.spark.internal.io.cloud.PathOutputCommitProtocol`, `spark.sql.parquet.output.committer.class=org.apache.spark.internal.io.cloud.BindingParquetOutputCommitter`, cần jar `spark-hadoop-cloud` trong image `spark-jobs`. Mỗi job ghi đè đúng thư mục `<vùng>/<table>/generation=<g>/`, không dùng ghi đè phân vùng động, vì committer S3A không hỗ trợ (D-014).
+Spark batch ghi lên S3 qua S3A magic committer: `spark.hadoop.fs.s3a.committer.name=magic`, `spark.sql.sources.commitProtocolClass=org.apache.spark.internal.io.cloud.PathOutputCommitProtocol`, `spark.sql.parquet.output.committer.class=org.apache.spark.internal.io.cloud.BindingParquetOutputCommitter`, cần jar `spark-hadoop-cloud` trong image `spark-jobs`. Mỗi job ghi đè đúng thư mục `<vùng>/<table>/generation=<g>/`, không dùng ghi đè phân vùng động, vì committer S3A không hỗ trợ (D-014). Các cấu hình này do `intellilight_spark_jobs.session.lake_conf` đặt khi lake là `s3://`; endpoint của kho tương thích S3 (MinIO trên kind) lấy từ `FSSPEC_S3_ENDPOINT_URL`, đúng biến s3fs đọc, nên Python và Spark luôn trỏ cùng một lake. Trên cụm, Spark Operator chạy `launch.py <etl|analytics> --generation <g> --cluster` (D-042).
 
 ### Nguồn dữ liệu cho mỗi thế hệ
 
@@ -488,9 +489,9 @@ Giới hạn: bootstrap phần trăm với 8 mẫu mỗi tầng cho khoảng tin
 3. **Không gây kẹt cứng:** tổng teleport trên 24 run của ứng viên, tính cả giai đoạn xả, không vượt quá giá trị lớn hơn giữa 1,1 lần của model hiện tại và của model hiện tại cộng 5. Sàn cộng 5 tránh việc ngưỡng 10% vô nghĩa khi gốc bằng 0.
 4. **Không làm tệ ngã tư nào:** xét từng ô đèn × hướng vào có ít nhất 200 lượt xe; độ trễ trung vị của ứng viên không vượt quá 1,2 lần của native ở quá một ô. Ngưỡng số lượt xe và số ô cho phép là đề xuất, chỉnh sau thế hệ 1.
 
-Đạt cả bốn thì Promoter chép `models/current.json` cũ vào `models/history/<promoted_at>.json` rồi ghi bản mới qua fsspec; không đạt thì ứng viên được đánh dấu `rejected`. WorkflowTemplate `generation` có `synchronization.mutex`, nên mỗi lúc chỉ một thế hệ chạy và không bao giờ có hai Promoter cùng ghi `current.json` (D-025).
+Đạt cả bốn thì Promoter chép `models/current.json` cũ vào `models/history/<promoted_at>.json` rồi ghi bản mới qua fsspec; không đạt thì ứng viên được đánh dấu `rejected`. WorkflowTemplate `generation` có `synchronization.mutexes` (WorkflowTemplate `rollback` dùng chung), nên mỗi lúc chỉ một thế hệ chạy và không bao giờ có hai Promoter cùng ghi `current.json` (D-025).
 
-**Quay lui (làm ở mốc 8, cùng bảng `promotions` trong Postgres, D-041):** `promote --rollback <version>` trỏ `current.json` về một phiên bản đã từng là current, ghi lý do vào bảng `promotions`, không qua kỳ thi. Đây là ngoại lệ duy nhất của quy tắc mọi thay đổi model phải qua kỳ thi, và chỉ áp dụng cho phiên bản đã từng thắng kỳ thi.
+**Quay lui (mốc 8, D-041, D-042):** `promote --rollback <version> --reason <lý do>` (WorkflowTemplate `rollback`, `make rollback`) trỏ `current.json` về một phiên bản đã từng là current (có trong `current.json` hoặc `models/history/`), chép con trỏ cũ vào `models/history/`, ghi lý do vào bảng `promotions`, không qua kỳ thi. Lệnh từ chối chạy khi không có Postgres, và kiểm kết nối trước khi đổi bucket, để lý do không bao giờ bị mất. Đây là ngoại lệ duy nhất của quy tắc mọi thay đổi model phải qua kỳ thi, và chỉ áp dụng cho phiên bản đã từng thắng kỳ thi.
 
 ## Đường điều khiển
 
@@ -724,7 +725,9 @@ Backend có Role Kubernetes để tạo Workflow trong `jobs` và đổi số b�
 
 ### Ứng dụng và CI/CD
 
-- Một Helm chart `intellilight` cài Backend, Web, Policy Service, Live Simulator, Postgres, WorkflowTemplate `generation` (có `synchronization.mutex`), Kafka và Spark Streaming. Cùng chart chạy trên kind và EKS, khác tệp values.
+- Một Helm chart `intellilight` cài Backend, Web, Policy Service, Live Simulator, Postgres, WorkflowTemplate `generation` (có `synchronization.mutexes`), Kafka và Spark Streaming. Cùng chart chạy trên kind và EKS, khác tệp values. Ở mốc 8 chart có Postgres, WorkflowTemplate `generation` và `rollback` (cùng mutex), service account và quyền của từng bước (`infra/helm/intellilight`, D-042).
+- Trên laptop (mốc 8, D-042): `make local-up` dựng cụm kind `intellilight` (Kubernetes 1.36 như EKS; control plane, node `system`, node `batch` có taint như pool Spot), MinIO, Argo Workflows 4.1 (chart 2.0.14), Spark Operator 2.2.1 và chart `intellilight`, rồi nạp các image bằng `kind load`. Khóa MinIO và mật khẩu Postgres sinh ngẫu nhiên một lần, chỉ nằm trong Secret của cụm. `make gen G=<g>` nộp một Workflow từ WorkflowTemplate `generation` bằng `kubectl` và ghi thời gian từng bước; `make rollback` nộp WorkflowTemplate `rollback`.
+- Ba image của vòng học (D-042): `sim-worker` cài SUMO 1.27.1 từ wheel chính thức `eclipse-sumo` và `libsumo` (kiểm sha256), giải nén vào `SUMO_HOME` theo bố cục của bản apt, vì PPA đã lên 1.28.0 và không còn tệp 1.27.1; `spark-jobs` dùng chính pyspark 3.5.9 của `uv.lock` làm `SPARK_HOME` trên Java 17, cộng `hadoop-aws` 3.3.4, `aws-java-sdk-bundle` 1.12.262 và `spark-hadoop-cloud` cho s3a và magic committer, với `entrypoint.sh` Kubernetes của Spark 3.5.9; `trainer` có torch bản CPU và psycopg.
 - Web chỉ mở ra ngoài qua ALB khi demo; lúc phát triển dùng `kubectl port-forward`. Khi mở qua ALB (D-031): giới hạn nguồn bằng annotation `alb.ingress.kubernetes.io/inbound-cidrs` (IP của nhóm và phòng demo); Backend yêu cầu basic auth cho các thao tác thay đổi (chạy thế hệ, tạo ghi đè, đổi số bản sao Policy Service), mật khẩu lấy từ Secret Kubernetes; ALB có listener HTTPS với chứng chỉ ACM. Không có tên miền để cấp chứng chỉ thì Web chỉ mở qua `kubectl port-forward`, vì basic auth qua HTTP gửi mật khẩu dạng rõ.
 - GitHub Actions khi mở PR: lint, test, `terraform fmt`, `validate`, `plan`. Khi merge vào `main`: build 6 image (`sim-worker`, `spark-jobs`, `trainer`, `policy-service`, `backend`, `web`), gắn tag theo commit, đẩy lên ECR.
 - GitHub xác thực với AWS bằng OIDC; `terraform apply` chạy tay.
@@ -852,7 +855,7 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | 5 | Bộ điều khiển đèn và `PolicyClient` | 2 | 1, 2 | Run ngẫu nhiên chạy hết, không vi phạm min green; test đèn 2, 3, 4 pha xanh. **20/10: xong** (D-039): `make run-random MAP=dbp` mức `high` chạy hết, 48 đèn, 23.612 điểm quyết định, không vi phạm luật nào, 0,98% teleport; test SUMO thật cho đèn 2, 3, 4 pha xanh và cả 48 đèn của `dbp` |
 | 6 | Spark và Trainer trên dữ liệu thật | 2 | 3, 4 | `transitions` từ run tuần 1; Trainer ra `model.npz` đọc được bằng numpy. **21/10: xong** (D-040): `make gen0` chạy 12 run (6 native, 6 random) trên `dbp`; `make etl G=0` ra 159.170 bài học, khớp tuyệt đối với bản tính lại bằng `intellilight_core.reward` (27.331 bài học của 2 run, sai số tối đa 4·10⁻¹⁶); `make train G=1 V=v1` ra `models/v1/` nạp được bằng numpy và điều khiển được 48 đèn |
 | 7 | Cột mốc 1: vòng lặp trên laptop | 3 | Cả nhóm | `make loop` chạy thế hệ 0 và 1 cỡ nhỏ, ra quyết định thăng cấp. **23/10: xong** (D-041): `make loop` chạy trọn trong khoảng 6 phút trên laptop (thế hệ 0: 12 run, 159.170 bài học, giống hệt mốc 6; Trainer 167 giây; kỳ thi 48 run; `analytics` khoảng 30 giây). Quyết định: **v1 không thăng cấp**. v1 chờ ít hơn native 11,7 % (CI 95 % của d là [−0,158; −0,094]; mức `high` −39,5 %, nhưng mức `low` +17,6 %), không giảm tỷ lệ đến đích, teleport 3 so với 17, nhưng trượt điều kiện 4 với 51 ô trễ hơn 1,2 lần native; `experiments/m7_loop/dbp/report.md` |
-| 8 | Kubernetes trên laptop | 4 | 5 | `make gen G=1` chạy cùng vòng lặp trên kind + Argo |
+| 8 | Kubernetes trên laptop | 4 | 5 | `make gen G=1` chạy cùng vòng lặp trên kind + Argo. **26/10: xong** (D-042): `make local-up` dựng cụm kind (MinIO, Argo 4.1, Spark Operator 2.2.1, Postgres); `make gen G=0` chạy trong 105 giây, `make gen G=1` trong 378 giây (train, kỳ thi 48 run, `analytics`, `promote`, thu thập 12 run, `etl`). Bài học thế hệ 0 (159.170), trọng số v1 và quyết định thăng cấp giống hệt `make loop`: **v1 không thăng cấp**. Postgres có `models` và `promotions`; `promote --rollback` từ chối phiên bản chưa từng là current; `experiments/m8_kind/dbp/report.md` |
 | 9 | Policy Service và Live Simulator | 4 | 6 | Tắt Policy Service thì đèn về FALLBACK rồi tự hồi phục |
 | 10 | Cột mốc 2: lên AWS | 5 | 5 | Một thế hệ 16 run chạy trên EKS, pool `batch` tự tăng rồi về 0, `make aws-down` xuất số liệu và xóa sạch, script kiểm không còn ALB, ENI, volume sót |
 | 11 | Web, ghi đè, nối Live với vòng học | 6 | 6, 4 | Màn Thế hệ và Live chạy; một thế hệ có `transitions` từ live; E8b có kết quả |
@@ -919,13 +922,14 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-041); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-042); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
 | Bật mô hình làn con cho xe máy không | Mốc 3 đo được: `--lateral-resolution 0.8` chậm hơn 1,6 lần (khoảng 22 giây một run mức `high`), vẫn rẻ; cần quyết theo độ thật của hàng chờ xe máy | Người 1, 5 | Tuần 1 |
 | Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Đang dùng hồ sơ tự dựng (D-036). Nếu tìm được số đếm xe dùng được thì thay bằng `routeSampler.py` và hiệu chỉnh lại mức gốc | Người 1 | Tuần 1–2 |
 | Ngưỡng điều kiện 4 (200 xe, 1,2 lần, tối đa 1 ô) | Thế hệ 1 của `make loop`: 51 ô vượt 1,2 lần native, phần lớn là ô native có trễ trung vị khoảng 3 giây còn v1 khoảng 10–17 giây; tỷ lệ trên trung vị nhỏ rất khắt khe. Cân nhắc thêm sàn tuyệt đối (ví dụ vượt cả 1,2 lần lẫn 5 giây). Chốt trước mốc 13 bằng lý do, không chỉnh theo kết quả của một ứng viên (D-041) | Người 4 | Trước mốc 13 |
+| s3a lấy quyền từ EKS Pod Identity | Image `spark-jobs` dùng `aws-java-sdk-bundle` 1.12.262 đi kèm Hadoop 3.3.4; trên kind khóa đi qua biến môi trường. Kiểm `etl` trên EKS với Pod Identity; không được thì nâng jar SDK hoặc đặt nhà cung cấp quyền của s3a (D-042) | Người 5 | Mốc 10 |
 | Số kịch bản vòng loại (seed 4001–4999) | D-038 hẹn chốt ở mốc 6 nhưng chưa chốt; `make loop` dùng K = 1 nên chưa cần. Chốt bằng thời gian chạy K = 4 ứng viên trên EKS (D-041) | Người 4, 5 | Mốc 10 |
 
 Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).
