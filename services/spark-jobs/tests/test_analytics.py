@@ -7,9 +7,11 @@ approach times counted from the probe rows written by the test.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 import pytest
 from spark_synthetic import (
     Light,
@@ -23,8 +25,9 @@ from spark_synthetic import (
 
 from intellilight_core.config import CONFIG, in_measure_window
 from intellilight_core.reward import reward
-from intellilight_core.schema import validate
-from intellilight_core.storage import has_success, read_parquet
+from intellilight_core.schema import GOLD_SCHEMAS, validate
+from intellilight_core.storage import has_success, join, read_parquet, write_bytes
+from intellilight_spark_jobs.report import render_report
 
 pytestmark = pytest.mark.usefixtures("spark")
 PERIOD = CONFIG.decision_period_s
@@ -251,3 +254,41 @@ def test_node_delay_against_native_free_flow(spark, tmp_path: Path) -> None:
     assert nodes[("candidate", "b")]["median_delay_s"] == pytest.approx(4.0)
     assert {n[1] for n in nodes} == {"a", "b"}
     assert all(n["tls_id"] == "A" for n in nodes.values())
+
+
+def test_hotspot_averages_incoming_lanes_per_window(first_exam) -> None:
+    """tls_hotspot: mean queue_ratio of the incoming lanes per light, 5-minute window and role
+    (D-041, D-046), for the heat map of the web."""
+    _, runs, tables = first_exam
+    validate("tls_hotspot", pa.Table.from_pylist(tables["tls_hotspot"],
+                                                 schema=GOLD_SCHEMAS["tls_hotspot"]))  # fmt: skip
+    incoming = {("a_0", "A"), ("b_0", "A"), ("s_0", "S")}
+    native = [r for r in runs if r.policy == "native"]
+    start, step = CONFIG.measure_window[0], CONFIG.hotspot_window_s
+    values = [row["queue_ratio"] for run in native for row in run.lane_obs
+              if (row["lane_id"], row["tls_id"]) in incoming and row["tls_id"] == "A"
+              and start <= row["sim_time"] < start + step]  # fmt: skip
+    key = ("native", "A", start)
+    cell = next(c for c in tables["tls_hotspot"]
+                if (c["role"], c["tls_id"], c["window_start"]) == key)  # fmt: skip
+    assert cell["mean_queue_ratio"] == pytest.approx(float(np.mean(values)), abs=1e-6)
+    assert cell["n_samples"] == len(values)
+    windows = {c["window_start"] for c in tables["tls_hotspot"]}
+    assert windows == set(range(start, CONFIG.measure_window[1], step))
+
+
+def test_ope_compare_sets_fqe_beside_the_exam(spark, first_exam) -> None:
+    lake, _, tables = first_exam
+    candidate = [r for r in tables["run_kpi"] if r["role"] == "candidate"]
+    exam_return = float(np.mean([r["discounted_return"] for r in candidate]))
+    (row,) = tables["ope_compare"]
+    assert row == {"generation": 1, "candidate_version": "v1", "fqe_value": None, "fqe_lessons": 0,
+                   "exam_discounted_return": pytest.approx(exam_return), "exam_runs": 6,
+                   "gap": None}  # no fqe.json: no live lessons were there  # fmt: skip
+    fqe = {"version": "v1", "generation": 1, "value": -2.5, "lessons": 300, "generations": [0],
+           "source": "live"}  # fmt: skip
+    write_bytes(join(lake.model_dir("v1"), "fqe.json"), json.dumps(fqe).encode())
+    (row,) = _analytics(spark, lake, 1)["ope_compare"]
+    assert (row["fqe_value"], row["fqe_lessons"]) == (-2.5, 300)
+    assert row["gap"] == pytest.approx(-2.5 - exam_return)
+    assert "FQE" in render_report(1, _analytics(spark, lake, 1))

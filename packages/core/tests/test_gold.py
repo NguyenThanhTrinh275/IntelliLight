@@ -151,7 +151,8 @@ def gold(name: str, *rows: dict[str, Any]) -> pa.Table:
 
 def test_exam_tables_are_gold_tables() -> None:
     assert GOLD_TABLES == ("transitions", "run_kpi", "policy_compare", "node_delay",
-                           "promotion_decision", "generation_summary")  # fmt: skip
+                           "promotion_decision", "generation_summary", "tls_hotspot",
+                           "ope_compare")  # fmt: skip
 
 
 def test_valid_exam_rows() -> None:
@@ -196,3 +197,22 @@ def test_valid_exam_rows() -> None:
 def test_broken_exam_rows_are_rejected(name: str, row: dict[str, Any], rule: str) -> None:
     with pytest.raises(SchemaError, match=rule):
         validate(name, gold(name, row))
+
+
+def test_hotspot_and_ope_rows() -> None:
+    """tls_hotspot: mean incoming queue per light, 5-minute window and exam role (D-041);
+    ope_compare: FQE on live logs next to the exam's discounted return (D-024, D-046)."""
+    cell = {"role": "candidate", "tls_id": "A", "window_start": 900, "mean_queue_ratio": 0.4,
+            "n_samples": 120}  # fmt: skip
+    validate("tls_hotspot", gold("tls_hotspot", cell))
+    for bad in ({"window_start": 903}, {"window_start": 4500}, {"mean_queue_ratio": 1.5},
+                {"role": "explore"}):  # fmt: skip
+        with pytest.raises(SchemaError):
+            validate("tls_hotspot", gold("tls_hotspot", cell | bad))
+    ope = {"generation": 2, "candidate_version": "v2", "fqe_value": -3.1, "fqe_lessons": 9000,
+           "exam_discounted_return": -2.9, "exam_runs": 24, "gap": -0.2}  # fmt: skip
+    validate("ope_compare", gold("ope_compare", ope))
+    no_live = ope | {"fqe_value": None, "fqe_lessons": 0, "gap": None}
+    validate("ope_compare", gold("ope_compare", no_live))
+    with pytest.raises(SchemaError):
+        validate("ope_compare", gold("ope_compare", ope | {"gap": 0.5}))

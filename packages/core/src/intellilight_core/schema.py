@@ -259,6 +259,30 @@ GOLD_SCHEMAS: dict[str, pa.Schema] = {
             _f("vs_native_pct_change", pa.float64(), nullable=True),
         ]
     ),
+    # Mean queue_ratio of the incoming lanes per light, 5-minute window of the measured window
+    # and exam role, for the heat map of the web (D-041, D-046)
+    "tls_hotspot": pa.schema(
+        [
+            _f("role", pa.string()),
+            _f("tls_id", pa.string()),
+            _f("window_start", pa.int32(), unit="s"),
+            _f("mean_queue_ratio", pa.float64()),
+            _f("n_samples", pa.int32()),
+        ]
+    ),
+    # FQE of the candidate on live logs next to its exam (architecture: Bốn thay đổi, D-024):
+    # gap = fqe_value - exam_discounted_return; fqe_* null or 0 without live lessons
+    "ope_compare": pa.schema(
+        [
+            _f("generation", pa.int32()),
+            _f("candidate_version", pa.string()),
+            _f("fqe_value", pa.float64(), nullable=True),
+            _f("fqe_lessons", pa.int32()),
+            _f("exam_discounted_return", pa.float64(), nullable=True),
+            _f("exam_runs", pa.int32()),
+            _f("gap", pa.float64(), nullable=True),
+        ]
+    ),
 }
 GOLD_TABLES: tuple[str, ...] = tuple(GOLD_SCHEMAS)
 
@@ -549,6 +573,28 @@ def _check_generation_summary(t: pa.Table) -> None:
                      pc.fill_null(pc.equal(serving, t["current_version"]), True)))  # fmt: skip
 
 
+def _check_tls_hotspot(t: pa.Table) -> None:
+    name = "tls_hotspot"
+    start, end = CONFIG.measure_window
+    _require(name, f"role in {EXAM_ROLES}", _in(t["role"], EXAM_ROLES))
+    times, step = t["window_start"].to_numpy(), CONFIG.hotspot_window_s
+    on_grid = (times >= start) & (times < end) & ((times - start) % step == 0)
+    _require(name, f"window_start in [{start}, {end}) on a {step} s grid", pa.array(on_grid))
+    _require(name, "0 <= mean_queue_ratio <= 1",
+             pc.and_(pc.greater_equal(t["mean_queue_ratio"], 0),
+                     pc.less_equal(t["mean_queue_ratio"], 1)))  # fmt: skip
+    _require(name, "n_samples > 0", pc.greater(t["n_samples"], 0))
+
+
+def _check_ope_compare(t: pa.Table) -> None:
+    name = "ope_compare"
+    diff = pc.subtract(t["fqe_value"], t["exam_discounted_return"])
+    close = pc.less_equal(pc.abs(pc.subtract(diff, t["gap"])), 1e-9)
+    _require(name, "gap = fqe_value - exam_discounted_return", close)
+    counts = pc.and_(pc.greater_equal(t["fqe_lessons"], 0), pc.greater_equal(t["exam_runs"], 0))
+    _require(name, "fqe_lessons >= 0 and exam_runs >= 0", counts)
+
+
 _CHECKS: dict[str, Callable[[pa.Table], None]] = {
     "signal_decision": _check_signal_decision,
     "lane_obs": _check_lane_obs,
@@ -562,6 +608,8 @@ _CHECKS: dict[str, Callable[[pa.Table], None]] = {
     "node_delay": _check_node_delay,
     "promotion_decision": _check_promotion_decision,
     "generation_summary": _check_generation_summary,
+    "tls_hotspot": _check_tls_hotspot,
+    "ope_compare": _check_ope_compare,
 }
 
 

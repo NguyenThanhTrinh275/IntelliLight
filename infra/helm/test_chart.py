@@ -55,16 +55,23 @@ def _steps(template: dict) -> list[str]:
 
 
 def test_generation_order(kind: list[dict]) -> None:
-    """D-041: train -> exam -> analytics -> promote -> collect with the current model -> etl."""
+    """D-041: train -> fqe -> exam -> analytics -> promote -> collect with the current model ->
+    etl; FQE judges the candidate on live logs before its exam (D-024, D-046)."""
     templates = _templates(kind)
     assert _steps(templates["generation"]) == ["static", "learn", "plan-collect", "collect", "etl"]
     learn = templates["generation"]["steps"][1][0]
     assert learn["when"] == "{{workflow.parameters.generation}} > 0"  # generation 0 only collects
-    assert _steps(templates["learn"]) == ["train", "plan-exam", "exam", "analytics", "promote"]
+    assert _steps(templates["learn"]) == ["train", "fqe", "plan-exam", "exam", "analytics",
+                                          "promote"]  # fmt: skip
+    fqe = templates["fqe"]
+    assert fqe["container"]["command"][2:] == ["intellilight_trainer", "fqe", "--generation",
+                                               "{{workflow.parameters.generation}}", "--version",
+                                               "v{{workflow.parameters.generation}}"]  # fmt: skip
+    assert fqe["serviceAccountName"] == "trainer"  # writes models/<version>/fqe.json
     train = templates["train"]["container"]["command"]
     assert train[-5:] == ["--version", "v{{workflow.parameters.generation}}", "--map",
                           "{{workflow.parameters.map}}", "--keep-existing"]  # fmt: skip
-    exam = templates["learn"]["steps"][2][0]["arguments"]["parameters"]
+    exam = templates["learn"]["steps"][3][0]["arguments"]["parameters"]
     assert {p["name"]: p["value"] for p in exam} == {
         "stage": "eval", "count": "{{steps.plan-exam.outputs.parameters.count}}"}  # fmt: skip
 

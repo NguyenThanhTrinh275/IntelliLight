@@ -68,6 +68,7 @@ class CoreConfig(BaseModel):
     node_max_bad_cells: int = 1
     free_flow_quantile: float = 0.1  # of approach times in native low exam runs (D-041)
     return_tail_s: int = 300  # decision points this close to the run end have no return (D-024)
+    hotspot_window_s: int = 300  # tls_hotspot: 5-minute windows of the measured window (D-041)
 
     @property
     def native_min_green_s(self) -> int:

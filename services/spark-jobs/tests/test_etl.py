@@ -7,28 +7,39 @@ intellilight_core.reward over random runs with every trap of CLAUDE.md in them.
 
 from __future__ import annotations
 
+import json
+from datetime import date
 from pathlib import Path
 
 import numpy as np
+import pyarrow.compute as pc
 import pytest
-from spark_synthetic import Light, SyntheticRun, decision_row, drive_light, lane_rows, write_lake
+from spark_synthetic import (
+    Light,
+    SyntheticRun,
+    decision_row,
+    drive_light,
+    lane_rows,
+    write_lake,
+    write_live,
+)
 
 from intellilight_core.config import CONFIG, in_measure_window
 from intellilight_core.contracts import load_contract
 from intellilight_core.phases import Action
 from intellilight_core.reward import lesson_reward, reward
 from intellilight_core.schema import validate
-from intellilight_core.storage import has_success, read_parquet
+from intellilight_core.storage import has_success, read_bytes, read_parquet
 
 pytestmark = pytest.mark.usefixtures("spark")
 PERIOD = CONFIG.decision_period_s
 SHIFT = 900  # the vectors use t = 600; move them into the measured window [900, 4500)
 
 
-def _etl(spark, lake, generation: int = 0):
+def _etl(spark, lake, generation: int = 0, source: str = "sim+live"):
     from intellilight_spark_jobs.etl import run_etl
 
-    out = run_etl(spark, lake, generation)
+    out = run_etl(spark, lake, generation, source)
     return out, read_parquet("transitions", out)
 
 
@@ -76,9 +87,9 @@ P_MAX = 3
 END_S = 5000
 
 
-def _random_run(run_id: str, seed: int, complete: bool = True) -> SyntheticRun:
+def _random_run(run_id: str, seed: int, complete: bool = True, **kw) -> SyntheticRun:
     rng = np.random.default_rng(seed)
-    run = SyntheticRun(run_id, complete=complete)
+    run = SyntheticRun(run_id, complete=complete, **kw)
     for light in LIGHTS:
         drive_light(run, light, END_S, P_MAX, rng)
     for t in range(PERIOD, END_S + 1, PERIOD):
@@ -95,7 +106,7 @@ def reference(runs: list[SyntheticRun]) -> dict[tuple[str, str, int], dict]:
     """Lessons computed from the rows with the core reward, one light and run at a time."""
     lessons = {}
     for run in runs:
-        if not run.complete or "-collect-" not in run.run_id:
+        if not run.complete or not ("-collect-" in run.run_id or "-live-" in run.run_id):
             continue
         queue = {(r["sim_time"], r["lane_id"], r["tls_id"]): r["queue_ratio"]
                  for r in run.lane_obs}  # fmt: skip
@@ -191,3 +202,63 @@ def test_hadoop_paths() -> None:
     assert hadoop_path("s3://team-lake/gold/transitions") == "s3a://team-lake/gold/transitions"
     with pytest.raises(ValueError, match="memory"):
         hadoop_path("memory://lake/gold")
+
+
+# --- Live rounds join the lessons (D-046) -------------------------------------------------------
+
+DAY = date(2026, 10, 27)
+
+
+def _live(run_id: str, seed: int, complete: bool = True) -> SyntheticRun:
+    return _random_run(run_id, seed, complete, policy="model", model_version="v1",
+                       scenario_id="toy-low-hcm-r3001")  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def live_lake(tmp_path_factory: pytest.TempPathFactory):
+    root = tmp_path_factory.mktemp("lake")
+    sim = [_random_run("g0-collect-000", 11)]
+    lake = write_lake(root, "toy", LIGHTS, sim)
+    rounds = [_live("g0-live-000", 12), _live("g0-live-001", 13),
+              _live("g0-live-002", 14, complete=False)]  # still running: never read  # fmt: skip
+    write_live(lake, rounds, DAY)
+    return lake, sim, rounds
+
+
+def test_live_rounds_become_lessons(spark, live_lake) -> None:
+    lake, sim, rounds = live_lake
+    _, transitions = _etl(spark, lake)
+    expected = reference(sim + rounds)
+    got = {(r["run_id"], r["tls_id"], r["sim_time"]): r for r in transitions.to_pylist()}
+    assert set(got) == set(expected)
+    assert {k[0] for k in got} == {"g0-collect-000", "g0-live-000", "g0-live-001"}
+    for key, want in expected.items():
+        assert got[key]["reward"] == pytest.approx(want["reward"], abs=1e-6), key
+        assert got[key]["source"] == ("live" if "-live-" in key[0] else "sim")
+    assert json.loads(read_bytes(lake.live_rounds(0))) == ["g0-live-000", "g0-live-001"]
+
+
+def test_source_selects_the_logs(spark, live_lake) -> None:
+    lake, _, _ = live_lake
+    _, sim_only = _etl(spark, lake, source="sim")
+    assert set(sim_only["source"].to_pylist()) == {"sim"}
+    _, live_only = _etl(spark, lake, source="live")
+    assert set(live_only["source"].to_pylist()) == {"live"}
+    _, both = _etl(spark, lake)
+    assert both.num_rows == sim_only.num_rows + live_only.num_rows
+    with pytest.raises(ValueError, match="source"):
+        _etl(spark, lake, source="exam")
+
+
+def test_each_live_round_feeds_one_generation(spark, tmp_path: Path) -> None:
+    """The Trainer reads the last generations together: a round in two would count twice."""
+    lake = write_lake(tmp_path, "toy", LIGHTS, [_random_run("g0-collect-000", 21)])
+    write_live(lake, [_live("g0-live-000", 22)], DAY)
+    _etl(spark, lake, 0)
+    write_lake(tmp_path, "toy", LIGHTS, [_random_run("g1-collect-000", 23)], generation=1)
+    write_live(lake, [_live("g0-live-001", 24)], DAY)  # finished after generation 0's etl
+    _, g1 = _etl(spark, lake, 1)
+    assert set(g1.filter(pc.equal(g1["source"], "live"))["run_id"].to_pylist()) == {"g0-live-001"}
+    _, g0 = _etl(spark, lake, 0)  # a rerun keeps its rounds and takes none of generation 1
+    assert set(g0.filter(pc.equal(g0["source"], "live"))["run_id"].to_pylist()) == {"g0-live-000"}
+    assert json.loads(read_bytes(lake.live_rounds(1))) == ["g0-live-001"]

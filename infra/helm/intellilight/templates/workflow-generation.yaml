@@ -68,6 +68,8 @@ spec:
       steps:
         - - name: train
             template: train
+        - - name: fqe
+            template: fqe
         - - name: plan-exam
             template: plan
             arguments:
@@ -271,6 +273,26 @@ spec:
         env:
           {{- include "intellilight.lakeEnv" . | nindent 10 }}
           {{- include "intellilight.pgEnv" . | nindent 10 }}
+        resources: {{- toYaml $gen.trainer.resources | nindent 10 }}
+
+    # FQE (D-024, D-046): the candidate's value on the live lessons it could learn from, written
+    # to models/v<g>/fqe.json before its exam; analytics sets it beside the exam
+    - name: fqe
+      metadata:
+        labels: {generation: "{{ $g }}", step: fqe}
+      retryStrategy: {limit: 2, retryPolicy: OnFailure}
+      serviceAccountName: trainer
+      nodeSelector: {{- toYaml $batch.nodeSelector | nindent 8 }}
+      {{- with $batch.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "trainer") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [python, -m, intellilight_trainer, fqe, --generation, "{{ $g }}",
+                  --version, "v{{ $g }}"]
+        env:
+          {{- include "intellilight.lakeEnv" . | nindent 10 }}
         resources: {{- toYaml $gen.trainer.resources | nindent 10 }}
 
     # Promoter (D-004, D-025): applies gold/promotion_decision of g to models/current.json

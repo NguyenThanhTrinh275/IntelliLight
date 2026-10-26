@@ -1,13 +1,16 @@
 """Trainer CLI.
 
     python -m intellilight_trainer train   --generation 1 --version v1 --algo discrete_cql --map dbp
+    python -m intellilight_trainer fqe     --generation 2 --version v2
     python -m intellilight_trainer promote --generation 1
     python -m intellilight_trainer promote --rollback v1 --reason "v2 stalls the morning peak"
 
 `train` learns from gold/transitions of the last collection generations before --generation and
 writes models/<version>/ (--keep-existing: a rerun goes on with a candidate already there).
-`promote` applies gold/promotion_decision of the generation to models/current.json; `--rollback`
-points it back at a version that was current before. The lake root comes from
+`fqe` estimates the value of models/<version>/ on the live lessons before --generation and
+writes models/<version>/fqe.json (D-024, D-046). `promote` applies gold/promotion_decision of
+the generation to models/current.json; `--rollback` points it back at a version that was current
+before. The lake root comes from
 INTELLILIGHT_LAKE_URL (or --lake); with PGHOST set, the models and promotions tables in Postgres
 follow every step (D-042).
 """
@@ -34,6 +37,7 @@ from intellilight_core.model import (
 from intellilight_core.storage import LakeLayout, join, lake_root_from_env, read_bytes
 
 from .data import load_lessons
+from .fqe import run_fqe
 from .promote import promote, rollback
 from .qlearning import ALGOS
 from .registry import registry_from_env
@@ -55,6 +59,12 @@ def main(argv: list[str] | None = None) -> int:
     train.add_argument("--seed", type=int, help="default: the generation")
     train.add_argument("--keep-existing", action="store_true",
                        help="keep models/<version>/ if it already holds a model")  # fmt: skip
+    fqe_cmd = sub.add_parser("fqe", help="FQE of a candidate on live logs, before its exam")
+    fqe_cmd.add_argument("--generation", type=int, required=True)
+    fqe_cmd.add_argument("--version", required=True)
+    fqe_cmd.add_argument(
+        "--steps", type=int, help=f"gradient steps (default {CONFIG.gradient_steps})"
+    )
     promote_cmd = sub.add_parser("promote", help="apply the promotion decision of a generation")
     target = promote_cmd.add_mutually_exclusive_group(required=True)
     target.add_argument("--generation", type=int)
@@ -62,6 +72,11 @@ def main(argv: list[str] | None = None) -> int:
     promote_cmd.add_argument("--reason", help="why, recorded in promotions (with --rollback)")
     args = parser.parse_args(argv)
     lake = LakeLayout(args.lake) if args.lake else lake_root_from_env()
+    if args.command == "fqe":
+        config = CONFIG if args.steps is None else CONFIG.model_copy(
+            update={"gradient_steps": args.steps})  # fmt: skip
+        print(json.dumps(asdict(run_fqe(lake, args.generation, args.version, config))))
+        return 0
     registry = registry_from_env()
     if args.command == "promote":
         if args.rollback is not None:
