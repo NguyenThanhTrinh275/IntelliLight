@@ -57,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         "--steps", type=int, help=f"gradient steps (default {CONFIG.gradient_steps})"
     )
     train.add_argument("--seed", type=int, help="default: the generation")
+    train.add_argument("--source", choices=("sim", "live"),
+                       help="lessons of one source only (E8b, D-032); default both")  # fmt: skip
     train.add_argument("--keep-existing", action="store_true",
                        help="keep models/<version>/ if it already holds a model")  # fmt: skip
     fqe_cmd = sub.add_parser("fqe", help="FQE of a candidate on live logs, before its exam")
@@ -90,10 +92,10 @@ def main(argv: list[str] | None = None) -> int:
 
     config = CONFIG if args.steps is None else CONFIG.model_copy(
         update={"gradient_steps": args.steps})  # fmt: skip
-    data, used = load_lessons(lake, args.generation, config)
+    data, used = load_lessons(lake, args.generation, config, args.source)
     started = time.monotonic()
     out = train_model(lake, args.generation, args.version, args.algo, args.map, config, args.seed,
-                      args.keep_existing)  # fmt: skip
+                      args.keep_existing, args.source)  # fmt: skip
     seconds = time.monotonic() - started
     metadata = ModelMetadata.model_validate_json(read_bytes(join(out, METADATA_FILE)))
     if registry is not None:

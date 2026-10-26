@@ -119,9 +119,9 @@ def test_live_runs_rounds_against_the_policy_url(
 ) -> None:
     rounds: list[dict] = []
 
-    def fake_round(lake_, spec, net_path, mix, remote, work, epsilon, pacer, **_):
+    def fake_round(lake_, spec, net_path, mix, remote, work, epsilon, pacer, demand=None, **_):
         rounds.append({"map": spec.map_id, "mix": mix, "url": str(remote._client.base_url),
-                       "epsilon": epsilon, "speed": pacer.speed})  # fmt: skip
+                       "epsilon": epsilon, "speed": pacer.speed, "demand": demand})  # fmt: skip
         return cli.LiveSummary(run_id=f"g0-live-{len(rounds) - 1:03d}", scenario_id="s",
                                model_version="v1", sim_end_s=5, wall_sim_s=1.0, sim_speed=5.0,
                                n_requests=0, n_misses=0, n_fallback_lights=0, rows={})  # fmt: skip
@@ -131,7 +131,12 @@ def test_live_runs_rounds_against_the_policy_url(
     monkeypatch.setenv("INTELLILIGHT_EPSILON_LIVE", "0.05")
     assert _main(lake, "live", "--map", "dbp", "--speed", "4", "--rounds", "2") == 0
     assert rounds == [{"map": "dbp", "mix": "hcm", "url": "http://policy-service.serving:8080",
-                       "epsilon": 0.05, "speed": 4.0}] * 2  # fmt: skip
+                       "epsilon": 0.05, "speed": 4.0, "demand": None}] * 2  # fmt: skip
+    rounds.clear()
+    # E8b city before the model: shifted rounds, all native, unpaced (D-046)
+    assert _main(lake, "live", "--map", "dbp", "--speed", "0", "--rounds", "1",
+                 "--demand", "shifted") == 0  # fmt: skip
+    assert (rounds[0]["speed"], rounds[0]["demand"]) == (None, "shifted")
 
 
 def test_live_refuses_more_than_k_4(lake: LakeLayout) -> None:

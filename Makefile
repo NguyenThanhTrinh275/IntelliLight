@@ -92,7 +92,11 @@ loop:
 # generation each from the WorkflowTemplate `generation`.
 CLUSTER ?= intellilight
 KUBE_CONTEXT ?= kind-$(CLUSTER)
-IMAGE_TAG ?= $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
+# Evaluated once (:=): a tree edited during a long build must not change the tag between building
+# the images and loading or pushing them
+ifndef IMAGE_TAG
+IMAGE_TAG := $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
+endif
 COLLECT_RUNS ?= 12
 SUMMARY ?= experiments/m8_kind/$(MAP)/g$(G).json
 REASON ?=

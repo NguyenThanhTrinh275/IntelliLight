@@ -33,7 +33,7 @@ P_MAX = 3
 SMALL = CoreConfig(batch_size=64, target_update_steps=50, gradient_steps=300, hidden_units=16)
 
 
-def _gold(lake: LakeLayout, generation: int, n: int, seed: int) -> None:
+def _gold(lake: LakeLayout, generation: int, n: int, seed: int, live: int = 0) -> None:
     rng = np.random.default_rng(seed)
     dim = state_dim(P_MAX)
     k = rng.integers(1, 5, size=n)
@@ -42,7 +42,7 @@ def _gold(lake: LakeLayout, generation: int, n: int, seed: int) -> None:
          "obs": rng.random(dim).tolist(), "action_applied": int(rng.integers(2)),
          "reward": float(-rng.random() * k[i] * 0.5), "next_state": rng.random(dim).tolist(),
          "dt": int(5 * k[i]), "n_steps": int(k[i]), "mode": "random", "prob": 0.5,
-         "source": "sim"}
+         "source": "live" if i < live else "sim"}
         for i in range(n)
     ]  # fmt: skip
     out = lake.gold_dir("transitions", generation)
@@ -113,3 +113,17 @@ def test_a_rerun_keeps_the_candidate_it_already_trained(lake: LakeLayout) -> Non
     assert train_model(lake, 1, "v1", "discrete_cql", "toy", SMALL, seed=1,
                        keep_existing=True) == out  # fmt: skip
     assert read_bytes(join(out, "model.npz")) == weights
+
+
+def test_source_picks_the_lessons_of_one_source(lake: LakeLayout) -> None:
+    """E8b trains (a) on sim, (b) on both, (c) on live lessons of the same generations (D-032)."""
+    _gold(lake, 0, 60, seed=0)
+    _gold(lake, 1, 80, seed=1, live=30)
+    assert len(load_lessons(lake, 2, SMALL)[0]) == 140
+    assert load_lessons(lake, 2, SMALL, source="sim")[1] == [0, 1]
+    assert len(load_lessons(lake, 2, SMALL, source="sim")[0]) == 110
+    data, used = load_lessons(lake, 2, SMALL, source="live")
+    assert (len(data), used) == (30, [1])
+    out = train_model(lake, generation=2, version="v23", algo="discrete_cql", map_id="toy",
+                      config=SMALL, seed=2, source="live")  # fmt: skip
+    assert load_model(out, compute_signature(state_contract(P_MAX))).metadata.generation == 2

@@ -120,8 +120,11 @@ def live_run_ids(lake: LakeLayout) -> set[str]:
             for p in fs.glob(join(root, "*", "date=*", "run_id=*"))}  # fmt: skip
 
 
-def plan_round(lake: LakeLayout, map_id: str, mix: str, epsilon: float) -> LiveRound:
-    """The next round: g from models/current.json, NNN after the rounds of g, a new seed."""
+def plan_round(
+    lake: LakeLayout, map_id: str, mix: str, epsilon: float, demand: Demand | None = None
+) -> LiveRound:
+    """The next round: g from models/current.json, NNN after the rounds of g, a new seed; the
+    level turns low, mid, high unless `demand` fixes it (E8b runs shifted rounds, D-046)."""
     pointer = read_current(lake)
     generation = 0 if pointer is None else pointer.generation
     existing = live_run_ids(lake)
@@ -130,7 +133,8 @@ def plan_round(lake: LakeLayout, map_id: str, mix: str, epsilon: float) -> LiveR
     )
     seeds = SEED_RANGES[Stage.LIVE]
     seed = seeds[len(existing) % len(seeds)]
-    demand = COLLECT_DEMANDS[len(existing) % len(COLLECT_DEMANDS)]
+    if demand is None:
+        demand = COLLECT_DEMANDS[len(existing) % len(COLLECT_DEMANDS)]
     return LiveRound(
         run_id=format_run_id(generation, Stage.LIVE, index),
         scenario_id=format_scenario_id(map_id, demand, mix, seed),
@@ -400,10 +404,11 @@ def run_round(
     pacer: Pacer | None = None,
     on_step: Callable[[int], None] | None = None,
     on_event: Callable[[Event], None] = print_event,
+    demand: Demand | None = None,
 ) -> LiveSummary:
     """Plan, run and write one Live round."""
     pacer = pacer if pacer is not None else Pacer(1.0)
-    rnd = plan_round(lake, spec.map_id, mix, epsilon)
+    rnd = plan_round(lake, spec.map_id, mix, epsilon, demand)
     ensure_scenario(spec, net_path, rnd.demand, mix, rnd.route_seed, lake)
     started_at = datetime.now(UTC)
     dirs = {t: lake.bronze_live_dir(t, started_at.date(), rnd.run_id) for t in BRONZE_TABLES}

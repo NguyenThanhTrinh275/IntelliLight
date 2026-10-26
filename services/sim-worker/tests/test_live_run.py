@@ -205,6 +205,8 @@ def test_next_round_number_and_seed(live) -> None:
     write_bytes(lake.current_pointer(), pointer.model_dump_json().encode())
     third = plan_round(lake, "corridor", "hcm", epsilon=0.05)
     assert (third.run_id, third.route_seed) == ("g2-live-000", 3002)
+    fixed = plan_round(lake, "corridor", "hcm", epsilon=0.05, demand=Demand.SHIFTED)  # E8b
+    assert (fixed.demand, fixed.scenario_id) == (Demand.SHIFTED, "corridor-shifted-hcm-r3002")
 
 
 def test_pacer_keeps_real_time() -> None:

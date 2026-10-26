@@ -28,6 +28,8 @@ class CoreConfig(BaseModel):
     map_max_teleport_share: float = 0.01
     # "shifted" is the E8b profile: factor 1.0 on a shifted demand curve (D-032)
     demand_factors: dict[str, float] = {"low": 0.6, "mid": 1.0, "high": 1.4, "shifted": 1.0}
+    shifted_delay_s: int = 1800  # E8b: the peak 30 minutes later (D-032)
+    shifted_boost: float = 1.5  # E8b: half again as many trips from the main side (D-032)
 
     # Exploration (architecture: Chính sách theo thế hệ, Nối nhánh Live)
     epsilon_first: float = 0.30

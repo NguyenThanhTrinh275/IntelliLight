@@ -238,3 +238,19 @@ def test_stage_entries_map_job_indices_of_one_stage() -> None:
     assert [e.run_id for e in stage_entries(unordered, Stage.COLLECT)] == [
         "g1-collect-048", "g1-collect-049",
     ]  # fmt: skip
+
+
+def test_e8b_exam_runs_every_policy_on_shifted_and_normal_scenarios() -> None:
+    """E8b (D-032): (a), (b), (c), v_g and native on 8 shifted and the 24 exam scenarios."""
+    from intellilight_sim_worker.worker.manifest import e8b_exam
+
+    manifest = e8b_exam(2, "dbp", ["v21", "v22", "v23", "v1"])
+    entries = list(manifest.root.values())
+    assert len(entries) == 5 * 32
+    policies = {(e.policy, e.model_version) for e in entries}
+    assert policies == {("model", v) for v in ("v21", "v22", "v23", "v1")} | {("native", None)}
+    by_demand = {d: sum(e.demand is d for e in entries) // 5 for d in Demand}
+    assert by_demand == {Demand.SHIFTED: 8, Demand.LOW: 8, Demand.MID: 8, Demand.HIGH: 8}
+    assert all(e.stage is Stage.EVAL and e.epsilon == 0 for e in entries)
+    assert {e.sumo_seed for e in entries} == set(range(1001, 1009))
+    assert e8b_exam(2, "dbp", ["v21", "v22", "v23", "v1"], manifest) == manifest
