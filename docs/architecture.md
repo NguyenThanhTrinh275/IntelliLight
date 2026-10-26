@@ -148,7 +148,7 @@ Bước 0 còn ghi `runs/generation=<g>/manifest.json`, liệt kê tham số c�
 
 ### Xe máy
 
-Mặc định xe máy đi theo làn như ô tô. Mô hình làn con (`--lateral-resolution`) gần thực tế hơn nhưng chậm hơn đáng kể; quyết định bằng thời gian chạy đo ở tuần 1.
+Xe máy đi theo làn như ô tô. Mô hình làn con (`--lateral-resolution`) gần thực tế hơn nhưng chậm hơn 1,6 lần mỗi run và buộc dựng lại dữ liệu của mốc 2–9; không bật (D-044).
 
 ## Simulation Worker và điều khiển đèn
 
@@ -929,16 +929,14 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-043); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-044); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
-| Bật mô hình làn con cho xe máy không | Mốc 3 đo được: `--lateral-resolution 0.8` chậm hơn 1,6 lần (khoảng 22 giây một run mức `high`), vẫn rẻ; cần quyết theo độ thật của hàng chờ xe máy | Người 1, 5 | Tuần 1 |
-| Hồ sơ nhu cầu từ số đếm thật hay tự dựng | Đang dùng hồ sơ tự dựng (D-036). Nếu tìm được số đếm xe dùng được thì thay bằng `routeSampler.py` và hiệu chỉnh lại mức gốc | Người 1 | Tuần 1–2 |
 | Ngưỡng điều kiện 4 (200 xe, 1,2 lần, tối đa 1 ô) | Thế hệ 1 của `make loop`: 51 ô vượt 1,2 lần native, phần lớn là ô native có trễ trung vị khoảng 3 giây còn v1 khoảng 10–17 giây; tỷ lệ trên trung vị nhỏ rất khắt khe. Cân nhắc thêm sàn tuyệt đối (ví dụ vượt cả 1,2 lần lẫn 5 giây). Chốt trước mốc 13 bằng lý do, không chỉnh theo kết quả của một ứng viên (D-041) | Người 4 | Trước mốc 13 |
 | s3a lấy quyền từ EKS Pod Identity | Image `spark-jobs` dùng `aws-java-sdk-bundle` 1.12.262 đi kèm Hadoop 3.3.4; trên kind khóa đi qua biến môi trường. Kiểm `etl` trên EKS với Pod Identity; không được thì nâng jar SDK hoặc đặt nhà cung cấp quyền của s3a (D-042) | Người 5 | Mốc 10 |
 | Số kịch bản vòng loại (seed 4001–4999) | D-038 hẹn chốt ở mốc 6 nhưng chưa chốt; `make loop` dùng K = 1 nên chưa cần. Chốt bằng thời gian chạy K = 4 ứng viên trên EKS (D-041) | Người 4, 5 | Mốc 10 |
 | Bộ phân tích HTTP của Policy Service | Mỗi request tốn khoảng 1,5 ms phía máy chủ, phần lớn là `h11` thuần Python của uvicorn; đợt 48 request của Live chậm nhất 185 ms trên laptop, sát hạn 200 ms (D-043). Nếu E2 cho thấy một bản sao phục vụ ít đèn hơn mục tiêu, cân nhắc `uvicorn[standard]` (`httptools`, `uvloop`; phải duyệt thư viện) trước khi tăng bản sao | Người 6 | Mốc 10 (E2) |
 | Log live chạy bằng phiên bản ghim có vào `transitions` không | Trên kind, Live chạy v1 ghim bằng `POLICY_MODEL_VERSION` khi native đang phục vụ (D-043); `run_id` của các vòng này mang g = 0 nhưng `model_version` = v1. Khi `etl` đọc `bronze/live/` ở mốc 11, quyết định lọc các vòng mà `model_version` khác model current lúc vòng chạy, hoặc chỉ dùng chúng với cột `source = live` cho E8b | Người 4, 6 | Mốc 11 |
 
-Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).
+Đóng trước mốc 10: không bật mô hình làn con cho xe máy và giữ hồ sơ nhu cầu tự dựng (D-044). Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).

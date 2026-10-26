@@ -18,6 +18,7 @@ table, then writes deterministic part-00000.parquet files, and _SUCCESS last.
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -346,3 +347,14 @@ def run_entry(
         rows={name: table.num_rows for name, table in tables.items()},
         bytes={name: _size(join(d)) for name, d in dirs.items()},
     )
+
+
+def run_in_process(entry_json: str, lake_root: str) -> dict:
+    """One manifest entry in a fresh process (libsumo runs one simulation per process).
+
+    It lives here, not in the command's __main__, because spawned children import it by name.
+    """
+    entry = ManifestEntry.model_validate_json(entry_json)
+    with tempfile.TemporaryDirectory() as tmp:
+        summary = run_entry(entry, LakeLayout(lake_root), Path(tmp))
+    return summary.model_dump(mode="json")

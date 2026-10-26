@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import os
 import sys
 import tempfile
@@ -68,7 +69,7 @@ from .manifest import (
     write_manifest,
 )
 from .report import MEASURE_PLAN, render_report
-from .run import RunSummary, run_entry
+from .run import RunSummary, run_entry, run_in_process
 
 LATERAL_ARG = "--lateral-resolution"
 POLICY_URL_ENV = "INTELLILIGHT_POLICY_URL"
@@ -96,21 +97,14 @@ def _run(entry: ManifestEntry, lake: LakeLayout, extra: list[str]) -> RunSummary
     return summary
 
 
-def _run_in_process(entry_json: str, lake_root: str) -> dict:
-    """One manifest entry in a fresh process (libsumo runs one simulation per process)."""
-    entry = ManifestEntry.model_validate_json(entry_json)
-    with tempfile.TemporaryDirectory() as tmp:
-        summary = run_entry(entry, LakeLayout(lake_root), Path(tmp))
-    return summary.model_dump(mode="json")
-
-
 def run_local(
     lake: LakeLayout, generation: int, jobs: int, stage: Stage | None = None
 ) -> list[dict]:
     entries = [e for e in read_manifest(lake, generation).root.values()
                if stage is None or e.stage is stage]  # fmt: skip
-    with ProcessPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(_run_in_process, e.model_dump_json(), lake.root) for e in entries]
+    spawn = multiprocessing.get_context("spawn")  # not fork: an s3 lake runs an fsspec I/O thread
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=spawn) as pool:
+        futures = [pool.submit(run_in_process, e.model_dump_json(), lake.root) for e in entries]
         summaries = []
         for future in futures:
             summary = future.result()
