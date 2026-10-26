@@ -1,7 +1,7 @@
 .PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
-	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password
+	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b m11-live
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -192,3 +192,12 @@ ui:
 ui-password:
 	@kubectl --context $(KUBE_CONTEXT) -n platform get secret backend-credentials \
 		-o jsonpath='{.data.password}' | base64 -d; echo
+
+# Milestone 11: experiment E8b on this machine, in data-e8b/ (D-032, D-046); about 3 hours.
+# FROM=<1..6> goes on from a step after an interruption.
+e8b:
+	MAP=$(MAP) JOBS=$(JOBS) FROM=$(or $(FROM),1) infra/local/e8b.sh
+
+# Milestone 11: Live rounds into the lessons and FQE beside the exam, on kind (about 1.5 hours)
+m11-live:
+	KUBE_CONTEXT=$(KUBE_CONTEXT) MAP=$(MAP) infra/local/m11_live.sh
