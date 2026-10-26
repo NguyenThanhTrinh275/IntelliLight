@@ -3,8 +3,9 @@
 # image. Spark is the pyspark 3.5.9 of uv.lock (SPARK_HOME is its package directory) on Java 17
 # (D-040), so the job code and Spark always match; the official Spark image ships Python 3.10.
 # Added jars for s3a and the magic committer (architecture: PySpark), checked by sha256:
-# hadoop-aws matches the Hadoop 3.3.4 inside pyspark, aws-java-sdk-bundle the version it was
-# built with; world-readable, since the jobs run as uid 185. Build from the root:
+# hadoop-aws matches the Hadoop 3.3.4 inside pyspark. aws-java-sdk-bundle is the last SDK v1
+# (1.12.797) instead of the 1.12.262 it was built with: 1.12.262 refuses the EKS Pod Identity
+# endpoint (D-045). World-readable, since the jobs run as uid 185. Build from the root:
 #   docker build -f services/spark-jobs/Dockerfile -t intellilight/spark-jobs:<tag> .
 ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.10
@@ -31,8 +32,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 ARG MAVEN=https://repo1.maven.org/maven2
 ADD --checksum=sha256:53f9ae03c681a30a50aa17524bd9790ab596b28481858e54efd989a826ed3a4a \
     ${MAVEN}/org/apache/hadoop/hadoop-aws/3.3.4/hadoop-aws-3.3.4.jar /jars/
-ADD --checksum=sha256:873fe7cf495126619997bec21c44de5d992544aea7e632fdc77adb1a0915bae5 \
-    ${MAVEN}/com/amazonaws/aws-java-sdk-bundle/1.12.262/aws-java-sdk-bundle-1.12.262.jar /jars/
+ADD --checksum=sha256:251115656f2b66ad644b6fc69152db5275ed26d8747fecabe59ac59bc1a4b42b \
+    ${MAVEN}/com/amazonaws/aws-java-sdk-bundle/1.12.797/aws-java-sdk-bundle-1.12.797.jar /jars/
 ADD --checksum=sha256:961b0196f7e4d088bdc8de5c7708d60ddacbab20a0f298d6841d6fd408104793 \
     ${MAVEN}/org/apache/spark/spark-hadoop-cloud_2.12/3.5.9/spark-hadoop-cloud_2.12-3.5.9.jar /jars/
 RUN install -m 0644 /jars/*.jar /app/.venv/lib/python3.12/site-packages/pyspark/jars/

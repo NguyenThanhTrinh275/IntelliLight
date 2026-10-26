@@ -64,7 +64,7 @@ done
 
 helm upgrade --install intellilight "$ROOT/infra/helm/intellilight" --kube-context "$CTX" \
   -n platform -f "$ROOT/infra/helm/intellilight/values-kind.yaml" \
-  --set "images.tag=$IMAGE_TAG" --wait --timeout 10m
+  --set-string "images.tag=$IMAGE_TAG" --wait --timeout 10m
 k -n platform rollout status deployment/minio --timeout 5m
 k -n platform rollout status statefulset/postgres --timeout 5m
 k -n serving rollout status deployment/policy-service --timeout 5m

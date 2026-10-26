@@ -22,6 +22,7 @@ Tài liệu chính:
 | 7 | Cột mốc 1: `make loop` chạy thế hệ 0 và 1, kỳ thi, Spark `analytics`, quyết định thăng cấp | Xong ([báo cáo](experiments/m7_loop/dbp/report.md), D-041; v1 không thăng cấp) |
 | 8 | Cùng vòng lặp trên kind + Argo: image, Helm chart, `make gen`, Postgres `models`/`promotions`, `promote --rollback` | Xong ([báo cáo](experiments/m8_kind/dbp/report.md), D-042) |
 | 9 | Policy Service (`POST /v1/act`, ε\_live, `overrides`, `/metrics`) và Live Simulator 48 đèn trên kind; tắt dịch vụ thì đèn về FALLBACK rồi tự hồi phục | Xong ([báo cáo](experiments/m9_live/dbp/report.md), D-043) |
+| 10 | Cột mốc 2: cùng vòng lặp trên EKS (Terraform 4 stack, Spot tự co giãn, Pod Identity), `make aws-down` xóa sạch | Xong ([báo cáo](experiments/m10_aws/dbp/report.md), D-045) |
 
 ## Cài đặt (một lần)
 
@@ -192,6 +193,29 @@ make aws-smoke-down   # xóa hết; kiểm lại trên console không còn cụm
 ```
 
 Stack `smoke` dùng default VPC và giữ state trên máy (`infra/terraform/smoke/terraform.tfstate`, không đưa vào git); đừng xóa thư mục này trước khi chạy `make aws-smoke-down`.
+
+## Chạy trên AWS (mốc 10)
+
+**Tốn tiền từ `make aws-up` đến khi `make aws-down` xong** (khoảng $0,43 mỗi giờ cụm, cộng máy Spot). Đăng nhập trước bằng `aws login` trong terminal.
+
+Một lần cho cả kỳ (gần như không tốn tiền):
+
+```bash
+make aws-bootstrap                         # bucket chứa Terraform state
+make aws-data BUDGET_EMAIL=<email>         # bucket lake, ECR, cảnh báo ngân sách $50/$100/$150
+```
+
+Mỗi buổi:
+
+```bash
+make images-push      # build 4 image (tag theo commit) và đẩy lên ECR; nên commit trước để tag không có -dirty
+make aws-up           # khoảng 25–30 phút: VPC, EKS, node group, Argo, Spark Operator, Prometheus, chart
+make aws-gen G=0      # một thế hệ 16 run + etl; pool batch tự lên node Spot rồi tự về 0
+make aws-down         # chờ batch về 0, xuất số liệu, xóa platform rồi cluster, kiểm tài nguyên sót
+make aws-report       # experiments/m10_aws/dbp/report.md
+```
+
+`make aws-down` dừng lại nếu không xuất được số liệu Prometheus (`SKIP_EXPORT=1` để bỏ qua). Lake, ECR và ngân sách (stack `data`) được giữ lại. Lỡ bị ngắt giữa chừng thì chạy lại `make aws-down`; nếu Terraform báo khóa state, gỡ bằng `infra/aws/tf.sh cluster force-unlock <ID>` khi chắc không còn lệnh Terraform nào đang chạy, rồi chạy `make aws-leftovers` để kiểm.
 
 ## Sửa lưu lượng xe
 
