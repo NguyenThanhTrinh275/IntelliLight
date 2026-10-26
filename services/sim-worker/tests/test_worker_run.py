@@ -1,5 +1,10 @@
 """End-to-end native run on a two-light map (make sim-smoke; milestone 3)."""
 
+import json
+import subprocess
+import sys
+import threading
+import warnings
 from pathlib import Path
 from uuid import uuid4
 
@@ -284,8 +289,26 @@ def test_local_runs_a_manifest_in_parallel(corridor_net: Path, tmp_path: Path) -
     publish_static(build_static(corridor_net), corridor_net, "corridor", lake)
     ensure_scenario(SPEC, corridor_net, Demand.MID, "hcm", 7, lake)
     write_manifest(lake, 0, Manifest({"0": ENTRY, "1": RANDOM}))
-    summaries = run_local(lake, 0, jobs=2)
+    # an s3 lake keeps an fsspec I/O thread alive; forking then may deadlock the children
+    stop = threading.Event()
+    io_thread = threading.Thread(target=stop.wait, daemon=True)
+    io_thread.start()
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            summaries = run_local(lake, 0, jobs=2)
+    finally:
+        stop.set()
+    assert not [w for w in caught if "fork()" in str(w.message)]
     assert [s["policy"] for s in summaries] == ["native", "random"]
     for entry in (ENTRY, RANDOM):
         for table in BRONZE_TABLES:
             assert has_success(lake.bronze_run_dir(table, 0, entry.run_id))
+
+    # the command line too: spawned children must find the task outside __main__
+    cli = subprocess.run([sys.executable, "-m", "intellilight_sim_worker.worker", "--lake",
+                          lake.root, "local", "--generation", "0", "--jobs", "2"],
+                         capture_output=True, text=True, timeout=300)  # fmt: skip
+    assert cli.returncode == 0, cli.stderr
+    printed = [json.loads(line) for line in cli.stdout.splitlines() if line.startswith("{")]
+    assert [s["policy"] for s in printed] == ["native", "random"]
