@@ -53,6 +53,7 @@ def test_layout_matches_bucket_layout() -> None:
         lake.bronze_live_dir("signal_decision", date(2026, 11, 20), "g3-live-002")
         == "s3://bucket/bronze/live/signal_decision/date=2026-11-20/run_id=g3-live-002"
     )
+    assert lake.bronze_live_root() == "s3://bucket/bronze/live"
     assert lake.silver_dir("lane_obs", 3) == "s3://bucket/silver/lane_obs/generation=3"
     assert lake.gold_dir("transitions", 3) == "s3://bucket/gold/transitions/generation=3"
     assert lake.model_dir("v3") == "s3://bucket/models/v3"

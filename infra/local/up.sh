@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # make local-up: the kind cluster of milestone 8 with MinIO, Argo Workflows, the Spark Operator
-# and the intellilight chart (Postgres, WorkflowTemplates), then the images of IMAGE_TAG.
+# and the intellilight chart (Postgres, WorkflowTemplates; from milestone 9 the Policy Service and
+# the Live Simulator in namespace serving), then the images of IMAGE_TAG.
 # Safe to rerun. Keys are random, made once and kept only in Secrets of the cluster
 # (invariant 10); they are passed to kubectl on stdin, never on the command line.
 set -euo pipefail
@@ -18,7 +19,7 @@ k() { kubectl --context "$CTX" "$@"; }
 if ! kind get clusters | grep -qx "$CLUSTER"; then
   kind create cluster --name "$CLUSTER" --config "$HERE/kind.yaml"
 fi
-for ns in platform jobs; do
+for ns in platform jobs serving; do
   k create namespace "$ns" --dry-run=client -o yaml | k apply -f - >/dev/null
 done
 
@@ -37,12 +38,14 @@ if [ -z "$user" ] || [ -z "$password" ]; then
   password=$(openssl rand -hex 24)
 fi
 printf 'root-user=%s\nroot-password=%s\n' "$user" "$password" | apply_secret platform minio-credentials
-printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\n' "$user" "$password" \
-  | apply_secret jobs lake-credentials
+for ns in jobs serving; do
+  printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\n' "$user" "$password" \
+    | apply_secret "$ns" lake-credentials
+done
 
 pg_password=$(secret_key platform postgres-credentials password)
 [ -n "$pg_password" ] || pg_password=$(openssl rand -hex 24)
-for ns in platform jobs; do
+for ns in platform jobs serving; do
   printf 'password=%s\n' "$pg_password" | apply_secret "$ns" postgres-credentials
 done
 
@@ -55,7 +58,7 @@ helm upgrade --install spark-operator spark-operator --kube-context "$CTX" -n pl
   --repo https://kubeflow.github.io/spark-operator --version "$SPARK_OPERATOR_CHART_VERSION" \
   -f "$HERE/spark-operator-values.yaml" --wait --timeout 10m
 
-for image in sim-worker spark-jobs trainer; do
+for image in sim-worker spark-jobs trainer policy-service; do
   kind load docker-image --name "$CLUSTER" "intellilight/$image:$IMAGE_TAG"
 done
 
@@ -64,4 +67,5 @@ helm upgrade --install intellilight "$ROOT/infra/helm/intellilight" --kube-conte
   --set "images.tag=$IMAGE_TAG" --wait --timeout 10m
 k -n platform rollout status deployment/minio --timeout 5m
 k -n platform rollout status statefulset/postgres --timeout 5m
+k -n serving rollout status deployment/policy-service --timeout 5m
 echo "kind cluster $CLUSTER ready with images $IMAGE_TAG (context $CTX)"

@@ -66,14 +66,16 @@ class LakeLayout:
             f"run_id={run_id}",
         )
 
+    def bronze_live_root(self) -> str:
+        """bronze/live/<table>/date=<d>/run_id=<r>/, written by the Live Simulator only."""
+        return join(self.root, "bronze", "live")
+
     def bronze_live_dir(self, table: str, day: date, run_id: str) -> str:
         """One Live round per run_id, so etl windows never span two rounds (D-022)."""
         if parse_run_id(run_id)[1] is not Stage.LIVE:
             raise ValueError(f"bronze/live holds live runs only, got {run_id!r}")
         return join(
-            self.root,
-            "bronze",
-            "live",
+            self.bronze_live_root(),
             self._bronze_table(table),
             f"date={day.isoformat()}",
             f"run_id={run_id}",

@@ -5,6 +5,10 @@ description = "Policy Service: POST /v1/act"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "intellilight-core",
+    "fastapi>=0.162",
+    "prometheus-client>=0.26",
+    "psycopg[binary]>=3.2",
+    "uvicorn>=0.54",
 ]
 
 [tool.uv.sources]

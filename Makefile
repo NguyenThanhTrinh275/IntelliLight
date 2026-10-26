@@ -1,6 +1,6 @@
 .PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
-	images local-up local-down gen rollback
+	images local-up local-down gen rollback live-fault live-logs
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -96,7 +96,7 @@ COLLECT_RUNS ?= 12
 SUMMARY ?= experiments/m8_kind/$(MAP)/g$(G).json
 REASON ?=
 images:
-	for s in sim-worker spark-jobs trainer; do \
+	for s in sim-worker spark-jobs trainer policy-service; do \
 		docker build -f services/$$s/Dockerfile -t intellilight/$$s:$(IMAGE_TAG) . || exit 1; \
 	done
 	@echo "IMAGE_TAG=$(IMAGE_TAG)"
@@ -116,6 +116,16 @@ rollback:
 	@test -n "$(REASON)" || (echo "usage: make rollback V=<version> REASON='<why>'"; exit 1)
 	uv run python infra/local/generation.py --context $(KUBE_CONTEXT) rollback \
 		-p version=$(V) -p "reason=$(REASON)"
+
+# Milestone 9: the Live Simulator asks the Policy Service in namespace serving. live-fault takes
+# the service down for DOWN real seconds and measures FALLBACK and recovery (E5(a), D-043).
+DOWN ?= 120
+live-fault:
+	uv run python infra/local/live_fault.py --context $(KUBE_CONTEXT) --down $(DOWN) --map $(MAP) \
+		--report experiments/m9_live/$(MAP)
+
+live-logs:
+	kubectl --context $(KUBE_CONTEXT) -n serving logs -f deployment/live-simulator
 
 # Milestone 4: read-only account check, then a throwaway EKS cluster (costs money while it runs)
 aws-check:

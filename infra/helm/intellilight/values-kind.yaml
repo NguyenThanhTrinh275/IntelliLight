@@ -34,3 +34,10 @@ generation:
     shufflePartitions: 8
     driver: {cores: 1, memory: 2g}
     executor: {instances: 2, cores: 2, memory: 2g}
+
+# v1 was rejected (milestone 7), so native serves and models/current.json does not exist; kind
+# pins v1 to try the control path with a model (D-043). Never in values.yaml.
+policyService:
+  pinnedVersion: v1
+  hpa:
+    enabled: false    # kind has no metrics-server

@@ -4,8 +4,10 @@ A row is written at every grid point where the light shows a green phase, decisi
 forced point alike (D-016); yellow and all-red grid points have none. The row of the last grid
 point of a run is not written.
 
-Lights on the rl program log what the controller applied (mode random or model). Lights running
-their native program (mode native) decide by themselves, so the action is the label of what
+Lights on the rl program log what the controller applied (mode random or model; in Live also
+fallback, native or override for a step without a model answer). Lights running their native
+program (mode native; in Live also fallback or override) decide by themselves, so the action is
+the label of what
 happened: NEXT when the light left the green it showed at t within (t, t + 5], else KEEP. Such
 a row is complete one grid point later.
 """
@@ -55,6 +57,7 @@ class DecisionRow:
     prob: float = 1.0
     rejected_reason: ForcedReason | None = None
     model_version: str | None = None
+    applied_sim_time: float | None = None  # Live only (D-020)
 
 
 def decision_table(run_id: str, rows: Sequence[DecisionRow]) -> pa.Table:
@@ -84,7 +87,7 @@ def decision_table(run_id: str, rows: Sequence[DecisionRow]) -> pa.Table:
         "phase_index": [r.state.phase_index for r in rows],
         "green_elapsed": [r.state.green_elapsed for r in rows],
         "forced_reason": [None if reason is None else reason.value for reason in reasons],
-        "applied_sim_time": pa.nulls(n, pa.float64()),  # set only by the Live Simulator (D-020)
+        "applied_sim_time": [r.applied_sim_time for r in rows],  # Live only (D-020)
         "model_version": [r.model_version for r in rows],
     }
     schema = SCHEMAS["signal_decision"]
@@ -98,6 +101,7 @@ class _Pending:
     sim_time: int
     state: GreenState
     obs: np.ndarray
+    mode: Mode
 
 
 class NativeDecisions:
@@ -107,9 +111,17 @@ class NativeDecisions:
         self.rows: list[DecisionRow] = []
 
     def observe(
-        self, sim_time: int, tls_id: str, state: GreenState | None, obs: np.ndarray | None
+        self,
+        sim_time: int,
+        tls_id: str,
+        state: GreenState | None,
+        obs: np.ndarray | None,
+        mode: Mode = Mode.NATIVE,
     ) -> None:
-        """Record one light at grid point sim_time; obs is the state vector when green."""
+        """Record one light at grid point sim_time; obs is the state vector when green.
+
+        mode is why the native program runs: native, or in Live also fallback and override.
+        """
         if (state is None) != (obs is None):
             raise ValueError("obs is given exactly when the light shows a green phase")
         previous = self._pending.pop(tls_id, None)
@@ -126,11 +138,11 @@ class NativeDecisions:
             action = label_action(previous.state.phase_index, seen)
             self.rows.append(
                 DecisionRow(
-                    previous.sim_time, tls_id, Mode.NATIVE, previous.state, previous.obs, action
+                    previous.sim_time, tls_id, previous.mode, previous.state, previous.obs, action
                 )  # fmt: skip
             )
         if state is not None:
-            self._pending[tls_id] = _Pending(sim_time, state, obs)
+            self._pending[tls_id] = _Pending(sim_time, state, obs, mode)
 
     def table(self) -> pa.Table:
         return decision_table(self.run_id, self.rows)

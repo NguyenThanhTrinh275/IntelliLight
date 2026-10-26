@@ -1,0 +1,204 @@
+{"event": "status", "run_id": "g0-live-000", "sim_time": 960, "at": "2026-10-26T08:29:48.533+00:00", "wall_s": 239.818, "cloud": 48, "fallback": 0, "on_rl": 48, "requests": 3374, "misses": 1910}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.432+00:00", "wall_s": 243.717, "tls_id": "411918820", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.432+00:00", "wall_s": 243.717, "tls_id": "411918904", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.432+00:00", "wall_s": 243.717, "tls_id": "411919185", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.432+00:00", "wall_s": 243.717, "tls_id": "411919306", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.717, "tls_id": "411926216", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.717, "tls_id": "411926496", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.717, "tls_id": "411926554", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "411926559", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "411926597", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "411926698", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "5772101027", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "GS_411925919", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "GS_411926497", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "GS_5778300422", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "GS_cluster_2332686525_411919461", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.433+00:00", "wall_s": 243.718, "tls_id": "cluster_12715785163_2664205599", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 975, "at": "2026-10-26T08:29:52.434+00:00", "wall_s": 243.718, "tls_id": "joinedS_14118646220_cluster_12181641731_12920957278_12920957281", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.684+00:00", "wall_s": 244.968, "tls_id": "411925942", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.684+00:00", "wall_s": 244.969, "tls_id": "411925946", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.684+00:00", "wall_s": 244.969, "tls_id": "411926137", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.684+00:00", "wall_s": 244.969, "tls_id": "411926208", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.684+00:00", "wall_s": 244.969, "tls_id": "411926212", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.684+00:00", "wall_s": 244.969, "tls_id": "411926419", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.684+00:00", "wall_s": 244.969, "tls_id": "411926508", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.969, "tls_id": "411926538", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.969, "tls_id": "411926578", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.969, "tls_id": "411926604", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.969, "tls_id": "5772101018", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.969, "tls_id": "GS_411917834", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.969, "tls_id": "GS_411926607", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.969, "tls_id": "GS_411926609", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.97, "tls_id": "GS_411926628", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.97, "tls_id": "GS_411926679", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 980, "at": "2026-10-26T08:29:53.685+00:00", "wall_s": 244.97, "tls_id": "GS_5778300421", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.930+00:00", "wall_s": 246.215, "tls_id": "3474054214", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.930+00:00", "wall_s": 246.215, "tls_id": "411925926", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.930+00:00", "wall_s": 246.215, "tls_id": "411925935", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.930+00:00", "wall_s": 246.215, "tls_id": "411926052", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.931+00:00", "wall_s": 246.215, "tls_id": "411926403", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.931+00:00", "wall_s": 246.215, "tls_id": "411926523", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.931+00:00", "wall_s": 246.215, "tls_id": "411926675", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.931+00:00", "wall_s": 246.216, "tls_id": "6573748228", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.931+00:00", "wall_s": 246.216, "tls_id": "GS_3257259160", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.931+00:00", "wall_s": 246.216, "tls_id": "GS_411918581", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 985, "at": "2026-10-26T08:29:54.931+00:00", "wall_s": 246.216, "tls_id": "GS_411926667", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 990, "at": "2026-10-26T08:29:56.189+00:00", "wall_s": 247.473, "tls_id": "411926164", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 990, "at": "2026-10-26T08:29:56.189+00:00", "wall_s": 247.473, "tls_id": "411926415", "state": "fallback", "error": "timeout"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 990, "at": "2026-10-26T08:29:56.189+00:00", "wall_s": 247.474, "tls_id": "411926532", "state": "fallback", "error": "timeout"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 991, "at": "2026-10-26T08:29:56.220+00:00", "wall_s": 247.505, "tls_id": "GS_cluster_2332686525_411919461", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 995, "at": "2026-10-26T08:29:57.432+00:00", "wall_s": 248.716, "tls_id": "411919306", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 995, "at": "2026-10-26T08:29:57.432+00:00", "wall_s": 248.717, "tls_id": "411926597", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 995, "at": "2026-10-26T08:29:57.432+00:00", "wall_s": 248.717, "tls_id": "GS_5778300422", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.468+00:00", "wall_s": 248.753, "tls_id": "411918904", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.468+00:00", "wall_s": 248.753, "tls_id": "411926532", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.469+00:00", "wall_s": 248.753, "tls_id": "411926559", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.469+00:00", "wall_s": 248.753, "tls_id": "411926698", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.469+00:00", "wall_s": 248.753, "tls_id": "5772101027", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.469+00:00", "wall_s": 248.753, "tls_id": "GS_411925919", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.469+00:00", "wall_s": 248.753, "tls_id": "cluster_12715785163_2664205599", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 996, "at": "2026-10-26T08:29:57.469+00:00", "wall_s": 248.753, "tls_id": "joinedS_14118646220_cluster_12181641731_12920957278_12920957281", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 999, "at": "2026-10-26T08:29:58.222+00:00", "wall_s": 249.507, "tls_id": "411918820", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 999, "at": "2026-10-26T08:29:58.222+00:00", "wall_s": 249.507, "tls_id": "411919185", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 999, "at": "2026-10-26T08:29:58.223+00:00", "wall_s": 249.507, "tls_id": "411926216", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 999, "at": "2026-10-26T08:29:58.223+00:00", "wall_s": 249.508, "tls_id": "411926554", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1000, "at": "2026-10-26T08:29:58.691+00:00", "wall_s": 249.976, "tls_id": "411926496", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1000, "at": "2026-10-26T08:29:58.691+00:00", "wall_s": 249.976, "tls_id": "GS_411926497", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1001, "at": "2026-10-26T08:29:58.721+00:00", "wall_s": 250.005, "tls_id": "411925942", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1001, "at": "2026-10-26T08:29:58.721+00:00", "wall_s": 250.006, "tls_id": "411926208", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1001, "at": "2026-10-26T08:29:58.721+00:00", "wall_s": 250.006, "tls_id": "411926212", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1001, "at": "2026-10-26T08:29:58.722+00:00", "wall_s": 250.006, "tls_id": "411926419", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1001, "at": "2026-10-26T08:29:58.722+00:00", "wall_s": 250.006, "tls_id": "411926508", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1001, "at": "2026-10-26T08:29:58.722+00:00", "wall_s": 250.006, "tls_id": "411926578", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1001, "at": "2026-10-26T08:29:58.722+00:00", "wall_s": 250.007, "tls_id": "411926604", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1004, "at": "2026-10-26T08:29:59.471+00:00", "wall_s": 250.756, "tls_id": "411926538", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1004, "at": "2026-10-26T08:29:59.472+00:00", "wall_s": 250.756, "tls_id": "5772101018", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1004, "at": "2026-10-26T08:29:59.472+00:00", "wall_s": 250.756, "tls_id": "GS_411917834", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1004, "at": "2026-10-26T08:29:59.472+00:00", "wall_s": 250.756, "tls_id": "GS_411926607", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1004, "at": "2026-10-26T08:29:59.472+00:00", "wall_s": 250.757, "tls_id": "GS_411926609", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1005, "at": "2026-10-26T08:29:59.936+00:00", "wall_s": 251.221, "tls_id": "411925946", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1005, "at": "2026-10-26T08:29:59.937+00:00", "wall_s": 251.221, "tls_id": "411926137", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1005, "at": "2026-10-26T08:29:59.937+00:00", "wall_s": 251.222, "tls_id": "GS_411926628", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1005, "at": "2026-10-26T08:29:59.937+00:00", "wall_s": 251.222, "tls_id": "GS_411926679", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1005, "at": "2026-10-26T08:29:59.937+00:00", "wall_s": 251.222, "tls_id": "GS_5778300421", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1006, "at": "2026-10-26T08:29:59.971+00:00", "wall_s": 251.256, "tls_id": "3474054214", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1006, "at": "2026-10-26T08:29:59.972+00:00", "wall_s": 251.256, "tls_id": "411926052", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1006, "at": "2026-10-26T08:29:59.972+00:00", "wall_s": 251.256, "tls_id": "411926523", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1006, "at": "2026-10-26T08:29:59.972+00:00", "wall_s": 251.256, "tls_id": "411926675", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1009, "at": "2026-10-26T08:30:00.727+00:00", "wall_s": 252.012, "tls_id": "411925935", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1009, "at": "2026-10-26T08:30:00.728+00:00", "wall_s": 252.012, "tls_id": "GS_411926667", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1010, "at": "2026-10-26T08:30:01.180+00:00", "wall_s": 252.464, "tls_id": "411925926", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1010, "at": "2026-10-26T08:30:01.180+00:00", "wall_s": 252.465, "tls_id": "411926403", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1010, "at": "2026-10-26T08:30:01.180+00:00", "wall_s": 252.465, "tls_id": "6573748228", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1010, "at": "2026-10-26T08:30:01.180+00:00", "wall_s": 252.465, "tls_id": "GS_3257259160", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1010, "at": "2026-10-26T08:30:01.180+00:00", "wall_s": 252.465, "tls_id": "GS_411918581", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1011, "at": "2026-10-26T08:30:01.218+00:00", "wall_s": 252.502, "tls_id": "411926164", "program": "native"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1011, "at": "2026-10-26T08:30:01.218+00:00", "wall_s": 252.502, "tls_id": "411926415", "program": "native"}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1020, "at": "2026-10-26T08:30:03.684+00:00", "wall_s": 254.969, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 3737, "misses": 2273}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1080, "at": "2026-10-26T08:30:18.679+00:00", "wall_s": 269.964, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 3928, "misses": 2464}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1140, "at": "2026-10-26T08:30:33.687+00:00", "wall_s": 284.971, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 4135, "misses": 2671}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1200, "at": "2026-10-26T08:30:48.684+00:00", "wall_s": 299.969, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 4322, "misses": 2858}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1260, "at": "2026-10-26T08:31:03.681+00:00", "wall_s": 314.966, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 4507, "misses": 3043}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1320, "at": "2026-10-26T08:31:18.682+00:00", "wall_s": 329.966, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 4697, "misses": 3233}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1380, "at": "2026-10-26T08:31:33.678+00:00", "wall_s": 344.963, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 4883, "misses": 3419}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1440, "at": "2026-10-26T08:31:48.680+00:00", "wall_s": 359.965, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 5064, "misses": 3600}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1500, "at": "2026-10-26T08:32:03.535+00:00", "wall_s": 374.82, "cloud": 0, "fallback": 48, "on_rl": 0, "requests": 5235, "misses": 3715}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1520, "at": "2026-10-26T08:32:08.631+00:00", "wall_s": 379.916, "tls_id": "411926415", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1525, "at": "2026-10-26T08:32:09.809+00:00", "wall_s": 381.093, "tls_id": "411925926", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1527, "at": "2026-10-26T08:32:10.218+00:00", "wall_s": 381.502, "tls_id": "411926415", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1530, "at": "2026-10-26T08:32:11.033+00:00", "wall_s": 382.317, "tls_id": "411926496", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1530, "at": "2026-10-26T08:32:11.033+00:00", "wall_s": 382.317, "tls_id": "GS_411926497", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1530, "at": "2026-10-26T08:32:11.033+00:00", "wall_s": 382.318, "tls_id": "411925926", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1540, "at": "2026-10-26T08:32:13.528+00:00", "wall_s": 384.813, "tls_id": "411926496", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1540, "at": "2026-10-26T08:32:13.528+00:00", "wall_s": 384.813, "tls_id": "GS_411926497", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1545, "at": "2026-10-26T08:32:14.811+00:00", "wall_s": 386.096, "tls_id": "411918820", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1545, "at": "2026-10-26T08:32:14.812+00:00", "wall_s": 386.096, "tls_id": "411919185", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1545, "at": "2026-10-26T08:32:14.812+00:00", "wall_s": 386.096, "tls_id": "411926216", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1545, "at": "2026-10-26T08:32:14.812+00:00", "wall_s": 386.096, "tls_id": "411926698", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1550, "at": "2026-10-26T08:32:16.047+00:00", "wall_s": 387.332, "tls_id": "411925942", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1550, "at": "2026-10-26T08:32:16.048+00:00", "wall_s": 387.332, "tls_id": "411926164", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1550, "at": "2026-10-26T08:32:16.048+00:00", "wall_s": 387.332, "tls_id": "411926523", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1550, "at": "2026-10-26T08:32:16.048+00:00", "wall_s": 387.332, "tls_id": "411926538", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1550, "at": "2026-10-26T08:32:16.048+00:00", "wall_s": 387.332, "tls_id": "GS_411917834", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1550, "at": "2026-10-26T08:32:16.048+00:00", "wall_s": 387.333, "tls_id": "GS_411918581", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1550, "at": "2026-10-26T08:32:16.048+00:00", "wall_s": 387.333, "tls_id": "GS_cluster_2332686525_411919461", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1552, "at": "2026-10-26T08:32:16.469+00:00", "wall_s": 387.754, "tls_id": "411926698", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1553, "at": "2026-10-26T08:32:16.719+00:00", "wall_s": 388.004, "tls_id": "411919185", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1553, "at": "2026-10-26T08:32:16.719+00:00", "wall_s": 388.004, "tls_id": "411926216", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1554, "at": "2026-10-26T08:32:16.969+00:00", "wall_s": 388.254, "tls_id": "411918820", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1555, "at": "2026-10-26T08:32:17.272+00:00", "wall_s": 388.556, "tls_id": "5772101018", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1555, "at": "2026-10-26T08:32:17.272+00:00", "wall_s": 388.556, "tls_id": "GS_411925919", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1556, "at": "2026-10-26T08:32:17.469+00:00", "wall_s": 388.754, "tls_id": "411926523", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1557, "at": "2026-10-26T08:32:17.719+00:00", "wall_s": 389.003, "tls_id": "411925942", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1557, "at": "2026-10-26T08:32:17.719+00:00", "wall_s": 389.003, "tls_id": "411926164", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1557, "at": "2026-10-26T08:32:17.719+00:00", "wall_s": 389.004, "tls_id": "411926538", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1557, "at": "2026-10-26T08:32:17.719+00:00", "wall_s": 389.004, "tls_id": "GS_411918581", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1558, "at": "2026-10-26T08:32:17.970+00:00", "wall_s": 389.254, "tls_id": "GS_411917834", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1558, "at": "2026-10-26T08:32:17.970+00:00", "wall_s": 389.254, "tls_id": "GS_cluster_2332686525_411919461", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1560, "at": "2026-10-26T08:32:18.529+00:00", "wall_s": 389.814, "tls_id": "411925946", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1560, "at": "2026-10-26T08:32:18.530+00:00", "wall_s": 389.814, "tls_id": "411926554", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1560, "at": "2026-10-26T08:32:18.530+00:00", "wall_s": 389.814, "tls_id": "411926559", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1560, "at": "2026-10-26T08:32:18.530+00:00", "wall_s": 389.814, "tls_id": "5772101027", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1560, "at": "2026-10-26T08:32:18.530+00:00", "wall_s": 389.814, "tls_id": "joinedS_14118646220_cluster_12181641731_12920957278_12920957281", "state": "cloud", "error": null}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1560, "at": "2026-10-26T08:32:18.530+00:00", "wall_s": 389.815, "cloud": 22, "fallback": 26, "on_rl": 15, "requests": 5406, "misses": 3715}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1561, "at": "2026-10-26T08:32:18.720+00:00", "wall_s": 390.004, "tls_id": "5772101018", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1563, "at": "2026-10-26T08:32:19.218+00:00", "wall_s": 390.503, "tls_id": "GS_411925919", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "3474054214", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "411926052", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "411926208", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "411926212", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "411926403", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "411926419", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "411926532", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.819+00:00", "wall_s": 391.104, "tls_id": "411926578", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.820+00:00", "wall_s": 391.104, "tls_id": "411926604", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.820+00:00", "wall_s": 391.104, "tls_id": "411926675", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.820+00:00", "wall_s": 391.104, "tls_id": "6573748228", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.820+00:00", "wall_s": 391.104, "tls_id": "GS_3257259160", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.820+00:00", "wall_s": 391.104, "tls_id": "GS_411926607", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.820+00:00", "wall_s": 391.104, "tls_id": "GS_411926609", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1565, "at": "2026-10-26T08:32:19.820+00:00", "wall_s": 391.104, "tls_id": "GS_411926679", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1566, "at": "2026-10-26T08:32:19.969+00:00", "wall_s": 391.254, "tls_id": "5772101027", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1567, "at": "2026-10-26T08:32:20.218+00:00", "wall_s": 391.503, "tls_id": "411925946", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1567, "at": "2026-10-26T08:32:20.219+00:00", "wall_s": 391.503, "tls_id": "411926559", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1568, "at": "2026-10-26T08:32:20.469+00:00", "wall_s": 391.754, "tls_id": "joinedS_14118646220_cluster_12181641731_12920957278_12920957281", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1569, "at": "2026-10-26T08:32:20.718+00:00", "wall_s": 392.003, "tls_id": "411926554", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1570, "at": "2026-10-26T08:32:21.044+00:00", "wall_s": 392.329, "tls_id": "411919306", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1570, "at": "2026-10-26T08:32:21.044+00:00", "wall_s": 392.329, "tls_id": "411925935", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1570, "at": "2026-10-26T08:32:21.044+00:00", "wall_s": 392.329, "tls_id": "411926508", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1570, "at": "2026-10-26T08:32:21.045+00:00", "wall_s": 392.329, "tls_id": "411926597", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1570, "at": "2026-10-26T08:32:21.045+00:00", "wall_s": 392.329, "tls_id": "GS_411926667", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1570, "at": "2026-10-26T08:32:21.045+00:00", "wall_s": 392.329, "tls_id": "GS_5778300422", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1571, "at": "2026-10-26T08:32:21.219+00:00", "wall_s": 392.503, "tls_id": "411926532", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1571, "at": "2026-10-26T08:32:21.219+00:00", "wall_s": 392.503, "tls_id": "6573748228", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1572, "at": "2026-10-26T08:32:21.468+00:00", "wall_s": 392.753, "tls_id": "411926208", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1573, "at": "2026-10-26T08:32:21.719+00:00", "wall_s": 393.004, "tls_id": "3474054214", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1573, "at": "2026-10-26T08:32:21.720+00:00", "wall_s": 393.004, "tls_id": "411926403", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1573, "at": "2026-10-26T08:32:21.720+00:00", "wall_s": 393.004, "tls_id": "411926578", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1573, "at": "2026-10-26T08:32:21.720+00:00", "wall_s": 393.004, "tls_id": "GS_411926679", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1574, "at": "2026-10-26T08:32:21.969+00:00", "wall_s": 393.253, "tls_id": "411926212", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1574, "at": "2026-10-26T08:32:21.969+00:00", "wall_s": 393.254, "tls_id": "GS_3257259160", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1574, "at": "2026-10-26T08:32:21.969+00:00", "wall_s": 393.254, "tls_id": "GS_411926607", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1574, "at": "2026-10-26T08:32:21.969+00:00", "wall_s": 393.254, "tls_id": "GS_411926609", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1575, "at": "2026-10-26T08:32:22.276+00:00", "wall_s": 393.561, "tls_id": "411918904", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1575, "at": "2026-10-26T08:32:22.277+00:00", "wall_s": 393.561, "tls_id": "cluster_12715785163_2664205599", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1575, "at": "2026-10-26T08:32:22.277+00:00", "wall_s": 393.561, "tls_id": "411926052", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1575, "at": "2026-10-26T08:32:22.277+00:00", "wall_s": 393.561, "tls_id": "411926419", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1576, "at": "2026-10-26T08:32:22.469+00:00", "wall_s": 393.754, "tls_id": "411926597", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1576, "at": "2026-10-26T08:32:22.469+00:00", "wall_s": 393.754, "tls_id": "411926604", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1576, "at": "2026-10-26T08:32:22.469+00:00", "wall_s": 393.754, "tls_id": "411926675", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1578, "at": "2026-10-26T08:32:22.970+00:00", "wall_s": 394.254, "tls_id": "GS_5778300422", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1579, "at": "2026-10-26T08:32:23.219+00:00", "wall_s": 394.503, "tls_id": "411919306", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1579, "at": "2026-10-26T08:32:23.219+00:00", "wall_s": 394.504, "tls_id": "411925935", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1579, "at": "2026-10-26T08:32:23.219+00:00", "wall_s": 394.504, "tls_id": "GS_411926667", "program": "rl"}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1580, "at": "2026-10-26T08:32:23.542+00:00", "wall_s": 394.827, "tls_id": "411926137", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1580, "at": "2026-10-26T08:32:23.543+00:00", "wall_s": 394.827, "tls_id": "GS_411926628", "state": "cloud", "error": null}
+{"event": "link", "run_id": "g0-live-000", "sim_time": 1580, "at": "2026-10-26T08:32:23.543+00:00", "wall_s": 394.827, "tls_id": "GS_5778300421", "state": "cloud", "error": null}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1581, "at": "2026-10-26T08:32:23.719+00:00", "wall_s": 395.004, "tls_id": "411926508", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1586, "at": "2026-10-26T08:32:24.969+00:00", "wall_s": 396.253, "tls_id": "411918904", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1586, "at": "2026-10-26T08:32:24.969+00:00", "wall_s": 396.254, "tls_id": "411926137", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1586, "at": "2026-10-26T08:32:24.969+00:00", "wall_s": 396.254, "tls_id": "cluster_12715785163_2664205599", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1589, "at": "2026-10-26T08:32:25.720+00:00", "wall_s": 397.004, "tls_id": "GS_411926628", "program": "rl"}
+{"event": "program", "run_id": "g0-live-000", "sim_time": 1589, "at": "2026-10-26T08:32:25.720+00:00", "wall_s": 397.004, "tls_id": "GS_5778300421", "program": "rl"}
+{"event": "status", "run_id": "g0-live-000", "sim_time": 1620, "at": "2026-10-26T08:32:33.581+00:00", "wall_s": 404.866, "cloud": 48, "fallback": 0, "on_rl": 48, "requests": 5605, "misses": 3715}

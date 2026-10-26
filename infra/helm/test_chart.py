@@ -174,3 +174,83 @@ def test_every_argo_pod_can_report_its_result(kind: list[dict]) -> None:
                for r in rules):  # fmt: skip
             allowed |= {s["name"] for s in binding["subjects"]}
     assert accounts <= allowed
+
+
+# --- milestone 9: the control path in namespace serving (architecture: Đường điều khiển) --------
+
+
+def _env(container: dict) -> dict[str, dict]:
+    return {e["name"]: e for e in container["env"]}
+
+
+def test_policy_service_serves_act_in_serving(kind: list[dict]) -> None:
+    deployment = _find(kind, "Deployment", "policy-service")
+    assert deployment["metadata"]["namespace"] == "serving"
+    pod = deployment["spec"]["template"]["spec"]
+    assert pod["serviceAccountName"] == "policy-service"
+    assert pod["nodeSelector"] == {"intellilight.io/pool": "system"}
+    (init,) = pod["initContainers"]  # the overrides table, so the service itself only reads
+    assert init["command"][-1] == "init-db"
+    (container,) = pod["containers"]
+    assert container["image"] == "intellilight/policy-service:t1"
+    assert container["command"] == ["python", "-m", "intellilight_policy_service", "serve",
+                                    "--port", "8080"]  # fmt: skip
+    assert container["readinessProbe"]["httpGet"]["path"] == "/healthz"
+    env = _env(container)
+    assert env["PGHOST"]["value"] == "postgres.platform.svc.cluster.local"
+    assert env["INTELLILIGHT_EPSILON_LIVE"]["value"] == "0.05"
+    service = _find(kind, "Service", "policy-service")
+    assert service["metadata"]["namespace"] == "serving"
+    assert service["spec"]["ports"][0]["port"] == 8080
+
+
+def test_the_pinned_version_exists_on_kind_only(kind: list[dict]) -> None:
+    """D-043: v1 was rejected, so kind serves it pinned; EKS always follows current.json."""
+    container = _find(kind, "Deployment", "policy-service")["spec"]["template"]["spec"]
+    assert _env(container["containers"][0])["POLICY_MODEL_VERSION"]["value"] == "v1"
+    eks = _render(sets=("lake.url=s3://lake",))
+    container = _find(eks, "Deployment", "policy-service")["spec"]["template"]["spec"]
+    assert "POLICY_MODEL_VERSION" not in _env(container["containers"][0])
+    assert "pinnedVersion" not in (CHART / "values.yaml").read_text().split("policyService:")[1]
+
+
+def test_hpa_on_eks_only(kind: list[dict]) -> None:
+    assert not [d for d in kind if d["kind"] == "HorizontalPodAutoscaler"]
+    eks = _render(sets=("lake.url=s3://lake",))
+    hpa = _find(eks, "HorizontalPodAutoscaler", "policy-service")["spec"]
+    assert (hpa["minReplicas"], hpa["maxReplicas"]) == (1, 8)  # architecture: 1 to 8 replicas
+
+
+def test_live_simulator_asks_the_policy_service(kind: list[dict]) -> None:
+    deployment = _find(kind, "Deployment", "live-simulator")
+    assert deployment["metadata"]["namespace"] == "serving"
+    spec = deployment["spec"]
+    assert spec["replicas"] == 1 and spec["strategy"]["type"] == "Recreate"
+    pod = spec["template"]["spec"]
+    assert pod["serviceAccountName"] == "live-simulator"
+    (container,) = pod["containers"]
+    assert container["image"] == "intellilight/sim-worker:t1"
+    assert container["command"] == [
+        "python",
+        "-m",
+        "intellilight_sim_worker.worker",
+        "live",
+        "--map",
+        "dbp",
+        "--speed",
+        "4",
+    ]  # rounds until stopped
+    env = _env(container)
+    assert env["INTELLILIGHT_POLICY_URL"]["value"] == (
+        "http://policy-service.serving.svc.cluster.local:8080"
+    )
+    assert env["INTELLILIGHT_EPSILON_LIVE"]["value"] == "0.05"  # the same as the service
+    assert env["POD_NAME"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
+    assert "PGHOST" not in env  # Live only writes bronze/live
+
+
+def test_live_runs_at_k_4_at_most(kind: list[dict]) -> None:
+    for docs in (kind, _render(sets=("lake.url=s3://lake",))):
+        command = _find(docs, "Deployment", "live-simulator")["spec"]["template"]["spec"][
+            "containers"][0]["command"]  # fmt: skip
+        assert 0 < float(command[command.index("--speed") + 1]) <= 4
