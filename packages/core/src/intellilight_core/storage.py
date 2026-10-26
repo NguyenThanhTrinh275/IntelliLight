@@ -108,6 +108,13 @@ class LakeLayout:
     def results_csv(self) -> str:
         return join(self.root, "reports", "results.csv")
 
+    def session_metrics(self, started_at: datetime) -> str:
+        """Prometheus series of one AWS session, kept before the cluster goes (D-028)."""
+        if started_at.utcoffset() is None:
+            raise ValueError("started_at must be timezone-aware")
+        stamp = started_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return join(self.root, "reports", "sessions", stamp, "metrics.json")
+
 
 def lake_root_from_env() -> LakeLayout:
     root = os.environ.get(LAKE_URL_ENV)

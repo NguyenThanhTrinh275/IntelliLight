@@ -254,3 +254,89 @@ def test_live_runs_at_k_4_at_most(kind: list[dict]) -> None:
         command = _find(docs, "Deployment", "live-simulator")["spec"]["template"]["spec"][
             "containers"][0]["command"]  # fmt: skip
         assert 0 < float(command[command.index("--speed") + 1]) <= 4
+
+
+# --- EKS (milestone 10): the chart as make aws-up installs it -------------------------------------
+
+REGISTRY = "123456789012.dkr.ecr.us-east-1.amazonaws.com/"
+TERRAFORM_CLUSTER = Path(__file__).parents[1] / "terraform" / "cluster" / "main.tf"
+
+
+@pytest.fixture(scope="module")
+def eks() -> list[dict]:
+    return _render(sets=(f"images.registry={REGISTRY}", "lake.url=s3://intellilight-lake-1"))
+
+
+def _pod_specs(docs: list[dict]) -> list[tuple[str, dict]]:
+    """(namespace, pod spec) of every Deployment, StatefulSet and step of the WorkflowTemplates,
+    Jobs and SparkApplications included, after Argo substitutes its parameters."""
+    out = []
+    for d in docs:
+        if d["kind"] in ("Deployment", "StatefulSet"):
+            out.append((d["metadata"]["namespace"], d["spec"]["template"]["spec"]))
+        if d["kind"] != "WorkflowTemplate":
+            continue
+        namespace = d["metadata"]["namespace"]
+        default_sa = d["spec"].get("serviceAccountName")
+        for t in d["spec"]["templates"]:
+            if "container" in t:
+                sa = t.get("serviceAccountName", default_sa)
+                out.append((namespace, {"serviceAccountName": sa, "containers": [t["container"]]}))
+            manifest = t.get("resource", {}).get("manifest")
+            if not manifest:
+                continue
+            obj = _argo(manifest, **PARAMS)
+            if obj["kind"] == "Job":
+                out.append((obj["metadata"]["namespace"], obj["spec"]["template"]["spec"]))
+            if obj["kind"] == "SparkApplication":
+                for role in ("driver", "executor"):
+                    spec = obj["spec"][role]
+                    out.append((obj["metadata"]["namespace"],
+                                {"serviceAccountName": spec.get("serviceAccount"),
+                                 "containers": [{"image": obj["spec"]["image"],
+                                                 "env": spec.get("env", [])}]}))  # fmt: skip
+    return out
+
+
+def _pod_identity_roles() -> set[tuple[str, str]]:
+    """(namespace, service account) pairs with an IAM role in the cluster stack."""
+    text = TERRAFORM_CLUSTER.read_text()
+    return set(re.findall(r'^\s+([\w-]+)\s+=\s+\{ namespace = "([\w-]+)"', text, re.MULTILINE))
+
+
+def test_eks_images_come_from_ecr(eks: list[dict]) -> None:
+    images = {c["image"] for _, spec in _pod_specs(eks) for c in spec["containers"]}
+    ours = {i for i in images if "intellilight/" in i}
+    assert ours and all(i.startswith(REGISTRY) and i.endswith(":t1") for i in ours)
+
+
+def test_eks_lake_access_is_pod_identity_only(eks: list[dict]) -> None:
+    """No key and no MinIO endpoint on EKS: S3 rights come from the service account's role."""
+    lake_users = 0
+    for _, spec in _pod_specs(eks):
+        for container in spec["containers"]:
+            env = {e["name"]: e for e in container.get("env", [])}
+            assert not {
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY",
+                "FSSPEC_S3_ENDPOINT_URL",
+            } & set(env)
+            if "INTELLILIGHT_LAKE_URL" in env:
+                lake_users += 1
+                assert env["INTELLILIGHT_LAKE_URL"]["value"] == "s3://intellilight-lake-1"
+    assert lake_users >= 8
+
+
+def test_every_lake_user_has_a_pod_identity_role(eks: list[dict]) -> None:
+    roles = {(ns, sa) for sa, ns in _pod_identity_roles()}
+    used = {(ns, spec.get("serviceAccountName")) for ns, spec in _pod_specs(eks)
+            if any("INTELLILIGHT_LAKE_URL" in {e["name"] for e in c.get("env", [])}
+                   for c in spec["containers"])}  # fmt: skip
+    assert used and used <= roles, used - roles
+    assert ("jobs", "spark") in used  # executors too: Spark does not hand its role down
+
+
+def test_only_the_policy_service_role_is_narrowed_to_models() -> None:
+    text = TERRAFORM_CLUSTER.read_text()
+    line = next(s for s in text.splitlines() if s.strip().startswith("policy-service"))
+    assert 'read = ["models/"]' in line and "write = []" in line  # invariant 9

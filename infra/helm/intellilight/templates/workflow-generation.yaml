@@ -242,6 +242,7 @@ spec:
               instances: {{ $gen.spark.executor.instances }}
               cores: {{ $gen.spark.executor.cores }}
               memory: {{ $gen.spark.executor.memory | quote }}
+              serviceAccount: spark  # its EKS Pod Identity role reads and writes the lake
               labels:
                 generation: "{{ $g }}"
                 step: {{ $job }}

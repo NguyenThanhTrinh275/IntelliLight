@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pyarrow as pa
 import pytest
@@ -64,6 +64,10 @@ def test_layout_matches_bucket_layout() -> None:
     )
     assert lake.streaming_checkpoints() == "s3://bucket/checkpoints/streaming"
     assert lake.results_csv() == "s3://bucket/reports/results.csv"
+    started = datetime(2026, 10, 27, 15, 4, 5, tzinfo=timezone(timedelta(hours=7)))
+    assert lake.session_metrics(started) == (
+        "s3://bucket/reports/sessions/2026-10-27T08:04:05Z/metrics.json"
+    )
 
 
 def test_layout_rejects_bad_names() -> None:
@@ -78,6 +82,8 @@ def test_layout_rejects_bad_names() -> None:
         lake.history_pointer(datetime(2026, 11, 20, 8, 30, 5))
     with pytest.raises(ValueError):
         lake.model_dir("latest")
+    with pytest.raises(ValueError):
+        lake.session_metrics(datetime(2026, 10, 27, 8, 4, 5))
     with pytest.raises(ValueError):
         LakeLayout("bucket/no-scheme")
 

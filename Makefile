@@ -1,6 +1,7 @@
 .PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
-	images local-up local-down gen rollback live-fault live-logs
+	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
+	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -137,3 +138,41 @@ aws-smoke-up:
 
 aws-smoke-down:
 	terraform -chdir=infra/terraform/smoke destroy
+
+# Milestone 10 (cột mốc 2): the same loop on EKS. aws-bootstrap and aws-data run once (state bucket;
+# lake, ECR, budget alerts to BUDGET_EMAIL, never committed). Each session: images-push, aws-up,
+# aws-gen, then aws-down (D-028), which exports the metrics, destroys platform and cluster and
+# checks for leftovers. The cluster bills from aws-up to aws-down: ask before running them.
+EKS_CONTEXT ?= intellilight-eks
+AWS_REPORT ?= experiments/m10_aws/$(MAP)
+BUDGET_EMAIL ?=
+aws-bootstrap:
+	terraform -chdir=infra/terraform/bootstrap init -input=false
+	terraform -chdir=infra/terraform/bootstrap apply -input=false -auto-approve
+
+aws-data:
+	@test -n "$(BUDGET_EMAIL)" || (echo "usage: make aws-data BUDGET_EMAIL=<address>"; exit 1)
+	TF_VAR_budget_email=$(BUDGET_EMAIL) infra/aws/tf.sh data apply -input=false -auto-approve
+
+images-push: images
+	IMAGE_TAG=$(IMAGE_TAG) infra/aws/push.sh
+
+aws-up:
+	IMAGE_TAG=$(IMAGE_TAG) CLUSTER=$(CLUSTER) EKS_CONTEXT=$(EKS_CONTEXT) \
+		TIMINGS=$(AWS_REPORT)/timings.json infra/aws/up.sh
+
+aws-gen:
+	$(MAKE) gen KUBE_CONTEXT=$(EKS_CONTEXT) COLLECT_RUNS=16 SUMMARY=$(AWS_REPORT)/g$(G).json
+
+export-metrics:
+	INTELLILIGHT_LAKE_URL=$$(infra/aws/tf.sh data output -raw lake_url) uv run python \
+		infra/aws/export_metrics.py --context $(EKS_CONTEXT) --summary $(AWS_REPORT)/session.json
+
+aws-down:
+	CLUSTER=$(CLUSTER) EKS_CONTEXT=$(EKS_CONTEXT) SUMMARY_DIR=$(AWS_REPORT) infra/aws/down.sh
+
+aws-leftovers:
+	uv run python infra/aws/leftovers.py --cluster $(CLUSTER) --json $(AWS_REPORT)/leftovers.json
+
+aws-report:
+	uv run python infra/aws/report.py --dir $(AWS_REPORT) --map $(MAP) --image $(IMAGE_TAG)
