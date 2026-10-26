@@ -274,11 +274,12 @@ models/history/<promoted_at>.json
 checkpoints/streaming/
 reports/results.csv
 reports/sessions/<start>/metrics.json  (số liệu Prometheus của một buổi trên AWS, D-028, D-045)
+gold/live_rounds/generation=<g>/rounds.json  (vòng Live đã vào transitions của thế hệ g, D-046)
 ```
 
 ### Postgres
 
-Postgres chỉ giữ siêu dữ liệu và bảng nhỏ cho web: `generations`, `runs`, `models` (trạng thái candidate, current, rejected, retired), `promotions` (gồm cả các lần rollback kèm lý do; cột ở glossary 11.4), `kpi_summary`, `hotspot_summary`, `overrides` (`tls_id`, `reason`, `until`, `until_sim_time`), và `live_congestion`, `alerts` của streaming. Bucket là nguồn sự thật duy nhất; mất Postgres thì một job sync dựng lại từ bucket. Từ mốc 8 có `models` và `promotions`: Trainer và Promoter ghi bucket trước rồi cập nhật hai bảng theo cách idempotent, nên chạy lại một bước sẽ bù dòng còn thiếu (D-042). Các bảng còn lại làm cùng mốc dùng chúng (9, 11, 12).
+Postgres chỉ giữ siêu dữ liệu và bảng nhỏ cho web: `generations`, `runs`, `models` (trạng thái candidate, current, rejected, retired), `promotions` (gồm cả các lần rollback kèm lý do; cột ở glossary 11.4), `kpi_summary`, `hotspot_summary`, `overrides` (`tls_id`, `reason`, `until`, `until_sim_time`), và `live_congestion`, `alerts` của streaming. Bucket là nguồn sự thật duy nhất; mất Postgres thì một job sync dựng lại từ bucket. Từ mốc 8 có `models` và `promotions`: Trainer và Promoter ghi bucket trước rồi cập nhật hai bảng theo cách idempotent, nên chạy lại một bước sẽ bù dòng còn thiếu (D-042). Mốc 11 thêm `generations`, `runs`, `kpi_summary`, `hotspot_summary` (bước `sync` cuối workflow dựng lại từ gold của thế hệ) và `live_state` (Live ghi mỗi đèn một dòng); mọi bảng định nghĩa ở `intellilight_core.webdb` (D-046). `live_congestion`, `alerts` làm ở mốc 12.
 
 ## Từ log đến bài học
 
@@ -556,7 +557,7 @@ Nếu model cũ luôn chọn cùng một hành động cho cùng tình huống, 
 
 1. **Khám phá an toàn ở Policy Service.** Với xác suất ε\_live = 0,05, đổi sang hành động còn lại, chỉ khi đèn đã qua min green và chưa tới max green, không bao giờ trên đèn đang bị ghi đè. Tắt được bằng cấu hình.
 2. **Ghi xác suất chọn.** Mỗi dòng `signal_decision` của live có `prob`, để sau này hiệu chỉnh thống kê cho phần dữ liệu do khám phá tạo ra.
-3. **Đưa log live vào ETL.** Job `etl` đọc `bronze/live/` từ lần thăng cấp trước và gộp vào `transitions`, gắn cột nguồn `live`.
+3. **Đưa log live vào ETL.** Job `etl` đọc mọi vòng Live đã xong trong `bronze/live/` mà chưa thế hệ nào lấy và gộp vào `transitions`, gắn cột nguồn `live`; mỗi vòng thuộc đúng một thế hệ, ghi ở `gold/live_rounds/generation=<g>/rounds.json`, để Trainer không học một vòng hai lần (D-046).
 4. **Ước lượng ngoài chính sách.** Trước kỳ thi, ước tính giá trị của ứng viên trên log live bằng Fitted Q Evaluation, cùng mã với Trainer (D-017). Con số này đặt cạnh kết quả kỳ thi để so độ khớp, không thay kỳ thi. FQE cho giá trị theo đơn vị reward, nên nó được so với **return có chiết khấu thực nghiệm** của ứng viên trong kỳ thi, không so với thời gian chờ (D-024). `run_kpi.discounted_return` là trung bình, trên mọi điểm quyết định trong khoảng đo của run, của return có chiết khấu còn lại tính từ điểm đó theo D-015; bỏ các điểm cách cuối run dưới 300 giây vì return bị cắt (γ^60 ≈ 0,002). FQE báo giá trị trung bình theo cùng định nghĩa. Trainer không đọc log kỳ thi (kiểm bằng test).
 
 ### Ánh xạ ra triển khai thật
@@ -931,13 +932,12 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-045); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-046); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
 | Ngưỡng điều kiện 4 (200 xe, 1,2 lần, tối đa 1 ô) | Thế hệ 1 của `make loop`: 51 ô vượt 1,2 lần native, phần lớn là ô native có trễ trung vị khoảng 3 giây còn v1 khoảng 10–17 giây; tỷ lệ trên trung vị nhỏ rất khắt khe. Cân nhắc thêm sàn tuyệt đối (ví dụ vượt cả 1,2 lần lẫn 5 giây). Chốt trước mốc 13 bằng lý do, không chỉnh theo kết quả của một ứng viên (D-041) | Người 4 | Trước mốc 13 |
 | Số kịch bản vòng loại (seed 4001–4999) | D-038 hẹn chốt ở mốc 6 nhưng chưa chốt; `make loop` dùng K = 1 nên chưa cần. Chốt bằng thời gian chạy K = 4 ứng viên trên EKS (D-041); mốc 10 chỉ chạy thế hệ 0 nên dời (D-045) | Người 4, 5 | Mốc 13 |
 | Bộ phân tích HTTP của Policy Service | Mỗi request tốn khoảng 1,5 ms phía máy chủ, phần lớn là `h11` thuần Python của uvicorn; đợt 48 request của Live chậm nhất 185 ms trên laptop, sát hạn 200 ms (D-043). Nếu E2 cho thấy một bản sao phục vụ ít đèn hơn mục tiêu, cân nhắc `uvicorn[standard]` (`httptools`, `uvloop`; phải duyệt thư viện) trước khi tăng bản sao | Người 6 | Mốc 10 (E2) |
-| Log live chạy bằng phiên bản ghim có vào `transitions` không | Trên kind, Live chạy v1 ghim bằng `POLICY_MODEL_VERSION` khi native đang phục vụ (D-043); `run_id` của các vòng này mang g = 0 nhưng `model_version` = v1. Khi `etl` đọc `bronze/live/` ở mốc 11, quyết định lọc các vòng mà `model_version` khác model current lúc vòng chạy, hoặc chỉ dùng chúng với cột `source = live` cho E8b | Người 4, 6 | Mốc 11 |
 
-Đóng ở mốc 10: s3a lấy quyền từ EKS Pod Identity với `aws-java-sdk-bundle` 1.12.797 (D-045). Đóng trước mốc 10: không bật mô hình làn con cho xe máy và giữ hồ sơ nhu cầu tự dựng (D-044). Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).
+Đóng ở mốc 11: log Live của phiên bản ghim vào `transitions` như mọi log Live, có `source` và `model_version` để lọc (D-046). Đóng ở mốc 10: s3a lấy quyền từ EKS Pod Identity với `aws-java-sdk-bundle` 1.12.797 (D-045). Đóng trước mốc 10: không bật mô hình làn con cho xe máy và giữ hồ sơ nhu cầu tự dựng (D-044). Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).

@@ -194,6 +194,19 @@ make aws-smoke-down   # xóa hết; kiểm lại trên console không còn cụm
 
 Stack `smoke` dùng default VPC và giữ state trên máy (`infra/terraform/smoke/terraform.tfstate`, không đưa vào git); đừng xóa thư mục này trước khi chạy `make aws-smoke-down`.
 
+## Web và nối Live với vòng học (mốc 11)
+
+Sau `make local-up` (6 image, có Backend và Web):
+
+```bash
+make ui                    # Web ở http://localhost:8088: màn Live (bản đồ 48 đèn) và màn Thế hệ
+make ui-password           # mật khẩu người trực, cần khi chạy thế hệ, ghi đè hay tắt Policy Service
+make m11-live              # khoảng 1,5 giờ: log Live vào transitions, FQE cạnh kỳ thi → experiments/m11_live/dbp/
+make e8b                   # khoảng 3 giờ, không cần cụm: thí nghiệm E8b → experiments/e8b/dbp/report.md
+```
+
+Trên màn Live, bấm một đèn để ghi đè về native trong vài phút (phải ghi lý do); "Tắt Policy Service" là demo chịu lỗi: các đèn chuyển FALLBACK rồi tự về CLOUD khi bật lại.
+
 ## Chạy trên AWS (mốc 10)
 
 **Tốn tiền từ `make aws-up` đến khi `make aws-down` xong** (khoảng $0,43 mỗi giờ cụm, cộng máy Spot). Đăng nhập trước bằng `aws login` trong terminal.

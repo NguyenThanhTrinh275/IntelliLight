@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-045 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-046 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -935,7 +935,8 @@ Các bảng gold khác do Spark `analytics` tạo từ các run thi của thế 
 | `node_delay` | Một ô (vai trò × đèn × hướng vào) | Độ trễ khi qua hướng vào của ngã tư, tính từ `probe` |
 | `promotion_decision` | Một ứng viên (một thế hệ) | Kết quả bốn điều kiện thăng cấp |
 | `generation_summary` | Một thế hệ | Model phục vụ sau quyết định so với native; vẽ đường cong học |
-| `tls_hotspot` | Đèn × khung 5 phút × chính sách | Bản đồ nhiệt; làm ở mốc 11 |
+| `tls_hotspot` | Vai trò × đèn × khung 5 phút | Bản đồ nhiệt (mốc 11): `role`, `tls_id`, `window_start` (đầu khung, bội 300 giây trong khoảng đo), `mean_queue_ratio` (các làn vào), `n_samples` |
+| `ope_compare` | Một ứng viên | FQE trên log Live cạnh kỳ thi (mốc 11, D-024): `fqe_value` (null khi chưa có bài học Live), `fqe_lessons`, `exam_discounted_return`, `exam_runs`, `gap` = FQE − kỳ thi |
 
 **Xe KPI:** xe có giờ xuất phát dự kiến trong [900, 4500). Giờ dự kiến = `depart` − `depart_delay`; xe chưa chen được vào mạng thì dùng lúc dừng run thay cho `depart` (D-018).
 
@@ -966,7 +967,8 @@ Các bảng gold khác do Spark `analytics` tạo từ các run thi của thế 
 | `run_kpi` | Một run | KPI: thời gian đi (trung bình, p95), thời gian chờ W, time loss, tỷ lệ đến đích, số teleport, tỷ lệ hàng chờ, tỷ lệ lệnh bị từ chối, `discounted_return` (return có chiết khấu trung bình, để so với FQE; D-024) |
 | `policy_compare` | Một cặp chính sách × mức lưu lượng | So ứng viên với model hiện tại và với native bằng log tỷ lệ thời gian chờ, kèm khoảng tin cậy (mục 12) |
 | `node_delay` | Một ô (đèn × hướng vào × chính sách) | Độ trễ khi qua từng ngã tư, tính từ `probe` |
-| `tls_hotspot` | Đèn × khung 5 phút × chính sách | Hàng chờ trung bình, cho bản đồ nhiệt |
+| `tls_hotspot` | Vai trò × đèn × khung 5 phút | Hàng chờ trung bình, cho bản đồ nhiệt |
+| `ope_compare` | Một ứng viên | FQE trên log Live cạnh return có chiết khấu của kỳ thi |
 | `promotion_decision` | Một ứng viên | Kết quả bốn điều kiện thăng cấp |
 | `generation_summary` | Một thế hệ | Model hiện tại so với native, có thăng cấp không; vẽ đường cong học |
 
@@ -1121,6 +1123,7 @@ models/current.json
 models/history/<promoted_at>.json   bản current.json cũ, giữ lại trước mỗi lần thăng cấp
 reports/results.csv
 reports/sessions/<start>/metrics.json   số liệu Prometheus của một buổi trên AWS, ghi trước khi xóa cụm (D-045)
+gold/live_rounds/generation=<g>/rounds.json   các vòng Live đã vào transitions của thế hệ g; mỗi vòng thuộc đúng một thế hệ (D-046)
 ```
 
 | Ký hiệu | Nghĩa |
@@ -1143,6 +1146,18 @@ Bucket là nguồn sự thật; hai bảng này theo sau nó và dựng lại đ
 | --- | --- | --- |
 | `models` | `version` (khóa), `generation`, `algo`, `status`, `created_at`, `updated_at` | Một dòng mỗi phiên bản đã huấn luyện. `status`: `candidate` (vừa học), `current` (đang được `current.json` trỏ tới), `rejected` (trượt kỳ thi), `retired` (từng là current, đã bị thay) |
 | `promotions` | `id`, `kind`, `version`, `generation`, `previous_version`, `reason`, `promoted_at` | Một dòng mỗi lần ghi `current.json`. `kind` là `promote` (qua kỳ thi) hoặc `rollback` (quay lui, bắt buộc có `reason`); `previous_version` null khi trước đó native phục vụ; `generation` và `promoted_at` đúng như con trỏ đã ghi. Duy nhất theo (`version`, `promoted_at`) |
+
+### 11.5. Postgres của web (mốc 11, D-046)
+
+Định nghĩa ở `intellilight_core.webdb`. Bước `sync` (image `trainer`) xóa rồi ghi lại bốn bảng đầu của một thế hệ từ gold của nó; Live ghi `live_state`; Backend ghi `overrides`, Policy Service đọc.
+
+| Bảng | Cột | Nghĩa |
+| --- | --- | --- |
+| `generations` | `generation` (khóa), `candidate_version`, `promoted`, `previous_version`, `current_version`, `vs_native_pct_change`, `vs_native_ci_low`, `vs_native_ci_high`, `wait_ci_high`, `n_bad_cells`, `fqe_value`, `exam_discounted_return`, `synced_at` | Một dòng mỗi thế hệ đã thi: quyết định, điểm của đường cong học, FQE cạnh kỳ thi |
+| `runs` | `run_id` (khóa), `generation`, `role`, `policy`, `model_version`, `scenario_id`, `demand`, `mean_wait_s`, `arrival_rate`, `n_teleports` | Một dòng mỗi run thi |
+| `kpi_summary` | `generation`, `role`, `demand` (thêm `all`), `n_runs`, `mean_wait_s`, `mean_travel_time_s`, `arrival_rate`, `n_teleports`, `mean_queue_ratio` | KPI trung bình theo vai trò và mức |
+| `hotspot_summary` | `generation`, `role`, `tls_id`, `window_start`, `mean_queue_ratio` | Bản đồ nhiệt, từ gold `tls_hotspot` |
+| `live_state` | `tls_id` (khóa), `run_id`, `sim_time`, `link` (`cloud`, `fallback`, `native`), `program` (`rl`, `native`), `mode`, `model_version`, `queue_ratio`, `updated_at` | Trạng thái mới nhất của mỗi đèn trong vòng Live, ghi mỗi 10 giây mô phỏng; `link` = `native` là đèn gán native, không bao giờ hỏi |
 
 ---
 
