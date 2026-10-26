@@ -35,7 +35,7 @@ done
 registry=$("$HERE/tf.sh" data output -raw registry)
 lake_url=$("$HERE/tf.sh" data output -raw lake_url)
 helm upgrade --install intellilight "$ROOT/infra/helm/intellilight" --kube-context "$EKS_CONTEXT" \
-  -n platform --set "images.registry=$registry" --set "images.tag=$IMAGE_TAG" \
+  -n platform --set "images.registry=$registry" --set-string "images.tag=$IMAGE_TAG" \
   --set "lake.url=$lake_url" --wait --timeout 15m
 k -n platform rollout status statefulset/postgres --timeout 5m
 k -n serving rollout status deployment/policy-service --timeout 5m

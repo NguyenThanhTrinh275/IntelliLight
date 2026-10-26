@@ -9,7 +9,8 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- define "intellilight.image" -}}
 {{- $root := index . 0 -}}
 {{- $name := index $root.Values.images (index . 1) -}}
-{{- printf "%s%s:%s" $root.Values.images.registry $name (required "images.tag is required" $root.Values.images.tag) -}}
+{{- /* toString: helm --set reads an all-digit commit such as 8344753 as a number */ -}}
+{{- printf "%s%s:%s" $root.Values.images.registry $name (toString (required "images.tag is required" $root.Values.images.tag)) -}}
 {{- end }}
 
 {{/* Lake access of every step: the fsspec URL, the S3-compatible endpoint shared by s3fs and

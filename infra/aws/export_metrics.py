@@ -153,7 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     paths = save(result, args.reports, lake_root_from_env())
     if args.summary:
         args.summary.parent.mkdir(parents=True, exist_ok=True)
-        body = {"window": result["window"], "pools": result["pools"], "lake": paths["lake"]}
+        # the path inside the lake only: the bucket name carries the account id
+        in_lake = paths["lake"].split("/", 3)[3]
+        body = {"window": result["window"], "pools": result["pools"], "lake_path": in_lake}
         args.summary.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result["pools"], indent=2))
     print(f"wrote {paths['local']} and {paths['lake']}")

@@ -340,3 +340,13 @@ def test_only_the_policy_service_role_is_narrowed_to_models() -> None:
     text = TERRAFORM_CLUSTER.read_text()
     line = next(s for s in text.splitlines() if s.strip().startswith("policy-service"))
     assert 'read = ["models/"]' in line and "write = []" in line  # invariant 9
+
+
+def test_an_all_digit_commit_is_still_a_tag() -> None:
+    """A short commit like 8344753 must not turn into a number (milestone 10)."""
+    for flag in ("--set", "--set-string"):
+        args = ["helm", "template", "il", str(CHART), flag, "images.tag=8344753",
+                "--set", "lake.url=s3://lake"]  # fmt: skip
+        out = subprocess.run(args, check=True, capture_output=True, text=True).stdout
+        assert "%!" not in out
+        assert "intellilight/policy-service:8344753" in out

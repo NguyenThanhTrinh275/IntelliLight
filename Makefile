@@ -165,6 +165,7 @@ aws-gen:
 	$(MAKE) gen KUBE_CONTEXT=$(EKS_CONTEXT) COLLECT_RUNS=16 SUMMARY=$(AWS_REPORT)/g$(G).json
 
 export-metrics:
+	eval "$$(aws configure export-credentials --format env)" && \
 	INTELLILIGHT_LAKE_URL=$$(infra/aws/tf.sh data output -raw lake_url) uv run python \
 		infra/aws/export_metrics.py --context $(EKS_CONTEXT) --summary $(AWS_REPORT)/session.json
 

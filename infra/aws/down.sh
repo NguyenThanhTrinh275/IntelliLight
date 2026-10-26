@@ -40,8 +40,12 @@ if aws eks describe-cluster --region "$REGION" --name "$CLUSTER" >/dev/null 2>&1
   since=$(aws eks describe-cluster --region "$REGION" --name "$CLUSTER" \
     --query cluster.createdAt --output text)
   lake_url=$("$HERE/tf.sh" data output -raw lake_url)
-  if ! INTELLILIGHT_LAKE_URL=$lake_url uv run python "$HERE/export_metrics.py" \
-      --context "$EKS_CONTEXT" --since "$since" --summary "$SUMMARY_DIR/session.json"; then
+  # s3fs cannot read an `aws login` session; the CLI hands it short-lived keys in the
+  # environment of this one command (a subshell), never on disk (invariant 10). Left in the
+  # script's environment they expire during terraform destroy.
+  if ! (eval "$(aws configure export-credentials --format env)"
+        INTELLILIGHT_LAKE_URL=$lake_url uv run python "$HERE/export_metrics.py" \
+          --context "$EKS_CONTEXT" --since "$since" --summary "$SUMMARY_DIR/session.json"); then
     [ "$SKIP_EXPORT" = 1 ] || { echo "export failed; rerun, or SKIP_EXPORT=1 to go on" >&2; exit 1; }
   fi
 
