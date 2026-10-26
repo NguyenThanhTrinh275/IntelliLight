@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-042 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-044 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -509,7 +509,7 @@ Vì worker chỉ hỏi chính sách ở điểm quyết định, mà ở đó c�
 | `mode` | Ai quyết | `action_requested` | `prob` |
 | --- | --- | --- | --- |
 | `model` | Model RL (có thể có khám phá ε) | Có, trừ mốc bị ép | 1 − ε/2 hoặc ε/2; ở Live 1 − ε\_live hoặc ε\_live (`explore`); 1,0 ở mốc bị ép |
-| `random` | Chính sách ngẫu nhiên của thế hệ 0 | Có, trừ mốc bị ép | 0,3 (NEXT) hoặc 0,7 (KEEP); 1,0 ở mốc bị ép |
+| `random` | Chính sách ngẫu nhiên của thế hệ 0 | Có, trừ mốc bị ép | 0,5 cho NEXT hoặc KEEP (`random_next_prob`, D-039); 1,0 ở mốc bị ép |
 | `native` | Chương trình gốc | null | 1,0 |
 | `fallback` | Không có trả lời của Policy Service: hành động mặc định ở `rl`, hoặc chương trình gốc ở FALLBACK (chỉ ở Live) | null | 1,0 |
 | `override` | Chương trình gốc, do người trực ghi đè | null | 1,0 |
