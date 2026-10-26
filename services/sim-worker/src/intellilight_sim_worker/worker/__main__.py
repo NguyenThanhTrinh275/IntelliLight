@@ -9,6 +9,7 @@
     python -m intellilight_sim_worker.worker exam    --generation 1 --map dbp
     python -m intellilight_sim_worker.worker local   --generation 1 --stage eval
     python -m intellilight_sim_worker.worker plan-collect --generation 1 --map dbp
+    python -m intellilight_sim_worker.worker live    --map dbp --speed 4 [--rounds 1]
 
 `run` executes one manifest entry (index from JOB_COMPLETION_INDEX on Kubernetes); with --stage,
 the index counts the entries of that stage only, so each stage's Indexed Job has pods 0..n-1.
@@ -21,13 +22,18 @@ native, and native on the 24 exam scenarios) to its manifest and builds those sc
 native and random pairs while native serves, D-042; generation 0 gets the plan0 manifest).
 The planning commands write the number of runs of their stage to --count-file for the workflow.
 `local` runs the entries of a manifest, optionally of one stage, in parallel processes on this
-machine, as the Indexed Job does on Kubernetes. The lake root comes from INTELLILIGHT_LAKE_URL.
+machine, as the Indexed Job does on Kubernetes. `live` runs Live Simulator rounds against the
+Policy Service at --policy-url (default INTELLILIGHT_POLICY_URL), k = --speed times faster than
+real time, until --rounds are done (0: forever, as the Deployment does), printing its events as
+JSON lines; epsilon_live of run_meta comes from INTELLILIGHT_EPSILON_LIVE, as for the Policy
+Service. The lake root comes from INTELLILIGHT_LAKE_URL.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
@@ -35,6 +41,7 @@ from pathlib import Path
 
 from fsspec.core import url_to_fs
 
+from intellilight_core.config import CONFIG
 from intellilight_core.ids import (
     Demand,
     Stage,
@@ -45,6 +52,8 @@ from intellilight_core.ids import (
 from intellilight_core.model import METADATA_FILE, read_current
 from intellilight_core.storage import LakeLayout, join, lake_root_from_env
 
+from ..live.remote import RemotePolicy
+from ..live.simulate import LiveSummary, Pacer, run_round
 from ..scenario.builder import ensure_scenario, load_map
 from .manifest import (
     Manifest,
@@ -62,6 +71,8 @@ from .report import MEASURE_PLAN, render_report
 from .run import RunSummary, run_entry
 
 LATERAL_ARG = "--lateral-resolution"
+POLICY_URL_ENV = "INTELLILIGHT_POLICY_URL"
+EPSILON_LIVE_ENV = "INTELLILIGHT_EPSILON_LIVE"  # shared with the Policy Service
 
 
 def native_entry(
@@ -164,6 +175,24 @@ def plan_collect_runs(
     return manifest
 
 
+def live_rounds(lake: LakeLayout, spec, net_path: Path, args: argparse.Namespace) -> None:
+    if not args.policy_url:
+        raise SystemExit(f"set --policy-url or {POLICY_URL_ENV}")
+    pacer = Pacer(args.speed)
+    epsilon = float(os.environ.get(EPSILON_LIVE_ENV) or CONFIG.epsilon_live)
+    remote = RemotePolicy(args.policy_url)
+    try:
+        done = 0
+        while args.rounds == 0 or done < args.rounds:
+            with tempfile.TemporaryDirectory() as tmp:
+                summary: LiveSummary = run_round(lake, spec, net_path, args.mix, remote, Path(tmp),
+                                                 epsilon=epsilon, pacer=pacer)  # fmt: skip
+            print(json.dumps({"event": "summary", **summary.model_dump(mode="json")}), flush=True)
+            done += 1
+    finally:
+        remote.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m intellilight_sim_worker.worker")
     parser.add_argument("--maps", type=Path, default=Path("scenarios"), help="repo scenarios/")
@@ -201,6 +230,12 @@ def main(argv: list[str] | None = None) -> int:
     plan_collect.add_argument("--runs", type=int, default=12)
     plan_collect.add_argument("--mix", default="hcm")
     plan_collect.add_argument("--count-file", type=Path, help="write the number of runs here")
+    live = sub.add_parser("live", help="Live Simulator rounds against the Policy Service")
+    live.add_argument("--map", required=True)
+    live.add_argument("--mix", default="hcm")
+    live.add_argument("--policy-url", default=os.environ.get(POLICY_URL_ENV))
+    live.add_argument("--speed", type=float, default=1.0, help="k <= 4 (D-020)")
+    live.add_argument("--rounds", type=int, default=0, help="0: until stopped")
     measure = sub.add_parser("measure", help="milestone 3 measurement runs and report")
     measure.add_argument("--map", required=True)
     measure.add_argument("--mix", default="hcm")
@@ -235,6 +270,9 @@ def main(argv: list[str] | None = None) -> int:
                                      net_path)  # fmt: skip
         print(lake.manifest(args.generation))
         _write_count(args.count_file, manifest, Stage.COLLECT)
+        return 0
+    if args.command == "live":
+        live_rounds(lake, spec, net_path, args)
         return 0
     if args.command in ("native", "random"):
         ensure_scenario(spec, net_path, args.demand, args.mix, args.seed, lake)

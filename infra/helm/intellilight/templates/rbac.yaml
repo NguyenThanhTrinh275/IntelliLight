@@ -9,6 +9,15 @@ metadata:
   namespace: {{ $.Values.namespaces.jobs }}
   labels: {{- include "intellilight.labels" $ | nindent 4 }}
 {{- end }}
+{{- range $name := list "policy-service" "live-simulator" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Values.namespaces.serving }}
+  labels: {{- include "intellilight.labels" $ | nindent 4 }}
+{{- end }}
 ---
 # The generation workflow creates the Indexed Jobs and SparkApplications of its steps and waits
 # on them.

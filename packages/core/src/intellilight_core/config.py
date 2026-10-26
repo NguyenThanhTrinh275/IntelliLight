@@ -38,6 +38,14 @@ class CoreConfig(BaseModel):
     # Collection run i of generation g uses route_seed = sumo_seed = 100 g + i + 1 (D-042)
     collect_seed_block: int = 100
 
+    # Control path (architecture: Đường điều khiển, Live Simulator; D-020, D-026)
+    act_timeout_s: float = 0.2  # real time a light waits for POST /v1/act
+    fallback_after_failures: int = 3  # misses in a row that put a light in FALLBACK
+    recover_after_successes: int = 5  # answers in a row that bring it back to CLOUD
+    live_speedup_max: float = 4.0  # k: simulated seconds per real second in Live
+    model_reload_s: float = 10.0  # Policy Service rereads models/current.json
+    overrides_reload_s: float = 2.0  # Policy Service rereads the overrides table
+
     # Trainer (architecture: Thiết kế RL; starting point, D-017)
     train_generations: int = 3  # transitions of the last 3 collection generations
     hidden_units: int = 128  # MLP (5 * P_max + 3) -> 128 -> 128 -> 2, ReLU
@@ -71,6 +79,11 @@ class CoreConfig(BaseModel):
         return self.min_green_s + self.decision_period_s
 
     @property
+    def max_apply_delay_s(self) -> float:
+        """Simulated seconds between a request and its answer at most, at the top speed k."""
+        return self.act_timeout_s * self.live_speedup_max
+
+    @property
     def measure_window(self) -> tuple[int, int]:
         """[start, end) of the measured window in sim seconds, as for KPI departures (D-018)."""
         return self.warmup_s, self.warmup_s + self.measure_s
@@ -83,6 +96,11 @@ class CoreConfig(BaseModel):
             raise ValueError("require 0 < min_green_s <= max_green_s")
         if not 0 < self.gamma < 1:
             raise ValueError("gamma must be in (0, 1)")
+        # Live waits for the answers of a grid point before its next SUMO step (D-020, D-043)
+        if not 0 < self.max_apply_delay_s < 1:
+            raise ValueError(
+                "act_timeout_s x live_speedup_max must stay below one simulated second"
+            )
         return self
 
 

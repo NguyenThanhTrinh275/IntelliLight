@@ -4,6 +4,7 @@
 namespaces:
   platform: platform  # Postgres (and later Backend, Web), Argo
   jobs: jobs          # Simulation Worker, Spark batch, Trainer, Promoter
+  serving: serving    # Policy Service, Live Simulator
 
 images:
   registry: ""        # e.g. <account>.dkr.ecr.us-east-1.amazonaws.com/ ; empty: local images
@@ -12,12 +13,14 @@ images:
   simWorker: intellilight/sim-worker
   sparkJobs: intellilight/spark-jobs
   trainer: intellilight/trainer
+  policyService: intellilight/policy-service
 
 lake:
   url: ""             # required: s3://<bucket> (invariant 7)
   s3Endpoint: ""      # S3-compatible store (MinIO on kind); empty on AWS
   region: us-east-1
-  # Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the jobs namespace (kind only);
+  # Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the jobs and serving namespaces
+  # (kind only);
   # empty on EKS, where EKS Pod Identity gives each service account its role
   credentialsSecret: ""
 
@@ -25,7 +28,7 @@ postgres:
   image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
   database: intellilight
   user: intellilight
-  # Secret with key `password`, in both the platform and the jobs namespace
+  # Secret with key `password`, in the platform, jobs and serving namespaces
   passwordSecret: postgres-credentials
   storage: 2Gi
   storageClassName: ""  # cluster default
@@ -68,3 +71,24 @@ generation:
     shufflePartitions: 16
     driver: {cores: 1, memory: 2g}
     executor: {instances: 2, cores: 2, memory: 3g}  # 2 vCPU per executor (architecture)
+
+# Control path (milestone 9; architecture: Đường điều khiển). The service follows
+# models/current.json; only values-kind.yaml may pin a version (D-043).
+epsilonLive: 0.05     # safe exploration of the Policy Service; 0 turns it off
+policyService:
+  port: 8080
+  replicas: 1
+  hpa:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 8
+    cpuUtilization: 70
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {memory: 512Mi}
+live:
+  map: dbp
+  speed: 4            # k <= 4 (D-020)
+  resources:
+    requests: {cpu: "1", memory: 1Gi}
+    limits: {memory: 3Gi}

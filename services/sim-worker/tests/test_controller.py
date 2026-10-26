@@ -54,6 +54,7 @@ class FakeTrafficLight:
         self.phase = 0
         self.time = 0.0
         self.start = -spent
+        self.duration: float | None = None  # set by setPhaseDuration until the phase ends
 
     def _check(self, tls_id: str) -> None:
         assert tls_id == self.tls_id
@@ -61,9 +62,9 @@ class FakeTrafficLight:
     def advance(self, t: float) -> None:
         self.time = t
         phases = self.logics[self.program].phases
-        while self.time - self.start > phases[self.phase].duration:
-            self.start += phases[self.phase].duration
-            self.phase = (self.phase + 1) % len(phases)
+        while self.time - self.start > (self.duration or phases[self.phase].duration):
+            self.start += self.duration or phases[self.phase].duration
+            self.phase, self.duration = (self.phase + 1) % len(phases), None
 
     def getAllProgramLogics(self, tls_id: str) -> list[FakeLogic]:  # noqa: N802
         self._check(tls_id)
@@ -88,10 +89,19 @@ class FakeTrafficLight:
         self._check(tls_id)
         self.phase = index
         self.start = self.time
+        self.duration = None
+
+    def setPhaseDuration(self, tls_id: str, duration: float) -> None:  # noqa: N802
+        self._check(tls_id)
+        self.duration = self.time - self.start + duration
 
     def getSpentDuration(self, tls_id: str) -> float:  # noqa: N802
         self._check(tls_id)
         return self.time - self.start
+
+    def setProgram(self, tls_id: str, program: str) -> None:  # noqa: N802
+        self._check(tls_id)
+        self.program = program  # SUMO keeps the phase index; the caller restarts it
 
 
 def native_phases(n_green: int, all_red: bool = True) -> list[FakePhase]:
@@ -260,6 +270,91 @@ def test_fake_timeline(n_green: int, all_red: bool, choice: Action, low: int, hi
     assert all(low <= g <= high for g in greens), greens
 
 
+# --- Live: back to native and back to rl at a green boundary (D-020, D-043) ---------------------
+
+
+def _installed(n_green: int = 2) -> tuple[FakeTrafficLight, SignalController]:
+    phases = native_phases(n_green)
+    tl = FakeTrafficLight("T", phases)
+    controller = SignalController(tl, "T", green_phases([p.state for p in phases]))
+    controller.install()
+    return tl, controller
+
+
+def test_switches_need_a_green_boundary() -> None:
+    # The boundary is the last second of the transition before a green: switching there starts
+    # the next green in the other program, without cutting a yellow or lengthening a green
+    tl, controller = _installed()
+    assert controller.on_rl and controller.native_program == "0"
+    tl.advance(20)
+    assert not controller.at_green_boundary()
+    with pytest.raises(RuntimeError, match="green boundary"):
+        controller.to_native()
+    controller.apply(controller.green(), Action.NEXT)
+    tl.advance(23)  # the last second of yellow, but all-red follows
+    assert not controller.at_green_boundary()
+    tl.advance(24)
+    assert not controller.at_green_boundary()
+    tl.advance(25)  # the last second of all-red
+    assert controller.at_green_boundary()
+    controller.to_native()
+    assert tl.getProgram("T") == "0" and not controller.on_rl
+    assert (tl.getPhase("T"), tl.getSpentDuration("T")) == (3, 0)
+    with pytest.raises(RuntimeError, match="already"):
+        controller.to_native()
+
+
+def test_back_to_rl_at_the_next_native_green() -> None:
+    tl, controller = _installed()
+    tl.advance(20)
+    controller.apply(controller.green(), Action.NEXT)
+    tl.advance(25)
+    controller.to_native()
+    tl.advance(40)  # the first native green runs its minDur, 15 s
+    with pytest.raises(RuntimeError, match="green boundary"):
+        controller.to_rl()
+    tl.advance(45)  # 15 s green, 3 s yellow, then the last second of the 2 s all-red
+    assert controller.at_green_boundary()
+    controller.to_rl()
+    assert controller.on_rl and (tl.getPhase("T"), tl.getSpentDuration("T")) == (0, 0)
+    assert tl.logics[RL_PROGRAM].phases[0].duration > MAX_G
+    with pytest.raises(RuntimeError, match="already"):
+        controller.to_rl()
+
+
+def test_without_all_red_the_boundary_is_the_end_of_yellow() -> None:
+    phases = native_phases(3, all_red=False)
+    tl = FakeTrafficLight("T", phases)
+    controller = SignalController(tl, "T", green_phases([p.state for p in phases]))
+    controller.install()
+    tl.advance(15)
+    controller.apply(controller.green(), Action.NEXT)
+    tl.advance(18)
+    assert controller.at_green_boundary()
+    controller.to_native()
+    assert tl.getPhase("T") == 2
+
+
+def test_apply_only_on_the_rl_program() -> None:
+    tl, controller = _installed()
+    tl.advance(20)
+    controller.apply(controller.green(), Action.NEXT)
+    tl.advance(25)
+    controller.to_native()
+    tl.advance(35)
+    with pytest.raises(RuntimeError, match="native"):
+        controller.apply(controller.green(), Action.KEEP)
+
+
+@pytest.mark.parametrize(("elapsed", "action"), [(10, Action.KEEP), (29, Action.KEEP),
+                                                 (30, Action.NEXT), (60, Action.NEXT)])  # fmt: skip
+def test_default_action_follows_the_native_duration(elapsed: int, action: Action) -> None:
+    # a step without an answer in time: KEEP while green is shorter than the native duration
+    tl, controller = _installed()
+    tl.advance(elapsed)
+    assert controller.default_action(controller.green()) is action
+
+
 # --- real SUMO ----------------------------------------------------------------------------------
 
 
@@ -309,6 +404,121 @@ def test_sumo_timeline_on_2_3_4_green_phases(n_green: int, cross_net: Path, tmp_
         ls.close()
     greens = check_timeline(segments["C"], states, [p.duration for p in native.phases])
     assert len(set(greens)) > 3  # the policy really varies the green lengths
+
+
+def _switching_timeline(tl, controller: SignalController, step, end_s: int, every_s: int):
+    """Drive one light, asking for a program switch every every_s seconds; the switch happens at
+    the next green boundary. Returns segments (phase, last second, spent, program) and switches."""
+    choose = _alternating_policy(7)
+    samples, switches, want_native, next_flip = [], 0, False, every_s
+    for t in range(1, end_s + 1):
+        step(t)
+        samples.append((t, tl.getPhase("C"), tl.getSpentDuration("C"), controller.on_rl))
+        if t % PERIOD == 0 and controller.on_rl:
+            green = controller.green()
+            if green is not None:
+                requested = (
+                    None
+                    if forced_reason(green.green_elapsed)
+                    else (controller.default_action(green) if want_native else choose("C", t))
+                )
+                assert controller.apply(green, requested).rejected_reason is None
+        if t >= next_flip:
+            want_native, next_flip = not want_native, t + every_s
+        if want_native == controller.on_rl and controller.at_green_boundary():
+            controller.to_native() if want_native else controller.to_rl()
+            switches += 1
+    segments, current = [], None
+    for t, phase, spent, on_rl in samples:
+        if current is not None and phase != current[0]:
+            segments.append(current)
+        current = (phase, t, spent, on_rl)
+    return segments, switches
+
+
+@pytest.mark.usefixtures("need_libsumo")
+@pytest.mark.parametrize("n_green", [2, 3, 4])
+def test_sumo_switches_programs_only_at_green_boundaries(
+    n_green: int, cross_net: Path, tmp_path: Path
+) -> None:
+    # Live goes to native in FALLBACK and back to rl in CLOUD (D-020, D-043): yellow and all-red
+    # keep their native durations, phases keep the native order, greens stay in [min, max]
+    from intellilight_sim_worker.scenario import sumo
+    from intellilight_sim_worker.scenario.network import parse_network
+
+    n_links = len(parse_network(cross_net).lights["C"].phases[0].state)
+    programs = tmp_path / "programs.add.xml"
+    programs.write_text(_programs_xml("C", n_links))
+    ls = sumo.libsumo()
+    ls.start([sumo.binary("sumo"), "-n", str(cross_net), "-a", str(programs), "--no-step-log",
+              "--no-warnings"])  # fmt: skip
+    try:
+        tl = ls.trafficlight
+        tl.setProgram("C", f"g{n_green}")
+        native = next(p for p in tl.getAllProgramLogics("C") if p.programID == f"g{n_green}")
+        states = [p.state for p in native.phases]
+        controller = SignalController(tl, "C", green_phases(states))
+        controller.install()
+        segments, switches = _switching_timeline(tl, controller, ls.simulationStep, 3000, 170)
+    finally:
+        ls.close()
+    assert switches >= 10
+    durations = [p.duration for p in native.phases]
+    for previous, (phase, end, spent, on_rl) in zip(segments, segments[1:], strict=False):
+        assert phase == (previous[0] + 1) % len(states), "phases skip native order"
+        if not is_green(states[phase]):
+            assert spent == durations[phase], f"transition changed at {end}"
+        elif on_rl:
+            assert MIN_G <= spent <= MAX_G and end % PERIOD == 0
+        else:
+            assert spent == durations[phase]  # a native green runs its whole native duration
+    assert {on_rl for *_, on_rl in segments} == {True, False}
+
+
+@pytest.mark.usefixtures("need_libsumo")
+def test_sumo_actuated_native_greens_keep_their_minimum_after_fallback(tmp_path: Path) -> None:
+    # An actuated program would end the first green after setPhase early, from its own last
+    # switch; to_native gives it its minDur so D-038 (native greens >= 15 s) still holds
+    from intellilight_sim_worker.scenario import sumo
+    from intellilight_sim_worker.scenario.network import parse_network_xml
+    from intellilight_sim_worker.scenario.static import native_program
+
+    net_file = tmp_path / "net.xml"
+    net_file.write_text(native_program(gzip.decompress(DBP.read_bytes()).decode()))
+    lights = {i: light for i, light in parse_network_xml(net_file.read_text()).lights.items()
+              if light.n_green_phases >= 2}  # fmt: skip
+    ls = sumo.libsumo()
+    ls.start([sumo.binary("sumo"), "-n", str(net_file), "--no-step-log", "--no-warnings"])
+    greens: dict[str, list[float]] = {i: [] for i in lights}
+    try:
+        tl = ls.trafficlight
+        controllers = {i: SignalController(tl, i, light.green) for i, light in lights.items()}
+        for c in controllers.values():
+            c.install()
+        last: dict[str, tuple[int, float]] = {}
+        for t in range(1, 400):
+            ls.simulationStep(t)
+            for i, c in controllers.items():
+                phase, spent = tl.getPhase(i), tl.getSpentDuration(i)
+                if (
+                    i in last
+                    and phase != last[i][0]
+                    and not c.on_rl
+                    and last[i][0] in c.green_indices
+                ):
+                    greens[i].append(last[i][1])
+                last[i] = (phase, spent)
+                green = c.green() if c.on_rl else None
+                if green is not None and t % PERIOD == 0:
+                    c.apply(green, None if forced_reason(green.green_elapsed) else Action.NEXT)
+                if c.on_rl and c.at_green_boundary():
+                    c.to_native()
+    finally:
+        ls.close()
+    native_greens = [g for gs in greens.values() for g in gs]
+    assert len(native_greens) > 100
+    assert min(native_greens) >= CONFIG.native_min_green_s
+    assert max(native_greens) <= MAX_G
 
 
 @pytest.mark.usefixtures("need_libsumo")

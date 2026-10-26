@@ -44,8 +44,9 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - `make map-check MAP=<map>` – chạy native mức `high` trên 8 kịch bản thi và sinh `experiments/m2_map/<map>/report.md`.
 - `make aws-check` – kiểm tài khoản AWS chỉ đọc (mốc 4); `make aws-smoke-up` / `aws-smoke-down` tạo rồi xóa cụm EKS thử (tốn tiền, hỏi trước).
 - `make loop` – chạy thế hệ 0 và 1 cỡ nhỏ trên laptop, trên lake riêng `data-loop/` dựng lại từ đầu, ra `experiments/m7_loop/<map>/report.md`.
-- `make local-up` – build 3 image và dựng cụm kind `intellilight` (MinIO, Argo, Spark Operator, Postgres, chart `infra/helm/intellilight`); `make local-down` xóa cụm.
+- `make local-up` – build 4 image và dựng cụm kind `intellilight` (MinIO, Argo, Spark Operator, Postgres, chart `infra/helm/intellilight` gồm Policy Service và Live Simulator trong namespace `serving`); `make local-down` xóa cụm.
 - `make gen G=<n>` – chạy một thế hệ trên kind/EKS từ WorkflowTemplate `generation`, ghi thời gian từng bước vào `experiments/m8_kind/<map>/g<n>.json` (mốc 8, D-042); `make rollback V=<vN> REASON='...'` – quay lui qua WorkflowTemplate `rollback`.
+- `make live-fault` – khi Live đang chạy trên kind, hạ Policy Service về 0 bản sao `DOWN` giây (mặc định 120) rồi bật lại, đo FALLBACK và hồi phục, ra `experiments/m9_live/<map>/report.md` (mốc 9, D-043); `make live-logs` – theo dõi sự kiện JSON của Live.
 - `infra/local/with-lake.sh <lệnh>` – chạy lệnh trên máy với lake MinIO của cụm kind (ví dụ `INTELLILIGHT_E2E_GENERATION=1 infra/local/with-lake.sh uv run pytest tests/e2e`).
 
 ## Cách làm việc
@@ -71,7 +72,8 @@ Từ điển mọi tên biến, cột và thuật ngữ: `docs/glossary.md`.
 - Chỉ dòng `forced_reason` null là điểm quyết định; mốc bị ép (trước min green, chạm max green) được gộp vào bước và không hỏi chính sách. Sau NEXT luôn có k = dt / 5 ≥ 3 (D-016).
 - Sự kiện phát lại phải mang tiền tố vùng trên `tls_id`, `edge_id`, `lane_id`, kể cả vùng đầu tiên; nếu không, chúng trộn với sự kiện live và ghi đè tự động chạm vào đèn đang chạy live (D-033).
 - Ghép `lane_obs` với `dim_lane` theo (`lane_id`, `tls_id`) và chỉ lấy `role = "in"` cho reward. Một làn có thể vừa là làn ra của đèn này vừa là làn vào của đèn kế; ghép chỉ theo `lane_id` sẽ trộn hai đèn.
-- Đổi pha giữa chương trình `native` và `rl` không đúng biên pha xanh.
+- Đổi pha giữa chương trình `native` và `rl` không đúng biên pha xanh. Biên pha xanh là giây cuối của pha vàng hoặc đỏ toàn phần ngay trước một pha xanh (SUMO không bao giờ cho thấy `spent` = 0 ở pha mới). Về native phải `setPhaseDuration(minDur)`, vì chương trình actuated cắt pha xanh đầu tiên; về `rl` phải `setProgram("rl")`, vì `setProgramLogic` lần hai không bật chương trình (D-043).
+- Policy Service không bao giờ đọc `POLICY_MODEL_VERSION` trên EKS: biến ghim này chỉ có trong `values-kind.yaml` và test, để thử đường điều khiển khi chưa có model thắng kỳ thi (D-043).
 - Bronze có cả warm-up và giai đoạn xả (D-037). `transitions` và KPI chỉ lấy khoảng đo [900, 4500) qua `in_measure_window` của core; lọc điểm quyết định sau khi lấy `lead`, để quyết định cuối khoảng vẫn có t\_next (D-038).
 - Thống kê bootstrap của cổng thăng cấp và ngưỡng teleport khi giá trị gốc bằng 0. d\_i là log tỷ lệ với sàn 1 giây, bootstrap phân tầng theo mức lưu lượng (D-023).
 

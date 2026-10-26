@@ -1,0 +1,86 @@
+# Policy Service (milestone 9; architecture: Policy Service): POST /v1/act, stateless, on the
+# system pool. It reads models/ in the lake and the overrides table, nothing else (invariant 9);
+# the init container creates that table so the service itself only reads it. Only kind pins a
+# version (D-043); EKS follows models/current.json.
+{{- $ps := .Values.policyService }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: policy-service
+  namespace: {{ .Values.namespaces.serving }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/name: policy-service}
+  ports:
+    - {name: http, port: {{ $ps.port }}, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: policy-service
+  namespace: {{ .Values.namespaces.serving }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  replicas: {{ $ps.replicas }}
+  selector:
+    matchLabels: {app.kubernetes.io/name: policy-service}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: policy-service
+        {{- include "intellilight.labels" . | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ $ps.port | quote }}
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: policy-service
+      nodeSelector: {{- toYaml .Values.pools.system.nodeSelector | nindent 8 }}
+      {{- with .Values.pools.system.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: init-db
+          image: {{ include "intellilight.image" (list $ "policyService") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [python, -m, intellilight_policy_service, init-db]
+          env: {{- include "intellilight.pgEnv" . | nindent 12 }}
+      containers:
+        - name: policy-service
+          image: {{ include "intellilight.image" (list $ "policyService") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [python, -m, intellilight_policy_service, serve, --port, {{ $ps.port | quote }}]
+          ports:
+            - {name: http, containerPort: {{ $ps.port }}}
+          env:
+            {{- include "intellilight.lakeEnv" . | nindent 12 }}
+            {{- include "intellilight.pgEnv" . | nindent 12 }}
+            - {name: INTELLILIGHT_EPSILON_LIVE, value: {{ .Values.epsilonLive | quote }}}
+            {{- with $ps.pinnedVersion }}
+            - {name: POLICY_MODEL_VERSION, value: {{ . | quote }}}
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources: {{- toYaml $ps.resources | nindent 12 }}
+{{- if $ps.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: policy-service
+  namespace: {{ .Values.namespaces.serving }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: policy-service}
+  minReplicas: {{ $ps.hpa.minReplicas }}
+  maxReplicas: {{ $ps.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ $ps.hpa.cpuUtilization }}}
+{{- end }}

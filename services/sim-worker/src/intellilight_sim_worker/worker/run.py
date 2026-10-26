@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Protocol
 
 import numpy as np
 import pyarrow as pa
@@ -30,6 +31,7 @@ from fsspec.core import url_to_fs
 from pydantic import BaseModel, ConfigDict
 
 from intellilight_core.config import CONFIG
+from intellilight_core.ids import Demand, Stage
 from intellilight_core.model import BINDINGS_FILE, Bindings
 from intellilight_core.phases import forced_reason
 from intellilight_core.schema import BRONZE_TABLES, SCHEMAS
@@ -79,7 +81,28 @@ class RunSummary(BaseModel):
     bytes: dict[str, int]
 
 
-def sumo_command(work: Path, entry: ManifestEntry, extra_args: Sequence[str] = ()) -> list[str]:
+class RunInfo(Protocol):
+    """What run_meta and the SUMO command read of a run: a manifest entry or a Live round."""
+
+    run_id: str
+    stage: Stage
+    policy: str
+    model_version: str | None
+    scenario_id: str
+    sumo_seed: int
+    epsilon: float
+
+    @property
+    def generation(self) -> int: ...
+    @property
+    def demand(self) -> Demand: ...
+    @property
+    def mix(self) -> str: ...
+    @property
+    def route_seed(self) -> int: ...
+
+
+def sumo_command(work: Path, entry: RunInfo, extra_args: Sequence[str] = ()) -> list[str]:
     static, scenario = work / "static", work / "scenario"
     return [
         sumo.binary("sumo"),
@@ -182,8 +205,8 @@ def _decide(
     )
 
 
-def _run_meta(
-    entry: ManifestEntry,
+def run_meta_table(
+    entry: RunInfo,
     stats: RunStats,
     sim_end_s: int,
     wall_sim_s: float,
@@ -242,6 +265,52 @@ def _policy(
     return policy, controlled
 
 
+def prepare_inputs(lake: LakeLayout, map_id: str, scenario_id: str, work: Path) -> MapView:
+    """Copy static/<map>/ and the scenario next to each other in work; return the map view."""
+    static_url = lake.static_dir(map_id)
+    if not has_success(static_url):
+        raise FileNotFoundError(f"{static_url} is incomplete; run make map-static first")
+    scenario_url = lake.scenario_dir(scenario_id)
+    work.mkdir(parents=True, exist_ok=True)
+    fetch(static_url, (NET_FILE, DETECTORS_FILE, DIM_TLS_FILE, DIM_LANE_FILE, BINDINGS_FILE),
+          work / "static")  # fmt: skip
+    fetch(scenario_url, (ROUTES_FILE, VTYPES_FILE, SCENARIO_FILE), work / "scenario")
+    return MapView.from_static(
+        parse_network(work / "static" / NET_FILE),
+        pq.read_table(work / "static" / DIM_TLS_FILE),
+        pq.read_table(work / "static" / DIM_LANE_FILE),
+    )
+
+
+def bronze_tables(
+    work: Path,
+    entry: RunInfo,
+    decisions: pa.Table,
+    lane_log: LaneObsLog,
+    stats: RunStats,
+    sim_end: int,
+    wall_sim: float,
+    started_at: datetime,
+) -> dict[str, pa.Table]:
+    """The five bronze tables of a run once SUMO has closed (fcd and tripinfo are complete)."""
+    return {
+        "signal_decision": decisions,
+        "lane_obs": lane_log.table(),
+        "probe": read_probe(work / FCD_FILE, entry.run_id),
+        "trip": read_trips(work / TRIPINFO_FILE, entry.run_id),
+        "run_meta": run_meta_table(entry, stats, sim_end, wall_sim, started_at,
+                                   datetime.now(UTC)),
+    }  # fmt: skip
+
+
+def write_bronze(tables: Mapping[str, pa.Table], dirs: Mapping[str, str]) -> None:
+    """Deterministic part files in the run's own directories, then _SUCCESS last (D-014)."""
+    for name, table in tables.items():
+        write_parquet(name, table, dirs[name])
+    for dir_url in dirs.values():
+        mark_success(dir_url)
+
+
 def run_entry(
     entry: ManifestEntry, lake: LakeLayout, work: Path, extra_sumo_args: Sequence[str] = ()
 ) -> RunSummary:
@@ -252,19 +321,7 @@ def run_entry(
     for dir_url in dirs.values():
         reset_dir(dir_url)
 
-    static_url = lake.static_dir(entry.map_id)
-    if not has_success(static_url):
-        raise FileNotFoundError(f"{static_url} is incomplete; run make map-static first")
-    scenario_url = lake.scenario_dir(entry.scenario_id)
-    work.mkdir(parents=True, exist_ok=True)
-    fetch(static_url, (NET_FILE, DETECTORS_FILE, DIM_TLS_FILE, DIM_LANE_FILE, BINDINGS_FILE),
-          work / "static")  # fmt: skip
-    fetch(scenario_url, (ROUTES_FILE, VTYPES_FILE, SCENARIO_FILE), work / "scenario")
-    view = MapView.from_static(
-        parse_network(work / "static" / NET_FILE),
-        pq.read_table(work / "static" / DIM_TLS_FILE),
-        pq.read_table(work / "static" / DIM_LANE_FILE),
-    )
+    view = prepare_inputs(lake, entry.map_id, entry.scenario_id, work)
 
     policy, controlled = _policy(entry, lake, view, work / "static" / BINDINGS_FILE)
 
@@ -272,17 +329,8 @@ def run_entry(
     lane_log, decisions, sim_end = _simulate(work, entry, view, extra_sumo_args, policy, controlled)
     wall_sim = time.monotonic() - sim_started
     stats = read_stats(work / STATS_FILE)
-    tables = {
-        "signal_decision": decisions,
-        "lane_obs": lane_log.table(),
-        "probe": read_probe(work / FCD_FILE, entry.run_id),
-        "trip": read_trips(work / TRIPINFO_FILE, entry.run_id),
-        "run_meta": _run_meta(entry, stats, sim_end, wall_sim, started_at, datetime.now(UTC)),
-    }
-    for name, table in tables.items():
-        write_parquet(name, table, dirs[name])
-    for dir_url in dirs.values():
-        mark_success(dir_url)
+    tables = bronze_tables(work, entry, decisions, lane_log, stats, sim_end, wall_sim, started_at)
+    write_bronze(tables, dirs)
     return RunSummary(
         run_id=entry.run_id,
         scenario_id=entry.scenario_id,

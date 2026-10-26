@@ -21,6 +21,7 @@ Tài liệu chính:
 | 6 | Spark `etl` ra `transitions`, Trainer (Discrete CQL, Double DQN) ra `model.npz` | Xong (D-040) |
 | 7 | Cột mốc 1: `make loop` chạy thế hệ 0 và 1, kỳ thi, Spark `analytics`, quyết định thăng cấp | Xong ([báo cáo](experiments/m7_loop/dbp/report.md), D-041; v1 không thăng cấp) |
 | 8 | Cùng vòng lặp trên kind + Argo: image, Helm chart, `make gen`, Postgres `models`/`promotions`, `promote --rollback` | Xong ([báo cáo](experiments/m8_kind/dbp/report.md), D-042) |
+| 9 | Policy Service (`POST /v1/act`, ε\_live, `overrides`, `/metrics`) và Live Simulator 48 đèn trên kind; tắt dịch vụ thì đèn về FALLBACK rồi tự hồi phục | Xong ([báo cáo](experiments/m9_live/dbp/report.md), D-043) |
 
 ## Cài đặt (một lần)
 
@@ -148,7 +149,7 @@ Bấm ▶ để chạy. Tìm một đèn bằng menu *Edit → Locate → Traffi
 Cần Docker, `kind` (≥ 0.33), `kubectl` và `helm` (≥ 3.14). Cụm cần khoảng 8 GB RAM trống; tắt các cụm Kubernetes khác trước khi chạy.
 
 ```bash
-make local-up                        # build 3 image, dựng cụm kind `intellilight` (MinIO, Argo, Spark Operator, Postgres)
+make local-up                        # build 4 image, dựng cụm kind `intellilight` (MinIO, Argo, Spark Operator, Postgres, Policy Service, Live Simulator)
 make gen G=0                         # thế hệ 0 trên Argo: static → plan-collect → collect (12 run) → etl
 make gen G=1                         # thế hệ 1: train v1 → kỳ thi 48 run → analytics → promote → thu thập 12 run → etl
 make rollback V=v1 REASON='...'      # quay lui về một phiên bản đã từng là current (cần đã có lần thăng cấp)
@@ -158,6 +159,18 @@ make local-down                      # xóa cụm cùng lake MinIO và Postgres
 `make gen` in từng bước khi đổi trạng thái rồi ghi thời gian các bước vào `experiments/m8_kind/<map>/g<G>.json`. Xem giao diện Argo: `kubectl --context kind-intellilight -n platform port-forward svc/argo-workflows-server 2746`, rồi mở http://localhost:2746. Đọc lake MinIO từ máy: `infra/local/with-lake.sh <lệnh>` (port-forward và đặt sẵn biến môi trường), ví dụ `INTELLILIGHT_E2E_GENERATION=1 infra/local/with-lake.sh uv run pytest tests/e2e -q`.
 
 Sửa code thì chạy lại `make local-up`: lệnh build lại image (tag theo commit, thêm `-dirty` nếu còn thay đổi chưa commit), nạp vào cụm và cập nhật chart; cụm, lake và Postgres giữ nguyên.
+
+## Đường điều khiển trên kind (mốc 9)
+
+`make local-up` cài thêm namespace `serving`: Policy Service (`POST /v1/act`) và Live Simulator, chạy bản đồ `dbp` nhanh gấp 4 lần thời gian thật. Mỗi điểm quyết định, từng đèn hỏi Policy Service qua mạng trong cụm. Chưa có model nào thắng kỳ thi nên `current.json` chưa có; trên kind, Policy Service ghim v1 (`POLICY_MODEL_VERSION`, chỉ trong `values-kind.yaml`, D-043), cần chạy `make gen G=1` trước để có `models/v1/` trong lake MinIO.
+
+```bash
+make live-logs                       # sự kiện JSON của Live: link (CLOUD/FALLBACK), program (rl/native), status mỗi 60 giây mô phỏng
+make live-fault                      # tắt Policy Service 120 giây rồi bật lại → experiments/m9_live/dbp/report.md
+make live-fault DOWN=30              # thời gian tắt khác
+```
+
+Thử Policy Service từ máy: `kubectl --context kind-intellilight -n serving port-forward svc/policy-service 8080`, rồi `curl localhost:8080/healthz` hoặc `curl localhost:8080/metrics`. Mỗi vòng Live (4500 giây mô phỏng và giai đoạn xả, khoảng 20 phút thật ở k = 4) ghi 5 bảng vào `bronze/live/<bảng>/date=<ngày>/run_id=g<g>-live-<NNN>/`. Tạm dừng Live mà không xóa cụm: `kubectl --context kind-intellilight -n serving scale deployment/live-simulator --replicas=0`.
 
 ## Kiểm tra tài khoản AWS (mốc 4)
 
@@ -195,12 +208,12 @@ Mức gốc hiện tại (2400 xe mỗi giờ) đã được hiệu chỉnh: m�
 
 ```text
 packages/core/        hợp đồng dùng chung: schema bronze, state, reward, model, lưu trữ fsspec
-services/sim-worker/  Scenario Builder, Simulation Worker, bộ điều khiển đèn; Live Simulator (mốc 9); Dockerfile
+services/sim-worker/  Scenario Builder, Simulation Worker, bộ điều khiển đèn, Live Simulator (`live/`); Dockerfile
 services/spark-jobs/  etl, analytics; streaming (mốc 12); Dockerfile cho Spark Operator
 services/trainer/     Discrete CQL, Double DQN, lệnh promote và rollback; Dockerfile
-services/policy-service/  FastAPI POST /v1/act (mốc 9)
-infra/local/          cụm kind, MinIO, script make local-up / gen
-infra/helm/intellilight/  chart: WorkflowTemplate generation và rollback, Postgres
+services/policy-service/  FastAPI POST /v1/act, nạp nóng model, bảng overrides; Dockerfile
+infra/local/          cụm kind, MinIO, script make local-up / gen / live-fault
+infra/helm/intellilight/  chart: WorkflowTemplate generation và rollback, Postgres, Policy Service, Live Simulator
 scenarios/dbp/        bản đồ net.xml.gz, scenarios.toml, dữ liệu OSM gốc
 experiments/          báo cáo và kết quả thí nghiệm
 docs/                 kiến trúc, nhật ký quyết định, từ điển

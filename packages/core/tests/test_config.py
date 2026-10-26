@@ -38,6 +38,22 @@ def test_promotion_constants() -> None:
     assert CONFIG.return_tail_s == 300
 
 
+def test_control_path_constants() -> None:
+    # architecture: Đường điều khiển, Live Simulator (D-020, D-026)
+    assert CONFIG.act_timeout_s == 0.2
+    assert (CONFIG.fallback_after_failures, CONFIG.recover_after_successes) == (3, 5)
+    assert CONFIG.live_speedup_max == 4.0
+    assert (CONFIG.model_reload_s, CONFIG.overrides_reload_s) == (10.0, 2.0)
+    assert CONFIG.epsilon_live == 0.05
+    # an answer in time lands within 0.8 simulated seconds, inside one SUMO step
+    assert CONFIG.max_apply_delay_s == pytest.approx(0.8)
+
+
+def test_an_answer_in_time_must_fit_in_one_sumo_step() -> None:
+    with pytest.raises(ValidationError, match="one simulated second"):
+        CoreConfig(act_timeout_s=0.3, live_speedup_max=4.0)
+
+
 def test_every_demand_has_a_factor() -> None:
     assert set(CONFIG.demand_factors) == {d.value for d in Demand}
 

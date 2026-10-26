@@ -112,3 +112,28 @@ def test_plan_collect_of_generation_0_is_plan0(lake: LakeLayout, built: list[str
     write_bytes(lake.current_pointer(), pointer.model_dump_json().encode())
     assert _main(lake, "plan-collect", "--generation", "0", "--map", "dbp", "--runs", "6") == 0
     assert read_manifest(lake, 0) == generation0("dbp", 6)
+
+
+def test_live_runs_rounds_against_the_policy_url(
+    lake: LakeLayout, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rounds: list[dict] = []
+
+    def fake_round(lake_, spec, net_path, mix, remote, work, epsilon, pacer, **_):
+        rounds.append({"map": spec.map_id, "mix": mix, "url": str(remote._client.base_url),
+                       "epsilon": epsilon, "speed": pacer.speed})  # fmt: skip
+        return cli.LiveSummary(run_id=f"g0-live-{len(rounds) - 1:03d}", scenario_id="s",
+                               model_version="v1", sim_end_s=5, wall_sim_s=1.0, sim_speed=5.0,
+                               n_requests=0, n_misses=0, n_fallback_lights=0, rows={})  # fmt: skip
+
+    monkeypatch.setattr(cli, "run_round", fake_round)
+    monkeypatch.setenv("INTELLILIGHT_POLICY_URL", "http://policy-service.serving:8080")
+    monkeypatch.setenv("INTELLILIGHT_EPSILON_LIVE", "0.05")
+    assert _main(lake, "live", "--map", "dbp", "--speed", "4", "--rounds", "2") == 0
+    assert rounds == [{"map": "dbp", "mix": "hcm", "url": "http://policy-service.serving:8080",
+                       "epsilon": 0.05, "speed": 4.0}] * 2  # fmt: skip
+
+
+def test_live_refuses_more_than_k_4(lake: LakeLayout) -> None:
+    with pytest.raises(ValueError, match="k <= 4"):
+        _main(lake, "live", "--map", "dbp", "--policy-url", "http://x", "--speed", "10")

@@ -508,10 +508,10 @@ Vì worker chỉ hỏi chính sách ở điểm quyết định, mà ở đó c�
 
 | `mode` | Ai quyết | `action_requested` | `prob` |
 | --- | --- | --- | --- |
-| `model` | Model RL (có thể có khám phá ε) | Có, trừ mốc bị ép | 1 − ε/2 hoặc ε/2; 1,0 ở mốc bị ép |
+| `model` | Model RL (có thể có khám phá ε) | Có, trừ mốc bị ép | 1 − ε/2 hoặc ε/2; ở Live 1 − ε\_live hoặc ε\_live (`explore`); 1,0 ở mốc bị ép |
 | `random` | Chính sách ngẫu nhiên của thế hệ 0 | Có, trừ mốc bị ép | 0,3 (NEXT) hoặc 0,7 (KEEP); 1,0 ở mốc bị ép |
 | `native` | Chương trình gốc | null | 1,0 |
-| `fallback` | Chương trình gốc, do mất kết nối Policy Service (chỉ ở Live) | null | 1,0 |
+| `fallback` | Không có trả lời của Policy Service: hành động mặc định ở `rl`, hoặc chương trình gốc ở FALLBACK (chỉ ở Live) | null | 1,0 |
 | `override` | Chương trình gốc, do người trực ghi đè | null | 1,0 |
 
 Khi model không quyết định, hành động vẫn được **gán nhãn** để dữ liệu dùng được: NEXT nếu `phase_index` đổi trong bước 5 giây, ngược lại KEEP (hàm `label_action`).
@@ -538,7 +538,7 @@ Lịch ε:
 | Thu thập, thế hệ 1 | 0,30 |
 | Mỗi thế hệ sau | giảm 0,05, tối thiểu 0,05 (thế hệ 2: 0,25; thế hệ 3: 0,20; …) |
 | Thi, kiểm tra cuối | 0 (không khám phá) |
-| Live, ε\_live | 0,05, chỉ khi đèn đã qua min green và chưa tới max green |
+| Live, ε\_live | 0,05, chỉ khi đèn đã qua min green và chưa tới max green. Policy Service **đổi** sang hành động còn lại, nên hành động khám phá có `prob` = ε\_live (0,05) và hành động của model có `prob` = 1 − ε\_live (0,95); `INTELLILIGHT_EPSILON_LIVE=0` tắt khám phá (D-043) |
 
 ### 5.7. `bindings.json`
 
@@ -557,6 +557,14 @@ Trạng thái của một đèn trong Live Simulator:
 - **FALLBACK**: sau **3 lần liên tiếp** không có phản hồi trong 200 ms, đèn về chương trình `native` tại biên pha xanh. Đèn vẫn gửi request thăm dò; **5 lần thành công liên tiếp** thì quay lại CLOUD.
 
 Live chạy với hệ số tăng tốc k ≤ 4, để 200 ms thật không quá 0,8 giây mô phỏng; lúc hành động thật sự được áp dụng ghi vào `applied_sim_time` (D-020).
+
+Cách làm đã chốt (D-043):
+
+- **Một lần hỏi:** SUMO bước từng giây; request của mọi đèn tại một mốc lưới đi cùng lúc, Live chờ tối đa 200 ms thật rồi áp dụng các trả lời trước bước kế. `applied_sim_time` = mốc lưới + thời gian chờ thật × k. Trước khi vòng chạy, Live gửi vài đợt làm nóng (state toàn 0, bỏ qua trả lời).
+- **Lỗi** là không có trả lời trong 200 ms, mã HTTP khác 200, trả lời sai hợp đồng hoặc không kết nối được.
+- **Biên pha xanh:** giây cuối của pha vàng hoặc đỏ toàn phần đứng ngay trước một pha xanh, khi pha đó đã chạy đủ thời gian native. Chỉ đổi chương trình `rl` ↔ `native` ở đây, và pha xanh kế bắt đầu luôn trong chương trình mới. Pha xanh native đầu tiên sau khi đổi chạy đúng `minDur` của nó (15 giây trở lên, D-038).
+- **Trả lời `NATIVE`** (đèn gán native hoặc đang bị ghi đè): đèn ở `rl` áp dụng hành động mặc định với `mode` là `native` hoặc `override`, rồi về native ở biên pha xanh kế; ở native, đèn vẫn hỏi tại các điểm quyết định.
+- **Sự kiện:** Live in mỗi lần đổi trạng thái (`link`), đổi chương trình (`program`) và cứ 60 giây mô phỏng một dòng `status` (số đèn CLOUD, FALLBACK, đang ở `rl`) dạng JSON; `make live-fault` đọc các dòng này.
 
 ---
 
@@ -1204,6 +1212,11 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `random_next_prob` | 0,5 | Xác suất chính sách ngẫu nhiên thế hệ 0 chọn NEXT ở điểm quyết định; chốt bằng run thử (D-039) |
 | `epsilon_live` | 0,05 | ε\_live của Policy Service |
 | `collect_seed_block` | 100 | Run thu thập thứ i của thế hệ g dùng seed 100 g + i + 1; tối đa 100 kịch bản mỗi thế hệ (D-042) |
+| `act_timeout_s` | 0,2 | Hạn trả lời của Policy Service, giây thật (D-020) |
+| `fallback_after_failures`, `recover_after_successes` | 3; 5 | Số lần lỗi liên tiếp để vào FALLBACK; số lần trả lời liên tiếp để về CLOUD |
+| `live_speedup_max` | 4,0 | k tối đa của Live |
+| `max_apply_delay_s` | 0,8 | Tính ra: `act_timeout_s` × `live_speedup_max`; phải dưới một giây mô phỏng (D-043) |
+| `model_reload_s`, `overrides_reload_s` | 10; 2 | Chu kỳ Policy Service đọc lại `models/current.json` và bảng `overrides` |
 | `wait_floor_s` | 1,0 | Sàn của W và của trung vị độ trễ ở điều kiện 4 (D-023, D-041) |
 | `bootstrap_resamples`, `bootstrap_seed`, `ci_level` | 10.000; 0; 0,95 | Bootstrap phân tầng của `policy_compare` |
 | `max_arrival_drop_pp` | 2,0 | Điều kiện 2: tỷ lệ đến đích giảm tối đa 2 điểm % |
@@ -1264,6 +1277,11 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | Terraform, Helm | Dựng hạ tầng AWS bằng code; cài ứng dụng vào Kubernetes bằng gói |
 | Prometheus, Grafana | Thu thập số đo; vẽ biểu đồ |
 | Postgres | Cơ sở dữ liệu nhỏ cho web: `generations`, `runs`, `models`, `promotions`, `overrides`… |
+| Namespace `serving` | Policy Service và Live Simulator (mốc 9). Secret `lake-credentials` và `postgres-credentials` được `make local-up` tạo cả ở đây |
+| `POLICY_MODEL_VERSION` | Biến môi trường ghim một phiên bản cho Policy Service thay cho `current.json`; chỉ trên kind và trong test, khi chưa có model thắng kỳ thi (D-043) |
+| `INTELLILIGHT_POLICY_URL`, `INTELLILIGHT_EPSILON_LIVE` | Địa chỉ Policy Service của Live; ε\_live, đặt cùng một giá trị cho Policy Service và Live (Live ghi nó vào `run_meta.epsilon`) |
+| `init-db` | Lệnh của image `policy-service`, chạy trong init container để tạo bảng `overrides`; tiến trình phục vụ chỉ đọc |
+| `/metrics`, `/healthz` | Số đo Prometheus (`act_latency_seconds`, `act_responses_total`, `act_errors_total`, `overrides_stale_seconds`) và probe của Policy Service; không nằm trong OpenAPI |
 | `overrides` | Bảng trong Postgres: đèn nào đang bị ép về native, vì sao, tới khi nào (`tls_id`, `reason`, `until` theo giờ thật, `until_sim_time` theo thời gian mô phỏng) |
 | Kafka | Hàng đợi sự kiện của nhánh streaming |
 | Spark Structured Streaming | Spark xử lý dữ liệu liên tục theo từng micro-batch, gom cửa sổ 1 phút |
@@ -1280,9 +1298,7 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 
 Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng **chưa có trong code**, vì thuộc bảng gold hoặc Postgres mà `intellilight_core` chưa định nghĩa. Chúng sẽ có khi làm mốc tương ứng. Mọi biến khác của D-015..D-033 đã có trong `intellilight_core` sau lần nâng hợp đồng.
 
-| Biến | Bảng hoặc nơi | Nghĩa | Quyết định | Mốc |
-| --- | --- | --- | --- | --- |
-| `until_sim_time` | `overrides` | Hạn ghi đè theo thời gian mô phỏng | D-026 | 9, 11 |
+Hiện không còn biến nào: `until_sim_time` của bảng `overrides` có từ mốc 9 (`intellilight_policy_service.overrides`, D-043).
 
 ---
 
@@ -1292,12 +1308,15 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | --- | --- | --- |
 | `action_applied` | Hành động thật sự xảy ra, 0 = KEEP, 1 = NEXT | 5.3 |
 | `action_requested` | Hành động được đề nghị; null nếu không ai đề nghị | 5.3 |
+| `act_timeout_s` | Hạn 200 ms cho một trả lời của Policy Service | 5.8, 13 |
 | `actuated` | Loại đèn tự kéo dài pha xanh khi còn xe | 2.4 |
 | `algo` | Thuật toán của model | 9.2 |
 | `applied_sim_time` | Lúc hành động thật sự được áp dụng ở Live | 5.8, 8.5 |
 | `arrival` | Lúc xe tới đích | 8.7 |
 | `binding`, `bindings.json` | Đèn do model hay native điều khiển | 5.7 |
+| biên pha xanh | Giây cuối của pha chuyển tiếp trước một pha xanh; chỗ duy nhất đổi `rl` ↔ `native` | 5.8 |
 | bronze | Vùng log thô | 8.1 |
+| CLOUD, FALLBACK | Trạng thái một đèn ở Live: áp dụng trả lời của Policy Service, hoặc chạy native | 5.8 |
 | `cooldown_s`, giai đoạn xả | Tối đa 900 giây sau giây 4500, không sinh xe mới | 4.2, 8.8 |
 | `collect_seed_block` | Seed thu thập 100 g + i + 1 | 3.8, 13 |
 | CQL | Thuật toán offline RL bảo thủ | 14 |
@@ -1366,6 +1385,7 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | `obs` | Vector state đã đưa vào model | 6.2, 8.5 |
 | `occupancy` | Phần trăm detector bị xe chiếm | 2.7, 8.4 |
 | `override`, `overrides` | Người trực ép đèn về native | 5.4, 15 |
+| `overrides_stale_seconds` | Tuổi của bản `overrides` Policy Service đang dùng | 15 |
 | P\_max, `p_max` | Số pha xanh lớn nhất của bản đồ | 6.5 |
 | `phase_exists` | Pha có thật hay là ô điền thêm | 6.3 |
 | `phase_index` | Vị trí pha xanh trong `green_phases()` | 5.1 |
@@ -1373,6 +1393,7 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | `phases` | Các pha xanh liên quan tới một làn | 8.3 |
 | `pod` | Pod đã chạy run | 8.8 |
 | `policy` | Chính sách của cả run | 5.5 |
+| `POLICY_MODEL_VERSION` | Ghim phiên bản cho Policy Service, chỉ kind và test | 15 |
 | `pos` | Vị trí trên làn | 8.6 |
 | `probe` | Bảng vị trí xe mỗi giây | 8.6 |
 | `prob` | Xác suất chính sách chọn hành động này | 5.6 |
