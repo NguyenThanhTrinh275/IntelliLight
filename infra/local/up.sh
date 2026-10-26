@@ -38,7 +38,7 @@ if [ -z "$user" ] || [ -z "$password" ]; then
   password=$(openssl rand -hex 24)
 fi
 printf 'root-user=%s\nroot-password=%s\n' "$user" "$password" | apply_secret platform minio-credentials
-for ns in jobs serving; do
+for ns in platform jobs serving; do  # platform: the Backend reads the map in static/
   printf 'AWS_ACCESS_KEY_ID=%s\nAWS_SECRET_ACCESS_KEY=%s\n' "$user" "$password" \
     | apply_secret "$ns" lake-credentials
 done
@@ -49,6 +49,11 @@ for ns in platform jobs serving; do
   printf 'password=%s\n' "$pg_password" | apply_secret "$ns" postgres-credentials
 done
 
+# The operator's password of the web (D-031): `make ui-password` prints it
+web_password=$(secret_key platform backend-credentials password)
+[ -n "$web_password" ] || web_password=$(openssl rand -hex 12)
+printf 'password=%s\n' "$web_password" | apply_secret platform backend-credentials
+
 k apply -f "$HERE/minio.yaml" >/dev/null
 
 helm upgrade --install argo-workflows argo-workflows --kube-context "$CTX" -n platform \
@@ -58,7 +63,7 @@ helm upgrade --install spark-operator spark-operator --kube-context "$CTX" -n pl
   --repo https://kubeflow.github.io/spark-operator --version "$SPARK_OPERATOR_CHART_VERSION" \
   -f "$HERE/spark-operator-values.yaml" --wait --timeout 10m
 
-for image in sim-worker spark-jobs trainer policy-service; do
+for image in sim-worker spark-jobs trainer policy-service backend web; do
   kind load docker-image --name "$CLUSTER" "intellilight/$image:$IMAGE_TAG"
 done
 
@@ -68,4 +73,5 @@ helm upgrade --install intellilight "$ROOT/infra/helm/intellilight" --kube-conte
 k -n platform rollout status deployment/minio --timeout 5m
 k -n platform rollout status statefulset/postgres --timeout 5m
 k -n serving rollout status deployment/policy-service --timeout 5m
+k -n platform rollout status deployment/backend --timeout 5m
 echo "kind cluster $CLUSTER ready with images $IMAGE_TAG (context $CTX)"

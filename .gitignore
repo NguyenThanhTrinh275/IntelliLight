@@ -31,3 +31,6 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Web build output
+services/web/dist/

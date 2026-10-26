@@ -106,6 +106,7 @@ def live(corridor_net: Path, tmp_path_factory: pytest.TempPathFactory):
                                         rng=np.random.default_rng(0))))  # fmt: skip
     service.start()
     events: list[dict] = []
+    states: list[tuple[int, list[dict]]] = []
 
     def outage(t: int) -> None:
         if t == DOWN:
@@ -117,13 +118,14 @@ def live(corridor_net: Path, tmp_path_factory: pytest.TempPathFactory):
     try:
         summary = run_round(lake, SPEC, corridor_net, "hcm", remote,
                             tmp_path_factory.mktemp("live"), epsilon=0.05,
-                            pacer=Pacer(None), on_step=outage, on_event=events.append)  # fmt: skip
+                            pacer=Pacer(None), on_step=outage, on_event=events.append,
+                            on_state=lambda t, rows: states.append((t, rows)))  # fmt: skip
     finally:
         remote.close()
         service.stop()
     tables = {t: read_parquet(t, lake.bronze_live_dir(t, TODAY, summary.run_id))
               for t in BRONZE_TABLES}  # fmt: skip
-    return lake, summary, events, tables
+    return lake, summary, events, tables, states
 
 
 def _events(events: list[dict], kind: str) -> list[dict]:
@@ -131,7 +133,7 @@ def _events(events: list[dict], kind: str) -> list[dict]:
 
 
 def test_the_round_writes_five_tables_under_bronze_live(live) -> None:
-    lake, summary, _, tables = live
+    lake, summary, _, tables, _ = live
     assert summary.run_id == "g0-live-000"  # no current.json: generation 0 (D-022)
     for name, table in tables.items():
         validate(name, table)
@@ -146,7 +148,7 @@ def test_the_round_writes_five_tables_under_bronze_live(live) -> None:
 
 
 def test_every_light_falls_back_then_recovers(live) -> None:
-    _, summary, events, _ = live
+    _, summary, events, _, _ = live
     for tls_id in ("C1", "C2"):
         link = [(e["state"], e["sim_time"]) for e in _events(events, "link")
                 if e["tls_id"] == tls_id]  # fmt: skip
@@ -165,7 +167,7 @@ def test_every_light_falls_back_then_recovers(live) -> None:
 
 
 def test_modes_follow_the_link(live) -> None:
-    _, _, events, tables = live
+    _, _, events, tables, _ = live
     rows = tables["signal_decision"]
     first_down = min(e["sim_time"] for e in _events(events, "link") if e["state"] == "fallback")
     before = rows.filter(pc.less(rows["sim_time"], DOWN))
@@ -227,3 +229,19 @@ def test_pacer_keeps_real_time() -> None:
     assert len(slept) == 1
     with pytest.raises(ValueError, match="k <= 4"):
         Pacer(10.0)
+
+
+def test_live_state_follows_every_light(live) -> None:
+    """live_state for the web (D-046): one row per light every live_state_every_s."""
+    *_, states = live
+    times = [t for t, _ in states]
+    assert times == sorted(times) and all(t % CONFIG.live_state_every_s == 0 for t in times)
+    by_time = {t: {r["tls_id"]: r for r in rows} for t, rows in states}
+    assert all(set(rows) == {"C1", "C2"} for rows in by_time.values())
+    before, during = by_time[DOWN - 100], by_time[UP - 10]
+    assert {(r["link"], r["mode"], r["model_version"]) for r in before.values()} == {
+        ("cloud", "model", "v1")}  # fmt: skip
+    assert {r["link"] for r in during.values()} == {"fallback"}
+    assert {r["program"] for r in during.values()} == {"native"}
+    assert all(0 <= r["queue_ratio"] <= 1 for rows in by_time.values() for r in rows.values())
+    assert all(r["run_id"] == "g0-live-000" for _, rows in states for r in rows)

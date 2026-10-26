@@ -18,3 +18,5 @@ tests
 scenarios/**/tripinfos.xml
 scenarios/**/stats.xml
 scenarios/**/edgeData.xml
+**/node_modules
+services/web/dist

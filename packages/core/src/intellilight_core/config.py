@@ -46,6 +46,7 @@ class CoreConfig(BaseModel):
     recover_after_successes: int = 5  # answers in a row that bring it back to CLOUD
     live_speedup_max: float = 4.0  # k: simulated seconds per real second in Live
     model_reload_s: float = 10.0  # Policy Service rereads models/current.json
+    live_state_every_s: int = 10  # Live rewrites live_state every 10 simulated seconds (D-046)
     overrides_reload_s: float = 2.0  # Policy Service rereads the overrides table
 
     # Trainer (architecture: Thiết kế RL; starting point, D-017)

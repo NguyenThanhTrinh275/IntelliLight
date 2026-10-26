@@ -37,6 +37,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from fsspec.core import url_to_fs
@@ -44,6 +45,7 @@ from pydantic import BaseModel, ConfigDict
 
 from intellilight_core.api import ActRequest
 from intellilight_core.config import CONFIG
+from intellilight_core.features import queue_ratio
 from intellilight_core.ids import (
     SEED_RANGES,
     Demand,
@@ -80,6 +82,7 @@ from .remote import Answer, RemotePolicy
 STATUS_EVERY_S = 60
 
 Event = dict[str, object]
+StateSink = Callable[[int, list[dict[str, Any]]], None]  # live_state rows (D-046)
 
 
 @dataclass(frozen=True)
@@ -221,9 +224,11 @@ class _Round:
         remote: RemotePolicy,
         pacer: Pacer,
         on_event: Callable[[Event], None],
+        on_state: StateSink | None = None,
     ) -> None:
         self.rnd, self.view, self.bound = rnd, view, bound
         self.remote, self.pacer, self.on_event = remote, pacer, on_event
+        self.on_state = on_state
         self.signature = compute_signature(state_contract(view.p_max))
         self.lane_log = LaneObsLog(rnd.run_id, view)
         self.native = NativeDecisions(rnd.run_id)
@@ -312,6 +317,28 @@ class _Round:
         self.n_requests += len(answers)
         for tls_id, answer in answers.items():
             self.answer(t, self.lights[tls_id], answer, asking.get(tls_id))
+        if self.on_state is not None and t % CONFIG.live_state_every_s == 0:
+            self.on_state(t, self.state_rows(t, lanes))
+
+    def state_rows(self, t: int, lanes) -> list[dict[str, Any]]:
+        """One live_state row per controlled light (D-046)."""
+        rows = []
+        for light in self.view.controlled:
+            incoming = {i for phase in light.incoming for i in phase}
+            queue = [queue_ratio(lanes[i].jam_length_m, lanes[i].detector_len_m) for i in incoming]
+            row = {"tls_id": light.tls_id, "run_id": self.rnd.run_id, "sim_time": t,
+                   "queue_ratio": float(sum(queue) / len(queue)) if queue else 0.0}  # fmt: skip
+            live = self.lights.get(light.tls_id)
+            if live is None:
+                row |= {"link": "native", "program": "native", "mode": Mode.NATIVE.value,
+                        "model_version": None}  # fmt: skip
+            else:
+                on_rl = live.controller.on_rl
+                mode, version = live.rl_mode() if on_rl else (live.native_mode, None)
+                row |= {"link": live.link.state.value, "program": "rl" if on_rl else "native",
+                        "mode": mode.value, "model_version": version}  # fmt: skip
+            rows.append(row)
+        return rows
 
     def request(self, tls_id: str, obs: np.ndarray, t: int) -> ActRequest:
         return ActRequest(tls_id=tls_id, state=obs.astype(float).tolist(),
@@ -405,6 +432,7 @@ def run_round(
     on_step: Callable[[int], None] | None = None,
     on_event: Callable[[Event], None] = print_event,
     demand: Demand | None = None,
+    on_state: StateSink | None = None,
 ) -> LiveSummary:
     """Plan, run and write one Live round."""
     pacer = pacer if pacer is not None else Pacer(1.0)
@@ -420,7 +448,7 @@ def run_round(
     bindings = Bindings.model_validate_json((work / "static" / BINDINGS_FILE).read_bytes())
     bound = frozenset(k for k, v in bindings.root.items() if v == "model")
 
-    live = _Round(rnd, view, bound, remote, pacer, on_event)
+    live = _Round(rnd, view, bound, remote, pacer, on_event, on_state)
     sim_end = live.run(work, on_step)
     wall_sim = pacer.elapsed()
     decisions = live.decisions()

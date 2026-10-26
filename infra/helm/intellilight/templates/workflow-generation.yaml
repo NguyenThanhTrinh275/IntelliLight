@@ -90,6 +90,8 @@ spec:
                 - {name: job, value: analytics}
         - - name: promote
             template: promote
+        - - name: sync
+            template: sync
 
     # Scenario Builder, step 0: static/<map>/ (detectors, dim_tls, dim_lane, bindings)
     - name: static
@@ -274,6 +276,25 @@ spec:
           {{- include "intellilight.lakeEnv" . | nindent 10 }}
           {{- include "intellilight.pgEnv" . | nindent 10 }}
         resources: {{- toYaml $gen.trainer.resources | nindent 10 }}
+
+    # Web tables of g in Postgres from its gold tables (D-046); a rerun writes the same rows
+    - name: sync
+      metadata:
+        labels: {generation: "{{ $g }}", step: sync}
+      retryStrategy: {limit: 2, retryPolicy: OnFailure}
+      serviceAccountName: trainer
+      nodeSelector: {{- toYaml $system.nodeSelector | nindent 8 }}
+      {{- with $system.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "trainer") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [python, -m, intellilight_trainer, sync, --generation, "{{ $g }}"]
+        env:
+          {{- include "intellilight.lakeEnv" . | nindent 10 }}
+          {{- include "intellilight.pgEnv" . | nindent 10 }}
+        resources: {{- toYaml $gen.tools.resources | nindent 10 }}
 
     # FQE (D-024, D-046): the candidate's value on the live lessons it could learn from, written
     # to models/v<g>/fqe.json before its exam; analytics sets it beside the exam

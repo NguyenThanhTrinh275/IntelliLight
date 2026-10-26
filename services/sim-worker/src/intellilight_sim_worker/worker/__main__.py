@@ -55,6 +55,7 @@ from intellilight_core.storage import LakeLayout, join, lake_root_from_env
 
 from ..live.remote import RemotePolicy
 from ..live.simulate import LiveSummary, Pacer, run_round
+from ..live.state import live_state_from_env
 from ..scenario.builder import ensure_scenario, load_map
 from .manifest import (
     Manifest,
@@ -193,13 +194,14 @@ def live_rounds(lake: LakeLayout, spec, net_path: Path, args: argparse.Namespace
     demand = Demand(args.demand) if args.demand else None
     epsilon = float(os.environ.get(EPSILON_LIVE_ENV) or CONFIG.epsilon_live)
     remote = RemotePolicy(args.policy_url)
+    on_state = live_state_from_env()  # live_state for the web when Postgres is there (D-046)
     try:
         done = 0
         while args.rounds == 0 or done < args.rounds:
             with tempfile.TemporaryDirectory() as tmp:
                 summary: LiveSummary = run_round(lake, spec, net_path, args.mix, remote, Path(tmp),
                                                  epsilon=epsilon, pacer=pacer,
-                                                 demand=demand)  # fmt: skip
+                                                 demand=demand, on_state=on_state)  # fmt: skip
             print(json.dumps({"event": "summary", **summary.model_dump(mode="json")}), flush=True)
             done += 1
     finally:

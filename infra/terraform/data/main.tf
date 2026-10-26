@@ -26,9 +26,9 @@ variable "region" {
 }
 
 variable "images" {
-  description = "One ECR repository each; backend and web come with milestone 11"
+  description = "One ECR repository per image"
   type        = list(string)
-  default     = ["sim-worker", "spark-jobs", "trainer", "policy-service"]
+  default     = ["sim-worker", "spark-jobs", "trainer", "policy-service", "backend", "web"]
 }
 
 variable "keep_images" {
