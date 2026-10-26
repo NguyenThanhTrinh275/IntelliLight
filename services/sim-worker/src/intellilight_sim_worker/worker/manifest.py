@@ -7,6 +7,7 @@ import os
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator, model_validator
 
+from intellilight_core.config import CONFIG, CoreConfig, collect_epsilon
 from intellilight_core.ids import (
     EXAM_DEMANDS,
     SEED_RANGES,
@@ -112,30 +113,92 @@ def write_manifest(lake: LakeLayout, generation: int, manifest: Manifest) -> str
     return url
 
 
-GENERATION0_DEMANDS = (Demand.LOW, Demand.MID, Demand.HIGH)
+COLLECT_DEMANDS = (Demand.LOW, Demand.MID, Demand.HIGH)
 
 
 def generation0(map_id: str, n_runs: int, mix: str = "hcm") -> Manifest:
-    """Generation 0: half native, half random (architecture: Chính sách theo thế hệ).
+    """Generation 0: half native, half random (architecture: Chính sách theo thế hệ)."""
+    return collect(0, map_id, None, n_runs, mix=mix)
 
-    Run 2i is native and run 2i + 1 random on the same scenario (route_seed = sumo_seed = i + 1),
-    so both policies see the same traffic; the demand level cycles low, mid, high.
+
+def _planned_once(
+    generation: int, stage: Stage, existing: Manifest | None, entries: list[ManifestEntry]
+) -> Manifest:
+    """Append the entries of one stage to a manifest, keyed by job completion index.
+
+    The run_id number is the job index. Existing entries are never changed; planning the same
+    stage again returns the manifest as it is, and planning it with other runs raises.
     """
-    if n_runs <= 0 or n_runs % 2:
-        raise ValueError(f"generation 0 needs an even number of runs, got {n_runs}")
-    entries = {}
+    old = dict(existing.root) if existing else {}
+    planned = {k: e for k, e in old.items() if e.stage is stage}
+    others = [int(k) for k in old if k not in planned]
+    start = min(map(int, planned)) if planned else max(others, default=-1) + 1
+    new = {
+        str(start + i): e.model_copy(update={"run_id": format_run_id(generation, stage, start + i)})
+        for i, e in enumerate(entries)
+    }
+    if planned:
+        if planned != new:
+            raise ValueError(f"the {stage} runs of generation {generation} are already planned "
+                             "with other runs")  # fmt: skip
+        return Manifest(old)
+    return Manifest({**old, **new})
+
+
+def collect(
+    generation: int,
+    map_id: str,
+    current: str | None,
+    n_runs: int,
+    manifest: Manifest | None = None,
+    mix: str = "hcm",
+    config: CoreConfig = CONFIG,
+) -> Manifest:
+    """The collection runs of generation g appended to its manifest (D-041, D-042).
+
+    With a current model, every run drives it with the epsilon of generation g on the scenario
+    of seed 100 g + i + 1. While native serves (generation 0, or no promotion yet) there is no
+    model to explore around, so the runs pair native and random on the same scenario as in
+    generation 0: runs 2i and 2i + 1 use seed 100 g + i + 1. The demand level cycles low, mid,
+    high over the scenarios, and route_seed = sumo_seed.
+    """
+    paired = current is None
+    if paired and (n_runs <= 0 or n_runs % 2):
+        raise ValueError(f"native and random runs come in pairs: an even number, got {n_runs}")
+    epsilon = 0.0 if paired else collect_epsilon(generation, config)
+    block = config.collect_seed_block
+    n_scenarios = n_runs // 2 if paired else n_runs
+    if not 0 < n_scenarios <= block:
+        raise ValueError(f"a generation collects on at most {block} scenarios, got {n_scenarios}")
+    entries = []
     for i in range(n_runs):
-        seed = i // 2 + 1
-        demand = GENERATION0_DEMANDS[(i // 2) % len(GENERATION0_DEMANDS)]
-        entries[str(i)] = ManifestEntry(
-            run_id=format_run_id(0, Stage.COLLECT, i),
+        scenario = i // 2 if paired else i
+        seed = block * generation + scenario + 1
+        entries.append(ManifestEntry(
+            run_id=format_run_id(generation, Stage.COLLECT, i),  # renumbered when appended
             stage=Stage.COLLECT,
-            policy="native" if i % 2 == 0 else "random",
-            scenario_id=format_scenario_id(map_id, demand, mix, seed),
+            policy=("native" if i % 2 == 0 else "random") if paired else "model",
+            model_version=None if paired else current,
+            scenario_id=format_scenario_id(
+                map_id, COLLECT_DEMANDS[scenario % len(COLLECT_DEMANDS)], mix, seed),
             sumo_seed=seed,
-            epsilon=0.0,
-        )
-    return Manifest(entries)
+            epsilon=epsilon,
+        ))  # fmt: skip
+    return _planned_once(generation, Stage.COLLECT, manifest, entries)
+
+
+def stage_entries(manifest: Manifest, stage: Stage) -> list[ManifestEntry]:
+    """Entries of one stage in job index order; the stage's Indexed Job runs one pod each."""
+    keys = sorted((int(k) for k, e in manifest.root.items() if e.stage is stage))
+    return [manifest.root[str(k)] for k in keys]
+
+
+def stage_entry(manifest: Manifest, stage: Stage, index: int) -> ManifestEntry:
+    """The entry that pod `index` of the stage's Indexed Job runs."""
+    entries = stage_entries(manifest, stage)
+    if not 0 <= index < len(entries):
+        raise KeyError(f"manifest has {len(entries)} {stage} runs, no index {index}")
+    return entries[index]
 
 
 def exam(
@@ -156,31 +219,22 @@ def exam(
     if current == candidate:
         raise ValueError(f"the current model {current} cannot be the candidate of generation "
                          f"{generation}")  # fmt: skip
-    existing = dict(manifest.root) if manifest else {}
-    planned = {k: e for k, e in existing.items() if e.stage is Stage.EVAL}
-    others = [int(k) for k in existing if k not in planned]
-    start = min(map(int, planned)) if planned else max(others, default=-1) + 1
     policies = [("model", candidate), *([("model", current)] if current else []), ("native", None)]
-    entries: dict[str, ManifestEntry] = {}
-    for policy, version in policies:
-        for demand in EXAM_DEMANDS:
-            for seed in SEED_RANGES[Stage.EVAL]:
-                index = start + len(entries)
-                entries[str(index)] = ManifestEntry(
-                    run_id=format_run_id(generation, Stage.EVAL, index),
-                    stage=Stage.EVAL,
-                    policy=policy,
-                    model_version=version,
-                    scenario_id=format_scenario_id(map_id, demand, mix, seed),
-                    sumo_seed=seed,
-                    epsilon=0.0,
-                )
-    if planned:
-        if planned != entries:
-            raise ValueError(f"the exam of generation {generation} is already planned with "
-                             "other runs")  # fmt: skip
-        return Manifest(existing)
-    return Manifest({**existing, **entries})
+    entries = [
+        ManifestEntry(
+            run_id=format_run_id(generation, Stage.EVAL, 0),  # renumbered when appended
+            stage=Stage.EVAL,
+            policy=policy,
+            model_version=version,
+            scenario_id=format_scenario_id(map_id, demand, mix, seed),
+            sumo_seed=seed,
+            epsilon=0.0,
+        )
+        for policy, version in policies
+        for demand in EXAM_DEMANDS
+        for seed in SEED_RANGES[Stage.EVAL]
+    ]
+    return _planned_once(generation, Stage.EVAL, manifest, entries)
 
 
 def job_index(index: int | None = None) -> int:

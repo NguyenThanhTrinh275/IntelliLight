@@ -1,0 +1,24 @@
+# kind cluster of milestone 8: the two pools of EKS on a laptop (architecture: Node group).
+# The control plane keeps its own taint; `system` runs Argo, the Spark Operator, MinIO, Postgres
+# and Spark drivers; `batch` is tainted like the Spot pool and runs workers, executors, Trainer.
+# Kubernetes 1.36 as the EKS smoke cluster of milestone 4; node image pinned by digest.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: intellilight
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      intellilight.io/pool: system
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      intellilight.io/pool: batch
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        nodeRegistration:
+          taints:
+            - {key: intellilight.io/pool, value: batch, effect: NoSchedule}

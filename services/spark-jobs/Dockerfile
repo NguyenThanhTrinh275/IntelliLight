@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1.7
+# Spark etl and analytics for the Spark Operator (milestone 8). Driver and executors use this
+# image. Spark is the pyspark 3.5.9 of uv.lock (SPARK_HOME is its package directory) on Java 17
+# (D-040), so the job code and Spark always match; the official Spark image ships Python 3.10.
+# Added jars for s3a and the magic committer (architecture: PySpark), checked by sha256:
+# hadoop-aws matches the Hadoop 3.3.4 inside pyspark, aws-java-sdk-bundle the version it was
+# built with; world-readable, since the jobs run as uid 185. Build from the root:
+#   docker build -f services/spark-jobs/Dockerfile -t intellilight/spark-jobs:<tag> .
+ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
+ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.12.10
+
+FROM ${UV_IMAGE} AS uv
+
+FROM ${PYTHON_IMAGE} AS build
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+WORKDIR /src
+COPY pyproject.toml uv.lock ./
+COPY packages/core/pyproject.toml packages/core/
+COPY services/sim-worker/pyproject.toml services/sim-worker/
+COPY services/spark-jobs/pyproject.toml services/spark-jobs/
+COPY services/trainer/pyproject.toml services/trainer/
+COPY services/policy-service/pyproject.toml services/policy-service/
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --package intellilight-spark-jobs --no-install-workspace
+COPY packages/core/src packages/core/src
+COPY services/spark-jobs/src services/spark-jobs/src
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --package intellilight-spark-jobs --no-editable
+ARG MAVEN=https://repo1.maven.org/maven2
+ADD --checksum=sha256:53f9ae03c681a30a50aa17524bd9790ab596b28481858e54efd989a826ed3a4a \
+    ${MAVEN}/org/apache/hadoop/hadoop-aws/3.3.4/hadoop-aws-3.3.4.jar /jars/
+ADD --checksum=sha256:873fe7cf495126619997bec21c44de5d992544aea7e632fdc77adb1a0915bae5 \
+    ${MAVEN}/com/amazonaws/aws-java-sdk-bundle/1.12.262/aws-java-sdk-bundle-1.12.262.jar /jars/
+ADD --checksum=sha256:961b0196f7e4d088bdc8de5c7708d60ddacbab20a0f298d6841d6fd408104793 \
+    ${MAVEN}/org/apache/spark/spark-hadoop-cloud_2.12/3.5.9/spark-hadoop-cloud_2.12-3.5.9.jar /jars/
+RUN install -m 0644 /jars/*.jar /app/.venv/lib/python3.12/site-packages/pyspark/jars/
+
+FROM ${PYTHON_IMAGE}
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openjdk-17-jre-headless tini procps \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 185 --create-home spark \
+    && mkdir -p /opt/spark/work-dir && chown spark /opt/spark/work-dir
+COPY --from=build /app/.venv /app/.venv
+COPY services/spark-jobs/docker/entrypoint.sh /opt/entrypoint.sh
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
+    SPARK_HOME=/app/.venv/lib/python3.12/site-packages/pyspark \
+    PYSPARK_PYTHON=/app/.venv/bin/python PYSPARK_DRIVER_PYTHON=/app/.venv/bin/python \
+    PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
+WORKDIR /opt/spark/work-dir
+USER 185
+ENTRYPOINT ["/opt/entrypoint.sh"]

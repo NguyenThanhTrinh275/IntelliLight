@@ -8,6 +8,7 @@ dependencies = [
     "numpy>=2.0",
     "pyarrow>=17.0",
     "pydantic>=2.7",
+    "s3fs>=2024.6",
 ]
 
 [build-system]

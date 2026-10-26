@@ -1,0 +1,11 @@
+# Spark Operator chart 2.2.1: the last release whose submission client is Spark 3.5 (3.5.5), the
+# line of the jobs (pyspark 3.5.9); 2.3.0 and later submit with Spark 4.0 (D-042). It watches the
+# jobs namespace; the `spark` service account and its role come from the intellilight chart.
+spark:
+  jobNamespaces: [jobs]
+  serviceAccount: {create: false}
+  rbac: {create: false}
+controller:
+  nodeSelector: {intellilight.io/pool: system}
+webhook:
+  nodeSelector: {intellilight.io/pool: system}

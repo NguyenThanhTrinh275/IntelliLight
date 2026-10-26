@@ -1,7 +1,7 @@
 """Spark etl: bronze logs of a generation to gold.transitions (architecture: Từ log đến bài học,
 D-011, D-015, D-016, D-038).
 
-    python -m intellilight_spark_jobs.etl --generation 0
+    python -m intellilight_spark_jobs.etl --generation 0 [--cluster]
 
 A lesson is a decision point t (forced_reason null) of a collection run, with t in the measured
 window, on a light with two green phases or more. Its next_state is the obs of the next decision
@@ -29,7 +29,7 @@ from intellilight_core.storage import LakeLayout, lake_root_from_env, read_parqu
 
 from .inputs import complete_runs, read_bronze, static_tables
 from .rewards import reward_spec, step_rewards
-from .session import hadoop_path, local_session
+from .session import hadoop_path, job_session
 
 INPUT_TABLES = ("signal_decision", "lane_obs", "run_meta")
 LESSON_STAGES = (Stage.COLLECT,)  # exam and final-test logs never become lessons
@@ -142,9 +142,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m intellilight_spark_jobs.etl")
     parser.add_argument("--generation", type=int, required=True)
     parser.add_argument("--lake", help="lake root URL; default $INTELLILIGHT_LAKE_URL")
+    parser.add_argument("--cluster", action="store_true", help="submitted by the Spark Operator")
     args = parser.parse_args(argv)
     lake = LakeLayout(args.lake) if args.lake else lake_root_from_env()
-    spark = local_session("intellilight-etl")
+    spark = job_session("intellilight-etl", lake.root, args.cluster)
     try:
         out = run_etl(spark, lake, args.generation)
     finally:

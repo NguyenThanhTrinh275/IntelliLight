@@ -35,6 +35,8 @@ class CoreConfig(BaseModel):
     epsilon_min: float = 0.05
     random_next_prob: float = 0.5  # chosen by trial runs on dbp (D-039)
     epsilon_live: float = 0.05
+    # Collection run i of generation g uses route_seed = sumo_seed = 100 g + i + 1 (D-042)
+    collect_seed_block: int = 100
 
     # Trainer (architecture: Thiết kế RL; starting point, D-017)
     train_generations: int = 3  # transitions of the last 3 collection generations

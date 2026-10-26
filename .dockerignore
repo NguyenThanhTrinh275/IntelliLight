@@ -1,0 +1,20 @@
+# Build context is the repo root; images copy only pyproject files, sources and scenarios/
+.git
+.venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+data
+data-loop
+outputs
+experiments
+docs
+infra
+tests
+**/tests
+.env
+.env.*
+scenarios/**/tripinfos.xml
+scenarios/**/stats.xml
+scenarios/**/edgeData.xml

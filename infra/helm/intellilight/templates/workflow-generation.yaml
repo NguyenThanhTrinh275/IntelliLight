@@ -1,0 +1,292 @@
+{{- /*
+WorkflowTemplate `generation` (architecture: Luồng hoạt động, D-041, D-042): one generation g.
+
+  static -> [g > 0: train v<g> -> plan exam -> exam -> analytics -> promote] -> plan collect
+         -> collect -> etl
+
+Generation 0 only collects and builds its lessons. Each simulation step is an Indexed Job with
+one pod per run of its stage; each Spark step is a SparkApplication. The mutex lets one
+generation (or one rollback) run at a time, so two Promoters never write models/current.json
+together (D-025). Argo variables are kept in Helm variables so they reach Argo as written.
+*/ -}}
+{{- $g := "{{workflow.parameters.generation}}" -}}
+{{- $map := "{{workflow.parameters.map}}" -}}
+{{- $runs := "{{workflow.parameters.collect-runs}}" -}}
+{{- $stage := "{{inputs.parameters.stage}}" -}}
+{{- $count := "{{inputs.parameters.count}}" -}}
+{{- $job := "{{inputs.parameters.job}}" -}}
+{{- $gen := .Values.generation -}}
+{{- $batch := .Values.pools.batch -}}
+{{- $system := .Values.pools.system -}}
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: generation
+  namespace: {{ .Values.namespaces.jobs }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  entrypoint: generation
+  serviceAccountName: workflow
+  synchronization:
+    mutexes:
+      - name: generation
+  arguments:
+    parameters:
+      - name: generation
+      - name: map
+        value: {{ $gen.map | quote }}
+      - name: collect-runs
+        value: {{ $gen.collectRuns | quote }}
+  templates:
+    - name: generation
+      steps:
+        - - name: static
+            template: static
+        - - name: learn
+            template: learn
+            when: "{{ $g }} > 0"
+        - - name: plan-collect
+            template: plan
+            arguments:
+              parameters:
+                - {name: step, value: plan-collect}
+                - name: command
+                  value: plan-collect --generation {{ $g }} --map {{ $map }} --runs {{ $runs }}
+        - - name: collect
+            template: simulate
+            arguments:
+              parameters:
+                - {name: stage, value: collect}
+                - {name: count, value: "{{ "{{steps.plan-collect.outputs.parameters.count}}" }}"}
+        - - name: etl
+            template: spark
+            arguments:
+              parameters:
+                - {name: job, value: etl}
+
+    - name: learn
+      steps:
+        - - name: train
+            template: train
+        - - name: plan-exam
+            template: plan
+            arguments:
+              parameters:
+                - {name: step, value: plan-exam}
+                - name: command
+                  value: exam --generation {{ $g }} --map {{ $map }}
+        - - name: exam
+            template: simulate
+            arguments:
+              parameters:
+                - {name: stage, value: eval}
+                - {name: count, value: "{{ "{{steps.plan-exam.outputs.parameters.count}}" }}"}
+        - - name: analytics
+            template: spark
+            arguments:
+              parameters:
+                - {name: job, value: analytics}
+        - - name: promote
+            template: promote
+
+    # Scenario Builder, step 0: static/<map>/ (detectors, dim_tls, dim_lane, bindings)
+    - name: static
+      metadata:
+        labels: {generation: "{{ $g }}", step: static}
+      retryStrategy: {limit: 2, retryPolicy: OnFailure}
+      nodeSelector: {{- toYaml $batch.nodeSelector | nindent 8 }}
+      {{- with $batch.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "simWorker") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [python, -m, intellilight_sim_worker.scenario, static, --map, "{{ $map }}"]
+        env: {{- include "intellilight.lakeEnv" . | nindent 10 }}
+        resources: {{- toYaml $gen.tools.resources | nindent 10 }}
+
+    # Appends the runs of a stage to runs/generation=<g>/manifest.json, builds their scenarios,
+    # and outputs how many there are: the size of that stage's Indexed Job
+    - name: plan
+      inputs:
+        parameters:
+          - name: step
+          - name: command
+      metadata:
+        labels: {generation: "{{ $g }}", step: "{{ "{{inputs.parameters.step}}" }}"}
+      retryStrategy: {limit: 2, retryPolicy: OnFailure}
+      nodeSelector: {{- toYaml $batch.nodeSelector | nindent 8 }}
+      {{- with $batch.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "simWorker") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [sh, -c]
+        args:
+          - exec python -m intellilight_sim_worker.worker {{ "{{inputs.parameters.command}}" }} --count-file /tmp/count
+        env: {{- include "intellilight.lakeEnv" . | nindent 10 }}
+        resources: {{- toYaml $gen.tools.resources | nindent 10 }}
+      outputs:
+        parameters:
+          - name: count
+            valueFrom: {path: /tmp/count}
+
+    # Simulation Worker: one pod per run of the stage (architecture: Ghi đúng một lần, D-014,
+    # D-029). A pod replaced after a Spot reclaim starts only once the old one has stopped, and
+    # rewrites exactly its run directories; reclaims never count against backoffLimit.
+    - name: simulate
+      inputs:
+        parameters:
+          - name: stage
+          - name: count
+      resource:
+        action: create
+        setOwnerReference: true
+        successCondition: status.succeeded == {{ $count }}
+        failureCondition: status.failed > {{ $gen.backoffLimit }}
+        manifest: |
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            generateName: g{{ $g }}-{{ $stage }}-
+            namespace: {{ .Values.namespaces.jobs }}
+            labels:
+              {{- include "intellilight.labels" . | nindent 14 }}
+              generation: "{{ $g }}"
+              step: {{ $stage }}
+          spec:
+            completionMode: Indexed
+            completions: {{ $count }}
+            parallelism: {{ $gen.parallelism }}
+            backoffLimit: {{ $gen.backoffLimit }}
+            podReplacementPolicy: Failed
+            podFailurePolicy:
+              rules:
+                - action: Ignore
+                  onPodConditions:
+                    - type: DisruptionTarget
+            template:
+              metadata:
+                labels:
+                  {{- include "intellilight.labels" . | nindent 18 }}
+                  generation: "{{ $g }}"
+                  step: {{ $stage }}
+              spec:
+                restartPolicy: Never
+                serviceAccountName: sim-worker
+                nodeSelector: {{- toYaml $batch.nodeSelector | nindent 18 }}
+                {{- with $batch.tolerations }}
+                tolerations: {{- toYaml . | nindent 18 }}
+                {{- end }}
+                containers:
+                  - name: worker
+                    image: {{ include "intellilight.image" (list . "simWorker") }}
+                    imagePullPolicy: {{ .Values.images.pullPolicy }}
+                    command: [python, -m, intellilight_sim_worker.worker, run, --generation, "{{ $g }}", --stage, {{ $stage }}]
+                    env: {{- include "intellilight.lakeEnv" . | nindent 22 }}
+                    resources: {{- toYaml $gen.worker.resources | nindent 22 }}
+
+    # Spark etl or analytics through the Spark Operator: the driver stays on the system pool,
+    # executors run on batch and hand their shuffle data over when reclaimed (D-029)
+    - name: spark
+      inputs:
+        parameters:
+          - name: job
+      resource:
+        action: create
+        setOwnerReference: true
+        successCondition: status.applicationState.state == COMPLETED
+        failureCondition: status.applicationState.state in (FAILED, SUBMISSION_FAILED, UNKNOWN)
+        manifest: |
+          apiVersion: sparkoperator.k8s.io/v1beta2
+          kind: SparkApplication
+          metadata:
+            generateName: g{{ $g }}-{{ $job }}-
+            namespace: {{ .Values.namespaces.jobs }}
+            labels:
+              {{- include "intellilight.labels" . | nindent 14 }}
+              generation: "{{ $g }}"
+              step: {{ $job }}
+          spec:
+            type: Python
+            pythonVersion: "3"
+            mode: cluster
+            image: {{ include "intellilight.image" (list . "sparkJobs") }}
+            imagePullPolicy: {{ .Values.images.pullPolicy }}
+            mainApplicationFile: local:///app/.venv/lib/python3.12/site-packages/intellilight_spark_jobs/launch.py
+            arguments: [{{ $job }}, --generation, "{{ $g }}", --cluster]
+            sparkVersion: {{ $gen.spark.version | quote }}
+            restartPolicy:
+              type: Never
+            sparkConf:
+              spark.sql.shuffle.partitions: {{ $gen.spark.shufflePartitions | quote }}
+              spark.decommission.enabled: "true"
+              spark.storage.decommission.enabled: "true"
+              spark.storage.decommission.shuffleBlocks.enabled: "true"
+              spark.storage.decommission.rddBlocks.enabled: "true"
+              spark.ui.enabled: "false"
+            driver:
+              cores: {{ $gen.spark.driver.cores }}
+              memory: {{ $gen.spark.driver.memory | quote }}
+              serviceAccount: spark
+              labels:
+                generation: "{{ $g }}"
+                step: {{ $job }}
+              env: {{- include "intellilight.lakeEnv" . | nindent 16 }}
+              nodeSelector: {{- toYaml $system.nodeSelector | nindent 16 }}
+              {{- with $system.tolerations }}
+              tolerations: {{- toYaml . | nindent 16 }}
+              {{- end }}
+            executor:
+              instances: {{ $gen.spark.executor.instances }}
+              cores: {{ $gen.spark.executor.cores }}
+              memory: {{ $gen.spark.executor.memory | quote }}
+              labels:
+                generation: "{{ $g }}"
+                step: {{ $job }}
+              env: {{- include "intellilight.lakeEnv" . | nindent 16 }}
+              nodeSelector: {{- toYaml $batch.nodeSelector | nindent 16 }}
+              {{- with $batch.tolerations }}
+              tolerations: {{- toYaml . | nindent 16 }}
+              {{- end }}
+
+    # Trainer: candidate v<g> from the transitions of the generations before g; a rerun keeps a
+    # candidate already trained (D-042)
+    - name: train
+      metadata:
+        labels: {generation: "{{ $g }}", step: train}
+      retryStrategy: {limit: 2, retryPolicy: OnFailure}
+      serviceAccountName: trainer
+      nodeSelector: {{- toYaml $batch.nodeSelector | nindent 8 }}
+      {{- with $batch.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "trainer") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [python, -m, intellilight_trainer, train, --generation, "{{ $g }}",
+                  --version, "v{{ $g }}", --map, "{{ $map }}", --keep-existing]
+        env:
+          {{- include "intellilight.lakeEnv" . | nindent 10 }}
+          {{- include "intellilight.pgEnv" . | nindent 10 }}
+        resources: {{- toYaml $gen.trainer.resources | nindent 10 }}
+
+    # Promoter (D-004, D-025): applies gold/promotion_decision of g to models/current.json
+    - name: promote
+      metadata:
+        labels: {generation: "{{ $g }}", step: promote}
+      retryStrategy: {limit: 2, retryPolicy: OnFailure}
+      serviceAccountName: trainer
+      nodeSelector: {{- toYaml $system.nodeSelector | nindent 8 }}
+      {{- with $system.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "trainer") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [python, -m, intellilight_trainer, promote, --generation, "{{ $g }}"]
+        env:
+          {{- include "intellilight.lakeEnv" . | nindent 10 }}
+          {{- include "intellilight.pgEnv" . | nindent 10 }}
+        resources: {{- toYaml $gen.tools.resources | nindent 10 }}

@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-040 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-042 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -374,6 +374,10 @@ Live dùng cùng mẫu: mỗi vòng 4500 giây của Live Simulator là một ru
 ```
 
 Trên Kubernetes, mỗi pod worker nhận một biến môi trường `JOB_COMPLETION_INDEX` (0, 1, 2…). Pod số 17 đọc dòng `"17"` và chạy đúng run đó.
+
+Từ thế hệ 1, một manifest có hai stage: kỳ thi (khóa 0..47 hoặc 0..71) rồi thu thập (khóa tiếp theo, ví dụ 48..59). Workflow chạy mỗi stage bằng một Indexed Job riêng với `worker run --stage <s>`: pod số k chạy dòng thứ k của stage đó theo thứ tự khóa, nên mỗi Job có pod 0..n−1 (D-042). Không có `--stage` thì chỉ số vẫn là khóa của manifest.
+
+Seed thu thập (D-042): run thứ i của bước thu thập thế hệ g dùng `route_seed` = `sumo_seed` = 100 g + i + 1 (`collect_seed_block` = 100), mức lưu lượng xoay vòng low, mid, high. Khi chưa có model current (thế hệ 0, hoặc chưa ứng viên nào được thăng cấp) không có model để khám phá quanh nó, nên thế hệ đó thu thập như thế hệ 0: cặp native và random trên cùng kịch bản, seed 100 g + i + 1 cho cặp thứ i.
 
 ### 3.9. Phiên bản model (`version`)
 
@@ -1122,6 +1126,15 @@ Mỗi run ghi vào thư mục riêng của nó (`run_id=<r>`). Nếu pod bị t�
 
 Chạy lại cùng một run cho đúng cùng dữ liệu, vì cả SUMO lẫn bộ chọn hành động ngẫu nhiên đều có seed cố định: RNG của mỗi đèn được seed từ `run_id` và `tls_id` (D-027).
 
+### 11.4. Postgres: `models` và `promotions`
+
+Bucket là nguồn sự thật; hai bảng này theo sau nó và dựng lại được từ nó (D-042). Trainer và Promoter ghi `models/` và `models/current.json` trước, rồi mới cập nhật Postgres theo cách idempotent, nên chạy lại một bước sẽ bù dòng còn thiếu. Kết nối bằng các biến chuẩn của libpq (`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`); không có `PGHOST` (như `make loop`) thì không ghi Postgres, và chỉ `promote --rollback` từ chối chạy. Code: `intellilight_trainer.registry`.
+
+| Bảng | Cột | Nghĩa |
+| --- | --- | --- |
+| `models` | `version` (khóa), `generation`, `algo`, `status`, `created_at`, `updated_at` | Một dòng mỗi phiên bản đã huấn luyện. `status`: `candidate` (vừa học), `current` (đang được `current.json` trỏ tới), `rejected` (trượt kỳ thi), `retired` (từng là current, đã bị thay) |
+| `promotions` | `id`, `kind`, `version`, `generation`, `previous_version`, `reason`, `promoted_at` | Một dòng mỗi lần ghi `current.json`. `kind` là `promote` (qua kỳ thi) hoặc `rollback` (quay lui, bắt buộc có `reason`); `previous_version` null khi trước đó native phục vụ; `generation` và `promoted_at` đúng như con trỏ đã ghi. Duy nhất theo (`version`, `promoted_at`) |
+
 ---
 
 ## 12. Đánh giá và thăng cấp
@@ -1190,6 +1203,7 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `epsilon_min` | 0,05 | ε tối thiểu |
 | `random_next_prob` | 0,5 | Xác suất chính sách ngẫu nhiên thế hệ 0 chọn NEXT ở điểm quyết định; chốt bằng run thử (D-039) |
 | `epsilon_live` | 0,05 | ε\_live của Policy Service |
+| `collect_seed_block` | 100 | Run thu thập thứ i của thế hệ g dùng seed 100 g + i + 1; tối đa 100 kịch bản mỗi thế hệ (D-042) |
 | `wait_floor_s` | 1,0 | Sàn của W và của trung vị độ trễ ở điều kiện 4 (D-023, D-041) |
 | `bootstrap_resamples`, `bootstrap_seed`, `ci_level` | 10.000; 0; 0,95 | Bootstrap phân tầng của `policy_compare` |
 | `max_arrival_drop_pp` | 2,0 | Điều kiện 2: tỷ lệ đến đích giảm tối đa 2 điểm % |
@@ -1240,10 +1254,12 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | Spot, on-demand | Máy giá rẻ có thể bị AWS thu hồi bất cứ lúc nào; máy giá thường không bị thu hồi |
 | Cluster Autoscaler | Tự thêm hoặc bớt máy theo số pod đang chờ |
 | EKS | Kubernetes do AWS quản lý |
-| kind, MinIO | Kubernetes chạy trên laptop; giả lập S3 trên laptop |
+| kind, MinIO | Kubernetes chạy trên laptop (cụm `intellilight`: control plane, node `system`, node `batch` có taint như pool Spot); giả lập S3 trên laptop, bản MinIO RELEASE.2025-07-23 của kho `bitnamilegacy` (D-042) |
+| Spark Operator | Bộ điều khiển chạy Spark trên Kubernetes: mỗi `SparkApplication` là một job `etl` hoặc `analytics`, driver trên `system`, executor trên `batch`. Dùng bản 2.2.1, client submit Spark 3.5 (D-042) |
 | S3, bucket | Kho lưu tệp của AWS; một "thùng" chứa tệp |
 | Argo Workflows | Chạy chuỗi bước theo thứ tự (một thế hệ 7 bước) |
-| WorkflowTemplate `generation` | Bản mẫu của một thế hệ trong Argo |
+| WorkflowTemplate `generation` | Bản mẫu của một thế hệ trong Argo: `static` → (g > 0: `train` → `plan-exam` → `exam` → `analytics` → `promote`) → `plan-collect` → `collect` → `etl`; có mutex `generation` (D-041, D-042) |
+| WorkflowTemplate `rollback` | Một bước `promote --rollback`; dùng chung mutex với `generation` nên không bao giờ ghi `current.json` cùng lúc với Promoter |
 | Spark, driver, executor | Xử lý dữ liệu lớn song song; driver điều phối, executor làm việc |
 | Terraform, Helm | Dựng hạ tầng AWS bằng code; cài ứng dụng vào Kubernetes bằng gói |
 | Prometheus, Grafana | Thu thập số đo; vẽ biểu đồ |
@@ -1283,6 +1299,7 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | `binding`, `bindings.json` | Đèn do model hay native điều khiển | 5.7 |
 | bronze | Vùng log thô | 8.1 |
 | `cooldown_s`, giai đoạn xả | Tối đa 900 giây sau giây 4500, không sinh xe mới | 4.2, 8.8 |
+| `collect_seed_block` | Seed thu thập 100 g + i + 1 | 3.8, 13 |
 | CQL | Thuật toán offline RL bảo thủ | 14 |
 | `current.json` | Con trỏ tới model đang phục vụ | 9.4 |
 | `demand` | Mức lưu lượng low, mid, high | 3.2 |
@@ -1333,6 +1350,7 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | `mode` | Ai quyết định dòng này | 5.4 |
 | `model.npz` | Trọng số model | 9.1 |
 | `model_version` | Phiên bản model đã chạy (cả run, hoặc từng quyết định) | 8.5, 8.8, 10.2 |
+| `models` (Postgres) | Trạng thái từng phiên bản: candidate, current, rejected, retired | 11.4 |
 | `metadata.json` | Lý lịch và hợp đồng state của model | 9.2 |
 | `n_green_phases` | Số pha xanh của đèn | 8.2 |
 | `n_inserted`, `n_pending_insert` | Số xe đã vào mạng; số xe còn chờ chèn | 8.8 |
@@ -1359,6 +1377,7 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | `probe` | Bảng vị trí xe mỗi giây | 8.6 |
 | `prob` | Xác suất chính sách chọn hành động này | 5.6 |
 | `promoted_at` | Lúc model được thăng cấp | 9.4 |
+| `promotions` (Postgres) | Mỗi lần ghi `current.json`: thăng cấp hoặc quay lui kèm lý do | 11.4 |
 | Q, `q_values` | Giá trị ước lượng của hành động | 9.1 |
 | `queue_max` | max `queue_ratio` trên các làn của pha | 6.3 |
 | `queue_ratio` | Hàng chờ / chiều dài detector | 6.1 |
@@ -1381,6 +1400,7 @@ Các biến dưới đây **đã chốt** trong `docs/decisions-log.md` nhưng *
 | `source` | Nguồn câu trả lời của Policy Service; ở `transitions` là `sim` hoặc `live` | 10.2, 8.10 |
 | `speed_ratio` | Tốc độ / tốc độ cho phép | 6.3 |
 | `stage` | Mục đích run | 3.6 |
+| `--stage` (`worker run`) | Pod số k của Indexed Job chạy dòng thứ k của stage đó | 3.8 |
 | state, `state_dim` | Vector mô tả ngã tư; số chiều = 5 × P\_max + 3 | 6.2 |
 | `static` | Loại đèn thời gian cố định | 2.4 |
 | `step_agg` | Cách gộp các mốc của một bài học: `discounted_sum` | 7.4 |
