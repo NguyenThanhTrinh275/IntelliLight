@@ -3,6 +3,7 @@
 D-041).
 
     python -m intellilight_spark_jobs.analytics --generation 1 [--report experiments/m7_loop/dbp]
+    python -m intellilight_spark_jobs.analytics --generation 1 --cluster
 
 The exam is every eval run of the generation manifest; it must be complete, since the comparison
 is paired by scenario. Roles: native runs are `native`, model runs of v<g> are the `candidate`,
@@ -52,7 +53,7 @@ from intellilight_core.storage import (
 from .inputs import complete_runs, read_bronze, static_tables
 from .report import render_report
 from .rewards import reward_spec, step_rewards
-from .session import local_session
+from .session import job_session
 from .stats import Comparison, arrival_condition, bad_cells, compare, log_ratio, teleport_condition
 
 EXAM_STAGES = (Stage.EVAL,)
@@ -419,10 +420,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m intellilight_spark_jobs.analytics")
     parser.add_argument("--generation", type=int, required=True)
     parser.add_argument("--lake", help="lake root URL; default $INTELLILIGHT_LAKE_URL")
+    parser.add_argument("--cluster", action="store_true", help="submitted by the Spark Operator")
     parser.add_argument("--report", type=Path, help="write report.md into this directory")
     args = parser.parse_args(argv)
     lake = LakeLayout(args.lake) if args.lake else lake_root_from_env()
-    spark = local_session("intellilight-analytics")
+    spark = job_session("intellilight-analytics", lake.root, args.cluster)
     try:
         tables = run_analytics(spark, lake, args.generation)
     finally:

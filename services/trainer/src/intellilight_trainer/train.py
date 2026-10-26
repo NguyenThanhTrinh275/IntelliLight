@@ -2,7 +2,8 @@
 
 The candidate gets model.npz (numpy only at inference), metadata.json with the signature of
 the state contract its lessons were computed with, and the bindings of the map. A version
-directory is never overwritten: a promoted model must stay as it was (D-025).
+directory is never overwritten: a promoted model must stay as it was (D-025). A rerun of the
+generation workflow passes keep_existing and goes on with the candidate already trained (D-042).
 """
 
 from __future__ import annotations
@@ -40,11 +41,14 @@ def train_model(
     map_id: str,
     config: CoreConfig = CONFIG,
     seed: int | None = None,
+    keep_existing: bool = False,
 ) -> str:
     """Learn from the lessons before `generation` and write the candidate; returns its URL."""
     out = lake.model_dir(version)
     fs, path = url_to_fs(join(out, METADATA_FILE))
     if fs.exists(path):
+        if keep_existing:
+            return out
         raise FileExistsError(f"{out} already holds a model; pick a new version")
     data, _ = load_lessons(lake, generation, config)
     weights = train_q(data, algo, config, seed=generation if seed is None else seed)

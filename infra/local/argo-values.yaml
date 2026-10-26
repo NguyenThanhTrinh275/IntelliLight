@@ -1,0 +1,11 @@
+# Argo Workflows chart 2.0.14 (Argo v4.1.6) on kind: on the system pool; the UI is reached with
+# kubectl port-forward only, so it runs in server auth mode (architecture: Ứng dụng và CI/CD).
+# Workflows use the service accounts and roles of the intellilight chart.
+controller:
+  nodeSelector: {intellilight.io/pool: system}
+server:
+  nodeSelector: {intellilight.io/pool: system}
+  authModes: [server]
+workflow:
+  serviceAccount: {create: false}
+  rbac: {create: false}

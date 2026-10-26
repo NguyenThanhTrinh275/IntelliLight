@@ -1,0 +1,70 @@
+# Defaults for EKS (milestone 10). kind overrides them with values-kind.yaml. No key, password or
+# token ever goes here (invariant 10): secrets are created outside the chart and only referenced.
+
+namespaces:
+  platform: platform  # Postgres (and later Backend, Web), Argo
+  jobs: jobs          # Simulation Worker, Spark batch, Trainer, Promoter
+
+images:
+  registry: ""        # e.g. <account>.dkr.ecr.us-east-1.amazonaws.com/ ; empty: local images
+  tag: ""             # required: the image tag of this commit
+  pullPolicy: IfNotPresent
+  simWorker: intellilight/sim-worker
+  sparkJobs: intellilight/spark-jobs
+  trainer: intellilight/trainer
+
+lake:
+  url: ""             # required: s3://<bucket> (invariant 7)
+  s3Endpoint: ""      # S3-compatible store (MinIO on kind); empty on AWS
+  region: us-east-1
+  # Secret with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the jobs namespace (kind only);
+  # empty on EKS, where EKS Pod Identity gives each service account its role
+  credentialsSecret: ""
+
+postgres:
+  image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+  database: intellilight
+  user: intellilight
+  # Secret with key `password`, in both the platform and the jobs namespace
+  passwordSecret: postgres-credentials
+  storage: 2Gi
+  storageClassName: ""  # cluster default
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+
+# Node pools (architecture: Node group): batch work tolerates the batch taint and Spark drivers
+# stay on system, since losing a driver loses the whole job
+pools:
+  system:
+    nodeSelector:
+      eks.amazonaws.com/nodegroup: system
+    tolerations: []
+  batch:
+    nodeSelector:
+      eks.amazonaws.com/nodegroup: batch
+    tolerations:
+      - {key: intellilight.io/pool, operator: Equal, value: batch, effect: NoSchedule}
+
+generation:
+  map: dbp
+  collectRuns: 64     # runs of the collection step (architecture: 136 runs = 64 + 72 exam)
+  parallelism: 32     # pods of an Indexed Job running at once
+  backoffLimit: 4     # real failures per Job; Spot reclaims are ignored (D-029)
+  worker:
+    resources:
+      requests: {cpu: "1", memory: 512Mi}
+      limits: {memory: 2Gi}
+  trainer:
+    resources:
+      requests: {cpu: "4", memory: 2Gi}
+      limits: {memory: 8Gi}
+  tools:              # Scenario Builder, planning and promote steps
+    resources:
+      requests: {cpu: 500m, memory: 512Mi}
+      limits: {memory: 2Gi}
+  spark:
+    version: "3.5.9"  # pyspark of uv.lock, inside the spark-jobs image
+    shufflePartitions: 16
+    driver: {cores: 1, memory: 2g}
+    executor: {instances: 2, cores: 2, memory: 3g}  # 2 vCPU per executor (architecture)

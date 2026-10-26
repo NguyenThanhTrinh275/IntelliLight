@@ -166,3 +166,75 @@ def test_exam_appends_to_a_manifest_once() -> None:
     assert exam(1, "dbp", None, manifest) == manifest  # planning again changes nothing
     with pytest.raises(ValueError, match="already"):
         exam(1, "dbp", "v0", manifest)  # a different exam for the same generation
+
+
+def test_generation0_is_the_collection_of_generation_0_without_a_model() -> None:
+    from intellilight_sim_worker.worker.manifest import collect, generation0
+
+    assert collect(0, "dbp", None, 12) == generation0("dbp", 12)
+    assert [generation0("dbp", 12).entry(i).sumo_seed for i in range(4)] == [1, 1, 2, 2]
+
+
+def test_collection_with_a_current_model_uses_its_epsilon_and_new_seeds() -> None:
+    from intellilight_sim_worker.worker.manifest import collect
+
+    manifest = collect(2, "dbp", "v1", 6)
+    entries = [manifest.entry(i) for i in range(6)]
+    assert [e.run_id for e in entries] == [f"g2-collect-{i:03d}" for i in range(6)]
+    assert {(e.policy, e.model_version, e.epsilon) for e in entries} == {("model", "v1", 0.25)}
+    # Seeds 100 g + i + 1 (D-042): new every generation, never the seeds of another one
+    assert [e.sumo_seed for e in entries] == [201, 202, 203, 204, 205, 206]
+    assert all(e.route_seed == e.sumo_seed for e in entries)
+    assert [e.demand for e in entries] == [Demand.LOW, Demand.MID, Demand.HIGH] * 2
+    with pytest.raises(ValueError, match="at most 100"):
+        collect(2, "dbp", "v1", 101)
+    with pytest.raises(ValueError, match="generation 1"):
+        collect(0, "dbp", "v1", 6)  # generation 0 has no model to collect with
+
+
+def test_collection_while_native_serves_pairs_native_and_random() -> None:
+    from intellilight_sim_worker.worker.manifest import collect
+
+    manifest = collect(1, "dbp", None, 6)
+    entries = [manifest.entry(i) for i in range(6)]
+    assert [e.policy for e in entries] == ["native", "random"] * 3
+    assert [e.sumo_seed for e in entries] == [101, 101, 102, 102, 103, 103]
+    assert {e.epsilon for e in entries} == {0.0} and {e.model_version for e in entries} == {None}
+    assert [e.demand for e in entries[::2]] == [Demand.LOW, Demand.MID, Demand.HIGH]
+    with pytest.raises(ValueError, match="even"):
+        collect(1, "dbp", None, 5)
+    with pytest.raises(ValueError, match="at most 100"):
+        collect(1, "dbp", None, 202)
+
+
+def test_collection_appends_after_the_exam_once() -> None:
+    from intellilight_sim_worker.worker.manifest import collect, exam
+
+    planned = exam(1, "dbp", None)
+    manifest = collect(1, "dbp", None, 4, planned)
+    assert {k: manifest.root[k] for k in planned.root} == planned.root  # exam untouched
+    assert [manifest.entry(i).run_id for i in range(48, 52)] == [
+        f"g1-collect-{i:03d}" for i in range(48, 52)
+    ]
+    assert collect(1, "dbp", None, 4, manifest) == manifest  # planning again changes nothing
+    with pytest.raises(ValueError, match="already"):
+        collect(1, "dbp", None, 6, manifest)
+
+
+def test_stage_entries_map_job_indices_of_one_stage() -> None:
+    from intellilight_sim_worker.worker.manifest import collect, exam, stage_entries, stage_entry
+
+    manifest = collect(1, "dbp", None, 4, exam(1, "dbp", None))
+    assert [e.run_id for e in stage_entries(manifest, Stage.COLLECT)] == [
+        f"g1-collect-{i:03d}" for i in range(48, 52)
+    ]
+    assert len(stage_entries(manifest, Stage.EVAL)) == 48
+    # The k-th pod of the collection Job runs the k-th collection entry
+    assert stage_entry(manifest, Stage.COLLECT, 0).run_id == "g1-collect-048"
+    assert stage_entry(manifest, Stage.EVAL, 47).run_id == "g1-eval-047"
+    with pytest.raises(KeyError, match="4 collect"):
+        stage_entry(manifest, Stage.COLLECT, 4)
+    unordered = Manifest({"10": manifest.entry(49), "9": manifest.entry(48)})
+    assert [e.run_id for e in stage_entries(unordered, Stage.COLLECT)] == [
+        "g1-collect-048", "g1-collect-049",
+    ]  # fmt: skip

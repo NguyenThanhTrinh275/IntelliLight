@@ -1,0 +1,176 @@
+"""The intellilight chart as kind renders it (milestone 8): the generation workflow, its Jobs and
+SparkApplications, and the rules of architecture Ghi đúng một lần, Node group and D-025, D-029."""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+CHART = Path(__file__).parent / "intellilight"
+pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="needs helm")
+
+
+def _render(*values: str, sets: tuple[str, ...] = ()) -> list[dict]:
+    args = ["helm", "template", "il", str(CHART), "--set", "images.tag=t1"]
+    for s in sets:
+        args += ["--set", s]
+    for v in values:
+        args += ["-f", str(CHART / v)]
+    out = subprocess.run(args, check=True, capture_output=True, text=True).stdout
+    return [d for d in yaml.safe_load_all(out) if d]
+
+
+@pytest.fixture(scope="module")
+def kind() -> list[dict]:
+    return _render("values-kind.yaml")
+
+
+def _find(docs: list[dict], kind: str, name: str) -> dict:
+    return next(d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name)
+
+
+def _templates(docs: list[dict], workflow: str = "generation") -> dict[str, dict]:
+    return {t["name"]: t for t in _find(docs, "WorkflowTemplate", workflow)["spec"]["templates"]}
+
+
+def _argo(manifest: str, **params: str) -> dict:
+    """A resource manifest after Argo substitutes its parameters."""
+    for key, value in params.items():
+        manifest = manifest.replace("{{" + key + "}}", value)
+    assert "{{" not in manifest, manifest
+    return yaml.safe_load(manifest)
+
+
+PARAMS = {"workflow.parameters.generation": "1", "inputs.parameters.stage": "collect",
+          "inputs.parameters.count": "12", "inputs.parameters.job": "etl"}  # fmt: skip
+
+
+def _steps(template: dict) -> list[str]:
+    return [step["name"] for group in template["steps"] for step in group]
+
+
+def test_generation_order(kind: list[dict]) -> None:
+    """D-041: train -> exam -> analytics -> promote -> collect with the current model -> etl."""
+    templates = _templates(kind)
+    assert _steps(templates["generation"]) == ["static", "learn", "plan-collect", "collect", "etl"]
+    learn = templates["generation"]["steps"][1][0]
+    assert learn["when"] == "{{workflow.parameters.generation}} > 0"  # generation 0 only collects
+    assert _steps(templates["learn"]) == ["train", "plan-exam", "exam", "analytics", "promote"]
+    train = templates["train"]["container"]["command"]
+    assert train[-5:] == ["--version", "v{{workflow.parameters.generation}}", "--map",
+                          "{{workflow.parameters.map}}", "--keep-existing"]  # fmt: skip
+    exam = templates["learn"]["steps"][2][0]["arguments"]["parameters"]
+    assert {p["name"]: p["value"] for p in exam} == {
+        "stage": "eval", "count": "{{steps.plan-exam.outputs.parameters.count}}"}  # fmt: skip
+
+
+def test_one_generation_or_rollback_at_a_time(kind: list[dict]) -> None:
+    """D-025: never two Promoters writing models/current.json."""
+    for name in ("generation", "rollback"):
+        spec = _find(kind, "WorkflowTemplate", name)["spec"]
+        assert spec["synchronization"] == {"mutexes": [{"name": "generation"}]}
+
+
+def test_simulation_jobs_rewrite_exactly_their_runs(kind: list[dict]) -> None:
+    resource = _templates(kind)["simulate"]["resource"]
+    assert resource["successCondition"] == "status.succeeded == {{inputs.parameters.count}}"
+    job = _argo(resource["manifest"], **PARAMS)
+    spec = job["spec"]
+    assert (spec["completionMode"], spec["completions"]) == ("Indexed", 12)
+    assert spec["podReplacementPolicy"] == "Failed"  # D-014
+    assert spec["podFailurePolicy"] == {"rules": [  # D-029: reclaims never count as failures
+        {"action": "Ignore", "onPodConditions": [{"type": "DisruptionTarget"}]}]}  # fmt: skip
+    pod = spec["template"]["spec"]
+    assert pod["restartPolicy"] == "Never" and pod["serviceAccountName"] == "sim-worker"
+    command = pod["containers"][0]["command"]
+    assert command[-5:] == ["run", "--generation", "1", "--stage", "collect"]
+
+
+def test_every_pod_carries_generation_and_step(kind: list[dict]) -> None:
+    """Cost per step comes from these labels (architecture: Nguồn số liệu)."""
+    templates = _templates(kind)
+    for name in ("static", "plan", "train", "promote"):
+        assert {"generation", "step"} <= set(templates[name]["metadata"]["labels"]), name
+    job = _argo(templates["simulate"]["resource"]["manifest"], **PARAMS)
+    labels = job["spec"]["template"]["metadata"]["labels"]
+    assert labels.items() >= {"generation": "1", "step": "collect"}.items()
+    app = _argo(templates["spark"]["resource"]["manifest"], **PARAMS)
+    for role in ("driver", "executor"):
+        assert app["spec"][role]["labels"] == {"generation": "1", "step": "etl"}
+
+
+def test_spark_driver_on_system_executors_on_batch(kind: list[dict]) -> None:
+    app = _argo(_templates(kind)["spark"]["resource"]["manifest"], **PARAMS)
+    spec = app["spec"]
+    assert spec["mainApplicationFile"].endswith("/intellilight_spark_jobs/launch.py")
+    assert spec["arguments"] == ["etl", "--generation", "1", "--cluster"]
+    assert spec["driver"]["nodeSelector"] == {"intellilight.io/pool": "system"}
+    assert spec["executor"]["nodeSelector"] == {"intellilight.io/pool": "batch"}
+    assert spec["executor"]["tolerations"][0]["value"] == "batch"
+    assert spec["sparkConf"]["spark.decommission.enabled"] == "true"  # D-029
+    assert spec["sparkVersion"] == "3.5.9" and spec["driver"]["serviceAccount"] == "spark"
+
+
+def test_kind_drops_the_eks_node_labels(kind: list[dict]) -> None:
+    templates = _templates(kind)
+    assert templates["static"]["nodeSelector"] == {"intellilight.io/pool": "batch"}
+    assert templates["promote"]["nodeSelector"] == {"intellilight.io/pool": "system"}
+    eks = _templates(_render(sets=("lake.url=s3://lake",)))
+    assert eks["static"]["nodeSelector"] == {"eks.amazonaws.com/nodegroup": "batch"}
+
+
+def test_no_secret_in_the_chart(kind: list[dict]) -> None:
+    """Invariant 10: keys and passwords only come from Secrets created outside the chart."""
+    assert not [d for d in kind if d["kind"] == "Secret"]
+    text = yaml.safe_dump_all(kind)
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "PGPASSWORD", "POSTGRES_PASSWORD"):
+        for match in re.finditer(rf"name: {name}\n(\s+)(\w+):", text):
+            assert match.group(2) == "valueFrom", name
+    for values in CHART.glob("values*.yaml"):
+        assert not re.search(r"(?i)(password|secret_access_key|token)\s*:\s*\S", values.read_text())
+
+
+def test_postgres_and_registry_env(kind: list[dict]) -> None:
+    pg = _find(kind, "StatefulSet", "postgres")
+    assert pg["metadata"]["namespace"] == "platform"
+    env = {e["name"]: e for e in pg["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert env["POSTGRES_PASSWORD"]["valueFrom"]["secretKeyRef"]["name"] == "postgres-credentials"
+    for name in ("train", "promote"):
+        env = {e["name"]: e for e in _templates(kind)[name]["container"]["env"]}
+        assert env["PGHOST"]["value"] == "postgres.platform.svc.cluster.local"
+        assert env["INTELLILIGHT_LAKE_URL"]["value"] == "s3://intellilight-lake"
+    rollback = _templates(kind, "rollback")["rollback"]["container"]["command"]
+    assert rollback[3:] == ["promote", "--rollback", "{{workflow.parameters.version}}",
+                            "--reason", "{{workflow.parameters.reason}}"]  # fmt: skip
+
+
+def test_images_need_a_tag() -> None:
+    args = ["helm", "template", "il", str(CHART), "-f", str(CHART / "values-kind.yaml")]
+    result = subprocess.run(args, capture_output=True, text=True)
+    assert result.returncode != 0 and "images.tag is required" in result.stderr
+
+
+def test_every_argo_pod_can_report_its_result(kind: list[dict]) -> None:
+    """The Argo executor of each step reports through WorkflowTaskResults with the service
+    account of that step; without the right a finished step ends in Error."""
+    accounts = set()
+    for name in ("generation", "rollback"):
+        spec = _find(kind, "WorkflowTemplate", name)["spec"]
+        accounts.add(spec["serviceAccountName"])
+        accounts |= {
+            t["serviceAccountName"] for t in spec["templates"] if "serviceAccountName" in t
+        }
+    assert accounts == {"workflow", "trainer"}
+    roles = {d["metadata"]["name"]: d for d in kind if d["kind"] == "Role"}
+    allowed = set()
+    for binding in (d for d in kind if d["kind"] == "RoleBinding"):
+        rules = roles[binding["roleRef"]["name"]]["rules"]
+        if any("workflowtaskresults" in r["resources"] and {"create", "patch"} <= set(r["verbs"])
+               for r in rules):  # fmt: skip
+            allowed |= {s["name"] for s in binding["subjects"]}
+    assert accounts <= allowed

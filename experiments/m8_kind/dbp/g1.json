@@ -1,0 +1,95 @@
+{
+  "workflow": "generation-x65cc",
+  "phase": "Succeeded",
+  "started": "2026-10-25T17:32:02Z",
+  "finished": "2026-10-25T17:38:20Z",
+  "seconds": 378.0,
+  "message": null,
+  "steps": [
+    {
+      "step": "static(0)",
+      "template": "static",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:32:02Z",
+      "seconds": 4.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "train(0)",
+      "template": "train",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:32:12Z",
+      "seconds": 5.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "plan-exam(0)",
+      "template": "plan",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:32:22Z",
+      "seconds": 50.0,
+      "outputs": {
+        "count": "48"
+      },
+      "message": null
+    },
+    {
+      "step": "exam",
+      "template": "simulate",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:33:22Z",
+      "seconds": 88.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "analytics",
+      "template": "spark",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:34:59Z",
+      "seconds": 73.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "promote(0)",
+      "template": "promote",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:36:21Z",
+      "seconds": 5.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "plan-collect(0)",
+      "template": "plan",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:36:31Z",
+      "seconds": 15.0,
+      "outputs": {
+        "count": "12"
+      },
+      "message": null
+    },
+    {
+      "step": "collect",
+      "template": "simulate",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:36:51Z",
+      "seconds": 38.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "etl",
+      "template": "spark",
+      "phase": "Succeeded",
+      "started": "2026-10-25T17:37:38Z",
+      "seconds": 33.0,
+      "outputs": {},
+      "message": null
+    }
+  ]
+}

@@ -21,7 +21,8 @@ from intellilight_core.storage import (
     write_bytes,
     write_parquet,
 )
-from intellilight_trainer.promote import promote
+from intellilight_trainer.promote import promote, rollback
+from intellilight_trainer.registry import Promotion
 
 T1 = datetime(2026, 10, 23, 9, 0, tzinfo=UTC)
 T2 = datetime(2026, 10, 30, 9, 0, tzinfo=UTC)
@@ -112,3 +113,95 @@ def test_missing_decision_or_model_is_refused(lake: LakeLayout) -> None:
     _decision(lake, 4, None, True)  # there is no models/v4/
     with pytest.raises(FileNotFoundError, match="v4"):
         promote(lake, 4)
+
+
+class MemoryRegistry:
+    """The models and promotions tables, as the Postgres registry keeps them (D-042)."""
+
+    def __init__(self) -> None:
+        self.models: dict[str, str] = {}
+        self.promotions: dict[tuple[str, datetime], Promotion] = {}
+        self.checked = False
+
+    def check(self) -> None:
+        self.checked = True
+
+    def add_candidate(self, metadata: ModelMetadata) -> None:
+        self.models.setdefault(metadata.version, "candidate")
+
+    def reject(self, metadata: ModelMetadata) -> None:
+        if self.models.get(metadata.version, "candidate") == "candidate":
+            self.models[metadata.version] = "rejected"
+
+    def make_current(self, metadata: ModelMetadata, promotion: Promotion) -> None:
+        for version, status in self.models.items():
+            if status == "current" and version != metadata.version:
+                self.models[version] = "retired"
+        self.models[metadata.version] = "current"
+        self.promotions.setdefault((promotion.version, promotion.promoted_at), promotion)
+
+
+T3 = datetime(2026, 11, 6, 9, 0, tzinfo=UTC)
+
+
+def test_promotions_are_recorded(lake: LakeLayout) -> None:
+    registry = MemoryRegistry()
+    _decision(lake, 1, None, True)
+    promote(lake, 1, now=T1, registry=registry)
+    _decision(lake, 2, "v1", False)
+    promote(lake, 2, now=T2, registry=registry)
+    _decision(lake, 3, "v1", True)
+    promote(lake, 3, now=T3, registry=registry)
+    assert registry.models == {"v1": "retired", "v2": "rejected", "v3": "current"}
+    assert list(registry.promotions.values()) == [
+        Promotion("promote", "v1", 1, None, None, T1),
+        Promotion("promote", "v3", 3, "v1", None, T3),
+    ]
+
+
+def test_a_rerun_records_a_promotion_the_registry_missed(lake: LakeLayout) -> None:
+    _decision(lake, 1, None, True)
+    promote(lake, 1, now=T1)
+    _decision(lake, 2, "v1", True)
+    promote(lake, 2, now=T2)  # Postgres was not reachable when v2 was promoted
+    registry = MemoryRegistry()
+    assert promote(lake, 2, now=T3, registry=registry).status == "unchanged"
+    assert registry.models == {"v2": "current"}
+    assert list(registry.promotions.values()) == [Promotion("promote", "v2", 2, "v1", None, T2)]
+    promote(lake, 2, now=T3, registry=registry)
+    assert len(registry.promotions) == 1  # recorded once
+
+
+def _two_promotions(lake: LakeLayout, registry: MemoryRegistry) -> None:
+    _decision(lake, 1, None, True)
+    promote(lake, 1, now=T1, registry=registry)
+    _decision(lake, 2, "v1", True)
+    promote(lake, 2, now=T2, registry=registry)
+
+
+def test_rollback_to_a_version_that_was_current(lake: LakeLayout) -> None:
+    registry = MemoryRegistry()
+    _two_promotions(lake, registry)
+    before = read_bytes(lake.current_pointer())
+    result = rollback(lake, "v1", "v2 stalls the morning peak", registry, now=T3)
+    assert result.status == "rolled_back" and result.current == "v1"
+    assert read_current(lake) == CurrentPointer(version="v1", generation=1, promoted_at=T3)
+    assert read_bytes(lake.history_pointer(T3)) == before  # the replaced pointer is kept
+    assert registry.checked and registry.models == {"v1": "current", "v2": "retired"}
+    assert registry.promotions[("v1", T3)] == Promotion(
+        "rollback", "v1", 1, "v2", "v2 stalls the morning peak", T3
+    )
+
+
+def test_rollback_refusals(lake: LakeLayout) -> None:
+    registry = MemoryRegistry()
+    with pytest.raises(RuntimeError, match="Postgres"):
+        rollback(lake, "v1", "reason", None)  # no promotions table, no rollback (D-041)
+    _two_promotions(lake, registry)
+    with pytest.raises(ValueError, match="never current"):
+        rollback(lake, "v3", "reason", registry)  # v3 never passed an exam
+    with pytest.raises(ValueError, match="already current"):
+        rollback(lake, "v2", "reason", registry)
+    with pytest.raises(ValueError, match="reason"):
+        rollback(lake, "v1", "  ", registry)
+    assert read_current(lake).version == "v2"  # type: ignore[union-attr]

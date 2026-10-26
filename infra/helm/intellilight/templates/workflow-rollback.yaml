@@ -1,0 +1,41 @@
+{{- /*
+WorkflowTemplate `rollback` (architecture: Quay lui, D-025, D-041): `promote --rollback <version>`
+points models/current.json back at a version that was current before and records the reason in
+the promotions table. It shares the mutex of `generation`, so it never races a Promoter.
+*/ -}}
+{{- $system := .Values.pools.system -}}
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: rollback
+  namespace: {{ .Values.namespaces.jobs }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  entrypoint: rollback
+  serviceAccountName: workflow
+  synchronization:
+    mutexes:
+      - name: generation
+  arguments:
+    parameters:
+      - name: version
+      - name: reason
+  templates:
+    - name: rollback
+      metadata:
+        labels: {step: rollback}
+      serviceAccountName: trainer
+      nodeSelector: {{- toYaml $system.nodeSelector | nindent 8 }}
+      {{- with $system.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "trainer") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [python, -m, intellilight_trainer, promote,
+                  --rollback, "{{ "{{workflow.parameters.version}}" }}",
+                  --reason, "{{ "{{workflow.parameters.reason}}" }}"]
+        env:
+          {{- include "intellilight.lakeEnv" . | nindent 10 }}
+          {{- include "intellilight.pgEnv" . | nindent 10 }}
+        resources: {{- toYaml .Values.generation.tools.resources | nindent 10 }}

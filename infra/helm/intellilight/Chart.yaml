@@ -1,0 +1,8 @@
+apiVersion: v2
+name: intellilight
+description: >-
+  IntelliLight on Kubernetes: the generation WorkflowTemplate (Argo), its service accounts and
+  roles, and the Postgres registry. The same chart runs on kind and EKS with another values file.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

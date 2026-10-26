@@ -18,7 +18,14 @@ from intellilight_core.model import (
     state_contract,
 )
 from intellilight_core.schema import GOLD_SCHEMAS
-from intellilight_core.storage import LakeLayout, join, mark_success, write_bytes, write_parquet
+from intellilight_core.storage import (
+    LakeLayout,
+    join,
+    mark_success,
+    read_bytes,
+    write_bytes,
+    write_parquet,
+)
 from intellilight_trainer.data import load_lessons
 from intellilight_trainer.train import train_model
 
@@ -93,3 +100,16 @@ def test_train_refuses_mixed_state_sizes(lake: LakeLayout) -> None:
     mark_success(lake.gold_dir("transitions", 1))
     with pytest.raises(ValueError, match="state size"):
         load_lessons(lake, 2, SMALL)
+
+
+def test_a_rerun_keeps_the_candidate_it_already_trained(lake: LakeLayout) -> None:
+    _gold(lake, 0, 200, seed=0)
+    out = train_model(lake, generation=1, version="v1", algo="discrete_cql", map_id="toy",
+                      config=SMALL, seed=0)  # fmt: skip
+    weights = read_bytes(join(out, "model.npz"))
+    with pytest.raises(FileExistsError, match="v1"):  # a version is never overwritten
+        train_model(lake, 1, "v1", "discrete_cql", "toy", SMALL, seed=1)
+    # A rerun of the generation workflow keeps it instead (D-042)
+    assert train_model(lake, 1, "v1", "discrete_cql", "toy", SMALL, seed=1,
+                       keep_existing=True) == out  # fmt: skip
+    assert read_bytes(join(out, "model.npz")) == weights

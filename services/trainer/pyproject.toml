@@ -5,6 +5,7 @@ description = "Offline Discrete CQL / Double DQN trainer and promote command"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "intellilight-core",
+    "psycopg[binary]>=3.2",
     "torch>=2.5",  # CPU build, only in the trainer image (D-017)
 ]
 
