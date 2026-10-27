@@ -36,6 +36,9 @@ start_service() {  # pinned version or empty (no model: every light gets NATIVE)
   SERVICE=$!
   until curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null; do sleep 1; done
 }
+done_rounds() {  # finished Live rounds: a round stopped midway writes nothing (D-043)
+  ls "$LAKE_DIR"/bronze/live/run_meta/date=*/run_id=*/_SUCCESS 2>/dev/null | wc -l
+}
 live() {  # speed rounds
   worker live --map "$MAP" --demand shifted --speed "$1" --rounds "$2" \
     --policy-url "http://127.0.0.1:$PORT" | grep -E '"event": "(summary|round)"' || true
@@ -54,15 +57,15 @@ if [ "$FROM" -le 1 ]; then
   uv run python -m intellilight_spark_jobs.etl --generation 1 --source sim
 fi
 if [ "$FROM" -le 2 ]; then
-  say "2/6 the city before the model: 8 native rounds"
-  start_service ""
-  live 0 8
+  # rounds 0-7 of the lake are native, 8-15 are v1: a rerun only runs the missing ones
+  missing=$(( 8 - $(done_rounds) )); [ "$missing" -gt 0 ] || missing=0
+  say "2/6 the city before the model: $missing of 8 native rounds left"
+  if [ "$missing" -gt 0 ]; then start_service ""; live 0 "$missing"; fi
 fi
 if [ "$FROM" -le 3 ]; then
-  say "3/6 the city with v1: 8 rounds at k = 4 (about 2.5 hours)"
-  start_service v1
-  live 4 8
-  stop_service
+  missing=$(( 16 - $(done_rounds) ))
+  say "3/6 the city with v1: $missing of 8 rounds left at k = 4 (about 20 minutes each)"
+  if [ "$missing" -gt 0 ]; then start_service v1; live 4 "$missing"; stop_service; fi
 fi
 if [ "$FROM" -le 4 ]; then
   say "4/6 lessons of the city and the three candidates"
