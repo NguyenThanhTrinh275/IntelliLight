@@ -23,6 +23,7 @@ Tài liệu chính:
 | 8 | Cùng vòng lặp trên kind + Argo: image, Helm chart, `make gen`, Postgres `models`/`promotions`, `promote --rollback` | Xong ([báo cáo](experiments/m8_kind/dbp/report.md), D-042) |
 | 9 | Policy Service (`POST /v1/act`, ε\_live, `overrides`, `/metrics`) và Live Simulator 48 đèn trên kind; tắt dịch vụ thì đèn về FALLBACK rồi tự hồi phục | Xong ([báo cáo](experiments/m9_live/dbp/report.md), D-043) |
 | 10 | Cột mốc 2: cùng vòng lặp trên EKS (Terraform 4 stack, Spot tự co giãn, Pod Identity), `make aws-down` xóa sạch | Xong ([báo cáo](experiments/m10_aws/dbp/report.md), D-045) |
+| 11 | Web (màn Thế hệ, Live), ghi đè tay, log Live vào `transitions`, FQE cạnh kỳ thi, thí nghiệm E8b | Xong ([tóm tắt](experiments/m11_live/dbp/summary.md), [E8b](experiments/e8b/dbp/report.md), D-046) |
 
 ## Cài đặt (một lần)
 
