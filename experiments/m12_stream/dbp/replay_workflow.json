@@ -1,0 +1,19 @@
+{
+  "workflow": "replay-t8tr6",
+  "phase": "Succeeded",
+  "started": "2026-10-27T10:49:31Z",
+  "finished": "2026-10-27T10:57:15Z",
+  "seconds": 464.0,
+  "message": null,
+  "steps": [
+    {
+      "step": "replay-t8tr6",
+      "template": "replay",
+      "phase": "Succeeded",
+      "started": "2026-10-27T10:49:31Z",
+      "seconds": 455.0,
+      "outputs": {},
+      "message": null
+    }
+  ]
+}

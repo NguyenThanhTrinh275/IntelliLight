@@ -24,6 +24,7 @@ Tài liệu chính:
 | 9 | Policy Service (`POST /v1/act`, ε\_live, `overrides`, `/metrics`) và Live Simulator 48 đèn trên kind; tắt dịch vụ thì đèn về FALLBACK rồi tự hồi phục | Xong ([báo cáo](experiments/m9_live/dbp/report.md), D-043) |
 | 10 | Cột mốc 2: cùng vòng lặp trên EKS (Terraform 4 stack, Spot tự co giãn, Pod Identity), `make aws-down` xóa sạch | Xong ([báo cáo](experiments/m10_aws/dbp/report.md), D-045) |
 | 11 | Web (màn Thế hệ, Live), ghi đè tay, log Live vào `transitions`, FQE cạnh kỳ thi, thí nghiệm E8b | Xong ([tóm tắt](experiments/m11_live/dbp/summary.md), [E8b](experiments/e8b/dbp/report.md), D-046) |
+| 12 | Streaming: Kafka (Strimzi), Spark Structured Streaming, Replay Producer, cảnh báo kẹt cứng và ghi đè tự động | Xong ([báo cáo](experiments/m12_stream/dbp/report.md), D-047) |
 
 ## Cài đặt (một lần)
 
@@ -207,6 +208,17 @@ make e8b                   # khoảng 3 giờ, không cần cụm: thí nghiệm
 ```
 
 Trên màn Live, bấm một đèn để ghi đè về native trong vài phút (phải ghi lý do); "Tắt Policy Service" là demo chịu lỗi: các đèn chuyển FALLBACK rồi tự về CLOUD khi bật lại.
+
+## Giám sát streaming (mốc 12)
+
+Sau `make local-up` (có Strimzi), khi Live đang chạy:
+
+```bash
+make m12-stream            # khoảng 25 phút: bật Kafka và Spark Streaming, phát lại run kẹt g0-collect-011 ×10
+                           # thành vùng r0, giết driver Spark giữa chừng → experiments/m12_stream/dbp/report.md
+```
+
+Lệnh bật `streaming.enabled` trên chart (Kafka một node, 3 topic, SparkApplication `streaming`, WorkflowTemplate `replay`). Trên màn Live, tab "Ùn tắc (streaming)" tô màu bản đồ theo mức ùn tắc của phút vừa chốt, chọn nguồn Live hoặc vùng phát lại; mỗi cảnh báo kẹt cứng tự tạo ghi đè 10 phút mô phỏng cho đúng đèn của nó.
 
 ## Chạy trên AWS (mốc 10)
 

@@ -1,0 +1,71 @@
+{
+  "run_id": "g0-collect-011",
+  "speed": 10.0,
+  "start_s": 900,
+  "timings": {
+    "kafka_ready_s": 1.8,
+    "spark_running_s": 6.9,
+    "first_live_window_s": 0.1,
+    "replay_query_ready_s": 6.0
+  },
+  "driver_restart": {
+    "killed_at": "2026-10-27T10:52:31+00:00",
+    "running_again_s": 30.1
+  },
+  "windows": {
+    "stream": 4144,
+    "batch": 4144,
+    "both": 4144,
+    "max_level_diff": 2.7755575615628914e-17,
+    "colours": {
+      "green": 3737,
+      "yellow": 372,
+      "red": 35
+    }
+  },
+  "alerts": {
+    "stream": [
+      [
+        "411925942",
+        3660
+      ],
+      [
+        "411926212",
+        2640
+      ]
+    ],
+    "batch": [
+      [
+        "411925942",
+        3660
+      ],
+      [
+        "411926212",
+        2640
+      ]
+    ],
+    "same": true,
+    "all_overridden": true
+  },
+  "overrides": {
+    "replay": [
+      {
+        "tls_id": "r0-411925942",
+        "until_sim_time": 4320
+      },
+      {
+        "tls_id": "r0-411926212",
+        "until_sim_time": 3300
+      }
+    ],
+    "replay_match_alerts": true,
+    "unexplained_live": [],
+    "live_lights_in_override_mode": [],
+    "live_alerts": []
+  },
+  "latency_s": {
+    "p50": 21.2,
+    "p95": 30.6,
+    "max": 38.6
+  }
+}
