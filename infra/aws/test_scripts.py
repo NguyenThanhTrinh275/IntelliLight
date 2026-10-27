@@ -26,7 +26,16 @@ def test_image_tags_are_passed_as_strings() -> None:
 
 def test_destroy_order_follows_d028() -> None:
     text = (HERE / "down.sh").read_text()
-    steps = ["export_metrics.py", "delete pvc", "tf.sh\" platform destroy",
-             "tf.sh\" cluster destroy", "leftovers.py"]  # fmt: skip
+    steps = ["export_metrics.py", 'type=="LoadBalancer"', "delete pvc",
+             "tf.sh\" platform destroy", "tf.sh\" cluster destroy", "leftovers.py"]  # fmt: skip
     positions = [text.index(s) for s in steps]
     assert positions == sorted(positions)
+
+
+def test_public_web_is_opt_in_and_never_open_to_all() -> None:
+    """WEB_PUBLIC=1 adds the load balancer web-public, open to WEB_ALLOW or else to this machine's
+    address only; the operator's password crosses it in plain HTTP."""
+    text = (HERE / "up.sh").read_text()
+    assert "WEB_PUBLIC=${WEB_PUBLIC:-0}" in text
+    assert "web.public.enabled=true" in text and "web.public.sourceRanges=" in text
+    assert "checkip.amazonaws.com" in text and "0.0.0.0/0" not in text

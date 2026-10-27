@@ -11,9 +11,9 @@ import pytest
 from intellilight_core.config import CONFIG, CoreConfig
 from intellilight_spark_jobs.stats import (
     arrival_condition,
-    bad_cells,
     compare,
     log_ratio,
+    node_condition,
     stratified_bootstrap,
     teleport_condition,
 )
@@ -90,17 +90,31 @@ def test_arrival_condition_allows_two_points(current: float, candidate: float, o
     assert drop_pp == pytest.approx(100 * (current - candidate))
 
 
-def test_bad_cells_count_busy_cells_only() -> None:
+def test_node_condition_counts_busy_cells_clearly_worse_than_native() -> None:
     native = {("A", "e1"): (250, 10.0), ("A", "e2"): (300, 10.0), ("B", "e3"): (150, 1.0),
-              ("B", "e4"): (400, 0.0), ("C", "e5"): (500, 20.0)}  # fmt: skip
+              ("B", "e4"): (400, 0.0), ("C", "e5"): (500, 3.0),
+              ("C", "e6"): (500, 20.0)}  # fmt: skip
     candidate = {
         ("A", "e1"): (240, 12.0),  # exactly 1.2 x native: not worse
-        ("A", "e2"): (300, 12.5),  # worse than 1.2 x
+        ("A", "e2"): (300, 15.5),  # 1.55 x and 5.5 s more: bad
         ("B", "e3"): (150, 50.0),  # worse, but fewer than 200 vehicles: not judged
-        ("B", "e4"): (400, 1.1),  # native 0 s counts as 1 s, 1.1 s is within 1.2 x
-        ("D", "e6"): (999, 99.0),  # no native cell to compare with
+        ("B", "e4"): (400, 5.9),  # native 0 s counts as 1 s, so only 4.9 s more: not bad
+        ("C", "e5"): (500, 7.9),  # 2.6 x but only 4.9 s more: not bad (D-048)
+        ("D", "e7"): (999, 99.0),  # no native cell to compare with
     }
-    assert bad_cells(candidate, native) == 1
-    candidate[("C", "e5")] = (500, 30.0)
-    assert bad_cells(candidate, native) == 2
-    assert CONFIG.node_max_bad_cells == 1  # so two bad cells fail condition 4
+    # 4 judged cells allow floor(10 % x 4) = 0 bad ones
+    assert node_condition(candidate, native) == (False, 1, 0)
+    candidate[("A", "e2")] = (300, 15.0)  # exactly 5 s more than native: not bad
+    assert node_condition(candidate, native) == (True, 0, 0)
+
+
+def test_node_condition_allows_ten_percent_of_judged_cells() -> None:
+    # v1 of make loop: 9 bad cells out of 117 judged, limit 11 (D-048)
+    native = {("T", f"e{i}"): (300, 3.0) for i in range(20)}
+    candidate = {cell: (300, 3.0) for cell in native}
+    for i in range(2):
+        candidate[("T", f"e{i}")] = (300, 17.0)
+    assert node_condition(candidate, native) == (True, 2, 2)
+    candidate[("T", "e2")] = (300, 17.0)
+    assert node_condition(candidate, native) == (False, 3, 2)
+    assert (CONFIG.node_delay_min_excess_s, CONFIG.node_max_bad_share) == (5.0, 0.10)

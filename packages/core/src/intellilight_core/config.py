@@ -68,7 +68,8 @@ class CoreConfig(BaseModel):
     teleport_slack: int = 5  # teleport limit = max(factor x current, current + slack)
     node_min_vehicles: int = 200  # cells (light x incoming edge) with fewer are not judged
     node_delay_factor: float = 1.2
-    node_max_bad_cells: int = 1
+    node_delay_min_excess_s: float = 5.0  # a bad cell is also more than this above native (D-048)
+    node_max_bad_share: float = 0.10  # of the judged cells, rounded down (D-048)
     free_flow_quantile: float = 0.1  # of approach times in native low exam runs (D-041)
     return_tail_s: int = 300  # decision points this close to the run end have no return (D-024)
     hotspot_window_s: int = 300  # tls_hotspot: 5-minute windows of the measured window (D-041)
@@ -121,6 +122,8 @@ class CoreConfig(BaseModel):
             raise ValueError("windows of the stream clock must start on a minute of the run")
         if not 0 < self.congestion_yellow < self.congestion_red < 1:
             raise ValueError("require 0 < congestion_yellow < congestion_red < 1")
+        if not 0 <= self.node_max_bad_share < 1:
+            raise ValueError("node_max_bad_share must be in [0, 1)")
         return self
 
 

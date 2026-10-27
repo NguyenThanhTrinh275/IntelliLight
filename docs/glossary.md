@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-047 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-049 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -1205,7 +1205,7 @@ Bucket là nguồn sự thật; hai bảng này theo sau nó và dựng lại đ
 | 1 | Chờ ít hơn rõ rệt | Cận trên khoảng tin cậy 95 % của trung bình d\_i nhỏ hơn 0 |
 | 2 | Không bỏ sót xe | Tỷ lệ đến đích không giảm quá 2 điểm phần trăm so với model hiện tại |
 | 3 | Không gây kẹt cứng | Tổng teleport của ứng viên, tính cả giai đoạn xả, ≤ max(1,1 × của hiện tại; của hiện tại + 5) |
-| 4 | Không làm tệ ngã tư nào | Trong các ô đèn × hướng vào có ít nhất 200 lượt xe, không quá một ô có độ trễ trung vị vượt 1,2 lần native |
+| 4 | Không làm tệ ngã tư nào | Trong các ô đèn × hướng vào có ít nhất 200 lượt xe, tối đa 10 % số ô (làm tròn xuống) có độ trễ trung vị vượt cả 1,2 lần native lẫn native + 5 giây (D-048) |
 
 Đạt cả bốn thì Promoter chép `current.json` cũ vào `models/history/` rồi ghi bản mới. Không đạt thì ứng viên bị đánh dấu `rejected`, model cũ chạy tiếp. Mỗi lúc chỉ một thế hệ chạy (Argo mutex).
 
@@ -1252,7 +1252,7 @@ Code: `intellilight_core/config.py`, đối tượng `CONFIG`. Mọi hằng số
 | `bootstrap_resamples`, `bootstrap_seed`, `ci_level` | 10.000; 0; 0,95 | Bootstrap phân tầng của `policy_compare` |
 | `max_arrival_drop_pp` | 2,0 | Điều kiện 2: tỷ lệ đến đích giảm tối đa 2 điểm % |
 | `teleport_factor`, `teleport_slack` | 1,1; 5 | Điều kiện 3: ngưỡng = max(1,1 × hiện tại; hiện tại + 5) |
-| `node_min_vehicles`, `node_delay_factor`, `node_max_bad_cells` | 200; 1,2; 1 | Điều kiện 4 |
+| `node_min_vehicles`, `node_delay_factor`, `node_delay_min_excess_s`, `node_max_bad_share` | 200; 1,2; 5 giây; 0,10 | Điều kiện 4 (D-041, nới ở D-048) |
 | `free_flow_quantile` | 0,1 | Thời gian thông thoáng = phân vị 10 trong run native mức `low` của kỳ thi |
 | `return_tail_s` | 300 | `discounted_return` bỏ điểm quyết định cách lúc dừng run dưới 300 giây (D-024) |
 

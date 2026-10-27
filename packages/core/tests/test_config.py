@@ -33,7 +33,8 @@ def test_promotion_constants() -> None:
     assert CONFIG.max_arrival_drop_pp == 2.0
     assert (CONFIG.teleport_factor, CONFIG.teleport_slack) == (1.1, 5)
     assert (CONFIG.node_min_vehicles, CONFIG.node_delay_factor) == (200, 1.2)
-    assert CONFIG.node_max_bad_cells == 1
+    # D-048: a cell is bad only more than 5 s above native; 10 % of judged cells may be bad
+    assert (CONFIG.node_delay_min_excess_s, CONFIG.node_max_bad_share) == (5.0, 0.10)
     assert CONFIG.free_flow_quantile == 0.1
     assert CONFIG.return_tail_s == 300
 
@@ -66,6 +67,12 @@ def test_config_is_frozen() -> None:
 def test_min_green_must_not_exceed_max_green() -> None:
     with pytest.raises(ValidationError):
         CoreConfig(min_green_s=130)
+
+
+@pytest.mark.parametrize("share", [-0.1, 1.0])
+def test_node_max_bad_share_is_a_fraction(share: float) -> None:
+    with pytest.raises(ValidationError):
+        CoreConfig(node_max_bad_share=share)
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ level, so every resample keeps 3 levels x 8 seeds.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -76,20 +77,28 @@ def teleport_condition(
     return bool(candidate <= limit + 1e-9), float(limit)
 
 
-def bad_cells(
+def node_condition(
     candidate: Mapping[Cell, tuple[int, float]],
     native: Mapping[Cell, tuple[int, float]],
     config: CoreConfig = CONFIG,
-) -> int:
-    """Condition 4: cells with 200 vehicles or more under both policies whose median delay
-    exceeds 1.2 x native, with the 1 s floor of D-023 on both medians (D-041)."""
-    floor, bad = config.wait_floor_s, 0
+) -> tuple[bool, int, int]:
+    """Condition 4 (D-041, relaxed by D-048): (ok, bad cells, allowed bad cells).
+
+    Judged cells have 200 vehicles or more under both policies. A judged cell is bad when its
+    median delay, with the 1 s floor of D-023 on both medians, exceeds 1.2 x native and is also
+    more than 5 s above it; 10 % of the judged cells, rounded down, may be bad.
+    """
+    floor, judged, bad = config.wait_floor_s, 0, 0
     for cell, (n_cand, median_cand) in candidate.items():
         if cell not in native:
             continue
         n_native, median_native = native[cell]
         if min(n_cand, n_native) < config.node_min_vehicles:
             continue
-        if max(median_cand, floor) > config.node_delay_factor * max(median_native, floor) + 1e-9:
+        judged += 1
+        cand, base = max(median_cand, floor), max(median_native, floor)
+        if (cand > config.node_delay_factor * base + 1e-9
+                and cand - base > config.node_delay_min_excess_s + 1e-9):  # fmt: skip
             bad += 1
-    return bad
+    allowed = math.floor(config.node_max_bad_share * judged + 1e-9)
+    return bad <= allowed, bad, allowed

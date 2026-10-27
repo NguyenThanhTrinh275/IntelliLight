@@ -411,6 +411,31 @@ def test_web_serves_the_build_behind_nginx(kind: list[dict]) -> None:
     assert _find(kind, "Service", "web")["spec"]["ports"][0]["port"] == 8080
 
 
+def test_web_stays_private_unless_asked(kind: list[dict]) -> None:
+    assert _find(kind, "Service", "web")["spec"].get("type", "ClusterIP") == "ClusterIP"
+    eks = _render(sets=("lake.url=s3://lake",))
+    assert not [d for d in eks if d["metadata"]["name"] == "web-public"]
+
+
+def test_public_web_is_a_load_balancer_for_the_allowed_addresses() -> None:
+    """make aws-up WEB_PUBLIC=1: a load balancer on port 80 in front of the web pods, open only to
+    the given ranges; make aws-down deletes every Service of type LoadBalancer first (D-028)."""
+    docs = _render(
+        sets=(
+            "lake.url=s3://lake",
+            "web.public.enabled=true",
+            "web.public.sourceRanges={203.0.113.7/32}",
+        )
+    )
+    spec = _find(docs, "Service", "web-public")["spec"]
+    assert spec["type"] == "LoadBalancer"
+    assert spec["selector"] == {"app.kubernetes.io/name": "web"}
+    assert spec["ports"] == [{"name": "http", "port": 80, "targetPort": "http"}]
+    assert spec["loadBalancerSourceRanges"] == ["203.0.113.7/32"]
+    with pytest.raises(subprocess.CalledProcessError):  # never open to the world by accident
+        _render(sets=("lake.url=s3://lake", "web.public.enabled=true"))
+
+
 def _env_values(container: dict) -> dict[str, object]:
     return {e["name"]: e.get("value", e.get("valueFrom")) for e in container.get("env", [])}
 

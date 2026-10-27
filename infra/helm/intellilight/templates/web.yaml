@@ -2,7 +2,8 @@
 # and live_state in Postgres, the map in static/<map>/, the generation workflows in Argo, and
 # writes overrides; changes need the password of the Secret backend-credentials (D-031, invariant
 # 10). The Web is the React build on nginx, which passes /api and /ws to the Backend. Both run on
-# the system pool and are reached with kubectl port-forward; an ALB comes with the demo.
+# the system pool and are reached with kubectl port-forward; on EKS, web.public adds the load
+# balancer web-public, open only to web.public.sourceRanges.
 {{- $web := .Values.web }}
 apiVersion: v1
 kind: Service
@@ -71,6 +72,24 @@ spec:
   ports:
     - {name: http, port: 8080, targetPort: http}
 ---
+{{- if $web.public.enabled }}
+{{- if not $web.public.sourceRanges }}
+{{- fail "web.public.sourceRanges is required: the addresses that may open the web" }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-public
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  type: LoadBalancer
+  selector: {app.kubernetes.io/name: web}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+  loadBalancerSourceRanges: {{- toYaml $web.public.sourceRanges | nindent 4 }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
