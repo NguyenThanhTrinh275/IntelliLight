@@ -40,7 +40,7 @@ def render_report(generation: int, tables: dict[str, list[dict[str, Any]]]) -> s
         f"# Kỳ thi thế hệ {generation}: {decision['candidate_version']} {verdict}",
         "",
         f"Ứng viên `{decision['candidate_version']}`, model hiện tại `{current}`, "
-        f"{len(kpi)} run thi (`make loop`, mốc 7). Sinh bởi `intellilight_spark_jobs.analytics`.",
+        f"{len(kpi)} run thi. Sinh bởi `intellilight_spark_jobs.analytics` (D-041).",
         "",
         "## Bốn điều kiện",
         "",

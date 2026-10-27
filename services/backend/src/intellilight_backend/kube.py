@@ -80,10 +80,10 @@ class Kube:
     def policy_replicas(self) -> int:
         r = self.client.get(SCALE.format(ns=self.serving))
         r.raise_for_status()
-        return int(r.json()["spec"]["replicas"])
+        return int(r.json()["spec"].get("replicas", 0))  # 0 is left out of the JSON
 
     def scale_policy(self, replicas: int) -> int:
         r = self.client.patch(SCALE.format(ns=self.serving), json={"spec": {"replicas": replicas}},
                               headers={"Content-Type": "application/merge-patch+json"})  # fmt: skip
         r.raise_for_status()
-        return int(r.json()["spec"]["replicas"])
+        return int(r.json()["spec"].get("replicas", 0))  # 0 is left out of the JSON

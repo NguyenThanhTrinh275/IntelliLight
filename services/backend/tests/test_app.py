@@ -90,8 +90,9 @@ class FakeApiServer:
         if path.endswith("/deployments/policy-service/scale"):
             if request.method == "PATCH":
                 self.replicas = json.loads(request.content)["spec"]["replicas"]
-            return httpx.Response(200, json={"spec": {"replicas": self.replicas},
-                                             "status": {"replicas": self.replicas}})  # fmt: skip
+            # like the API server, which leaves out a zero (the default) from the JSON
+            spec = {"replicas": self.replicas} if self.replicas else {}
+            return httpx.Response(200, json={"spec": spec, "status": spec})
         return httpx.Response(404, json={"message": path})
 
 
@@ -172,6 +173,7 @@ def test_policy_service_replicas_for_the_fault_demo(api) -> None:
     assert client.post("/api/serving", json={"replicas": 0}).status_code == 401
     assert client.post("/api/serving", json={"replicas": 0}, auth=AUTH).json() == {"replicas": 0}
     assert server.replicas == 0
+    assert client.get("/api/serving").json() == {"replicas": 0}
     assert client.post("/api/serving", json={"replicas": 9}, auth=AUTH).status_code == 422
 
 
