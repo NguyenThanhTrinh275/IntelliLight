@@ -99,6 +99,12 @@ live:
 # infra/local/up.sh or infra/aws/up.sh, never by the chart
 web:
   passwordSecret: backend-credentials
+  # make aws-up WEB_PUBLIC=1: Service web-public of type LoadBalancer on port 80, open only to
+  # sourceRanges (required). Plain HTTP: the operator's password crosses the internet unencrypted,
+  # so keep the ranges narrow and change the password after a public demo.
+  public:
+    enabled: false
+    sourceRanges: []
   backendResources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 512Mi}

@@ -241,6 +241,8 @@ make aws-down         # chờ batch về 0, xuất số liệu, xóa platform r�
 make aws-report       # experiments/m10_aws/dbp/report.md
 ```
 
+Web công khai trong buổi demo: `make aws-up WEB_PUBLIC=1` tạo load balancer `web-public` (cổng 80) và in địa chỉ web. Mặc định chỉ IP của máy đang chạy lệnh mở được; thêm địa chỉ khác bằng `WEB_ALLOW=<CIDR>,<CIDR>` (ví dụ IP của thầy). Web chạy HTTP thường, mật khẩu người trực đi qua mạng không mã hóa, nên đổi mật khẩu sau buổi demo; `make aws-down` xóa load balancer trước khi xóa cụm (D-049).
+
 `make aws-down` dừng lại nếu không xuất được số liệu Prometheus (`SKIP_EXPORT=1` để bỏ qua). Lake, ECR và ngân sách (stack `data`) được giữ lại. Lỡ bị ngắt giữa chừng thì chạy lại `make aws-down`; nếu Terraform báo khóa state, gỡ bằng `infra/aws/tf.sh cluster force-unlock <ID>` khi chắc không còn lệnh Terraform nào đang chạy, rồi chạy `make aws-leftovers` để kiểm.
 
 ## Sửa lưu lượng xe

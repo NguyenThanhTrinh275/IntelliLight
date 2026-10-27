@@ -54,8 +54,9 @@ def render_report(generation: int, tables: dict[str, list[dict[str, Any]]]) -> s
          f"{decision['teleports_current']}", f"≤ {decision['teleport_limit']:.1f}",
          decision["teleport_ok"]],
         [4, f"Ô (đèn × hướng vào, ≥ {CONFIG.node_min_vehicles} xe) trễ trung vị > "
-         f"{CONFIG.node_delay_factor} × native", decision["n_bad_cells"],
-         f"≤ {CONFIG.node_max_bad_cells}", decision["node_ok"]],
+         f"{CONFIG.node_delay_factor} × native và hơn native quá "
+         f"{CONFIG.node_delay_min_excess_s:g} giây (D-048)", decision["n_bad_cells"],
+         f"≤ {100 * CONFIG.node_max_bad_share:g} % số ô được chấm", decision["node_ok"]],
     ])  # fmt: skip
     lines += ["", "## So sánh ghép cặp (log tỷ lệ thời gian chờ, D-023)", ""]
     lines += _table(["Chính sách", "So với", "Mức", "Cặp", "Trung bình d", "CI 95 %", "Thay đổi"],

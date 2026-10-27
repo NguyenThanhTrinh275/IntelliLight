@@ -162,8 +162,12 @@ aws-data:
 images-push: images
 	IMAGE_TAG=$(IMAGE_TAG) infra/aws/push.sh
 
+# WEB_PUBLIC=1: the Web behind a load balancer, open to WEB_ALLOW (CIDRs) or this machine only
+WEB_PUBLIC ?= 0
+WEB_ALLOW ?=
 aws-up:
 	IMAGE_TAG=$(IMAGE_TAG) CLUSTER=$(CLUSTER) EKS_CONTEXT=$(EKS_CONTEXT) \
+		WEB_PUBLIC=$(WEB_PUBLIC) WEB_ALLOW=$(WEB_ALLOW) \
 		TIMINGS=$(AWS_REPORT)/timings.json infra/aws/up.sh
 
 aws-gen:

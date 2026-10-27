@@ -60,7 +60,14 @@ from .inputs import RunRef, complete_runs, read_bronze, static_tables
 from .report import render_report
 from .rewards import reward_spec, step_rewards
 from .session import job_session
-from .stats import Comparison, arrival_condition, bad_cells, compare, log_ratio, teleport_condition
+from .stats import (
+    Comparison,
+    arrival_condition,
+    compare,
+    log_ratio,
+    node_condition,
+    teleport_condition,
+)
 
 EXAM_STAGES = (Stage.EVAL,)
 EXAM_GOLD = ("run_kpi", "node_delay", "policy_compare", "tls_hotspot", "ope_compare",
@@ -404,9 +411,9 @@ def promotion(
                for n in nodes if n["role"] == role}
         for role in ("candidate", "native")
     }  # fmt: skip
-    n_bad = bad_cells(cells["candidate"], cells["native"], config)
+    node_ok, n_bad, _ = node_condition(cells["candidate"], cells["native"], config)
     oks = {"wait_ok": bool(wait_ci_high < 0), "arrival_ok": arrival_ok,
-           "teleport_ok": teleport_ok, "node_ok": n_bad <= config.node_max_bad_cells}  # fmt: skip
+           "teleport_ok": teleport_ok, "node_ok": node_ok}  # fmt: skip
     return {
         "generation": generation, "candidate_version": candidate_version(generation),
         "current_version": current_version, "wait_ci_high": wait_ci_high,
