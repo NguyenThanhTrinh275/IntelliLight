@@ -28,6 +28,17 @@ def test_live_state_columns_exist() -> None:
                                                             "updated_at"]  # fmt: skip
 
 
+def test_streaming_tables() -> None:
+    """Keyed by (tls_id, window_start) so a rerun of a micro-batch writes nothing twice (D-033)."""
+    assert _columns(webdb.STREAM_SQL, "live_congestion") == [*webdb.LIVE_CONGESTION_COLUMNS,
+                                                             "updated_at"]  # fmt: skip
+    assert _columns(webdb.STREAM_SQL, "alerts") == [*webdb.ALERT_COLUMNS, "created_at",
+                                                    "override_at"]  # fmt: skip
+    for table in ("live_congestion", "alerts"):
+        assert re.search(rf"{table} \(.*PRIMARY KEY \(tls_id, window_start\)", webdb.STREAM_SQL,
+                         re.DOTALL)  # fmt: skip
+
+
 def test_overrides_keep_the_d026_columns() -> None:
     assert _columns(webdb.OVERRIDES_SQL, "overrides") == ["tls_id", "reason", "until",
                                                           "until_sim_time"]  # fmt: skip

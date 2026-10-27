@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,10 @@ class MemoryStore:
                        "program": "rl", "mode": "model", "model_version": "v1",
                        "queue_ratio": 0.3}]  # fmt: skip
         self.rows: list[dict[str, Any]] = []
+        self.congestion_rows = [{"tls_id": "r0-A", "window_start": 120, "run_id": "g0-collect-011",
+                                 "sim_window_start": 120, "level": 0.9, "colour": "red",
+                                 "replayed": True, "n_points": 12}]  # fmt: skip
+        self.alert_rows: list[dict[str, Any]] = []
 
     def generations(self) -> list[dict[str, Any]]:
         return self.gens
@@ -57,6 +62,23 @@ class MemoryStore:
         row = {"tls_id": tls_id, "reason": reason, "until": until, "until_sim_time": until_sim_time}
         self.rows.append(row)
         return row
+
+    def congestion(self) -> list[dict[str, Any]]:
+        return self.congestion_rows
+
+    def alerts(self) -> list[dict[str, Any]]:
+        return self.alert_rows
+
+    def apply_alerts(self, override_sim_s: int, window_s: int) -> list[dict[str, Any]]:
+        """Like the SQL: every alert without override_at gets one override for its own tls_id."""
+        made = []
+        for alert in self.alert_rows:
+            if alert.get("override_at") is None:
+                alert["override_at"] = NOW
+                made.append(self.add_override(alert["tls_id"], "auto", None,
+                                              alert["sim_window_start"] + window_s
+                                              + override_sim_s))  # fmt: skip
+        return made
 
     def remove_override(self, tls_id: str) -> int:
         before = len(self.rows)
@@ -104,7 +126,7 @@ def api():
     store, server = MemoryStore(), FakeApiServer()
     kube = Kube(httpx.Client(base_url="https://k8s", transport=httpx.MockTransport(server)))
     app = create_app(store, kube, lake, map_id="dbp", password=AUTH[1], clock=lambda: NOW,
-                     push_every_s=0.01)  # fmt: skip
+                     push_every_s=0.01, auto_every_s=0.01)  # fmt: skip
     return TestClient(app), store, server
 
 
@@ -184,3 +206,25 @@ def test_without_a_password_nothing_changes(api) -> None:
     r = client.post("/api/overrides", json={"tls_id": "A", "reason": "x", "minutes": 5},
                     auth=AUTH)  # fmt: skip
     assert r.status_code == 503
+
+
+def test_live_carries_congestion_and_alerts(api) -> None:
+    client, store, _ = api
+    store.alert_rows = [{"tls_id": "r0-A", "window_start": 120, "override_at": NOW}]
+    live = client.get("/api/live").json()
+    assert live["congestion"][0]["tls_id"] == "r0-A" and live["alerts"][0]["tls_id"] == "r0-A"
+
+
+def test_an_alert_puts_only_its_own_light_on_native(api) -> None:
+    """A replayed alert (r0-A) overrides r0-A, never the live light A (D-033)."""
+    client, store, _ = api
+    store.alert_rows = [{"tls_id": "r0-A", "window_start": 3 * 60, "run_id": "g0-collect-011",
+                         "sim_window_start": 1320, "level": 0.95, "replayed": True,
+                         "override_at": None}]  # fmt: skip
+    with client:  # starts the loop of automatic overrides
+        for _ in range(200):
+            if store.rows:
+                break
+            time.sleep(0.01)
+    assert [(r["tls_id"], r["until_sim_time"]) for r in store.rows] == [("r0-A", 1320 + 60 + 600)]
+    assert store.alert_rows[0]["override_at"] is not None

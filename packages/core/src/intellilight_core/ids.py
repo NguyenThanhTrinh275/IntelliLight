@@ -42,6 +42,21 @@ EXAM_DEMANDS: tuple[Demand, ...] = (Demand.LOW, Demand.MID, Demand.HIGH)
 
 _SCENARIO_RE = re.compile(r"^([a-z0-9]+)-(low|mid|high|shifted)-([a-z0-9]+)-r(\d+)$")
 _RUN_RE = re.compile(r"^g(\d+)-(collect|eval|test|live)-(\d{3,})$")
+_REGION_RE = re.compile(r"^r(\d+)-(.+)$", re.DOTALL)
+
+
+def region_id(region: int, id_: str) -> str:
+    """The id of a light, edge or lane in replay region `region`, the first one included: replayed
+    events never share a key with live ones (D-033)."""
+    if region < 0:
+        raise ValueError(f"regions count from 0, got {region}")
+    return f"r{region}-{id_}"
+
+
+def split_region(id_: str) -> tuple[int | None, str]:
+    """(region, id on the map); region is None for a live id."""
+    match = _REGION_RE.match(id_)
+    return (None, id_) if match is None else (int(match.group(1)), match.group(2))
 
 
 def format_scenario_id(map_id: str, demand: Demand, mix: str, route_seed: int) -> str:

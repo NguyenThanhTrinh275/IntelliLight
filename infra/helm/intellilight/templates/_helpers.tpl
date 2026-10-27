@@ -45,3 +45,9 @@ Spark (FSSPEC_S3_ENDPOINT_URL), and keys from a Secret on kind only (invariant 1
 - name: PGPASSWORD
   valueFrom: {secretKeyRef: {name: {{ .Values.postgres.passwordSecret }}, key: password}}
 {{- end }}
+
+{{/* Kafka of the streaming monitor (D-033): the plain listener of the Strimzi cluster. */}}
+{{- define "intellilight.kafkaEnv" -}}
+- name: KAFKA_BOOTSTRAP
+  value: {{ .Values.streaming.kafka.name }}-kafka-bootstrap.{{ .Values.namespaces.platform }}.svc.cluster.local:9092
+{{- end }}

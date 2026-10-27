@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# make local-up: the kind cluster of milestone 8 with MinIO, Argo Workflows, the Spark Operator
-# and the intellilight chart (Postgres, WorkflowTemplates; from milestone 9 the Policy Service and
-# the Live Simulator in namespace serving), then the images of IMAGE_TAG.
+# make local-up: the kind cluster of milestone 8 with MinIO, Argo Workflows, the Spark Operator,
+# the Strimzi operator (milestone 12) and the intellilight chart (Postgres, WorkflowTemplates; from
+# milestone 9 the Policy Service and the Live Simulator in namespace serving), then the images of
+# IMAGE_TAG.
 # Safe to rerun. Keys are random, made once and kept only in Secrets of the cluster
 # (invariant 10); they are passed to kubectl on stdin, never on the command line.
 set -euo pipefail
@@ -13,6 +14,7 @@ ROOT=$(cd "$HERE/../.." && pwd)
 CTX=kind-$CLUSTER
 ARGO_CHART_VERSION=2.0.14          # Argo Workflows v4.1.6
 SPARK_OPERATOR_CHART_VERSION=2.2.1 # submission client Spark 3.5.5 (D-042)
+STRIMZI_CHART_VERSION=1.3.0        # Kafka in KRaft mode for the streaming monitor (D-047)
 
 k() { kubectl --context "$CTX" "$@"; }
 
@@ -62,6 +64,9 @@ helm upgrade --install argo-workflows argo-workflows --kube-context "$CTX" -n pl
 helm upgrade --install spark-operator spark-operator --kube-context "$CTX" -n platform \
   --repo https://kubeflow.github.io/spark-operator --version "$SPARK_OPERATOR_CHART_VERSION" \
   -f "$HERE/spark-operator-values.yaml" --wait --timeout 10m
+# the operator only: Kafka itself starts with the chart's streaming.enabled (make m12-stream)
+helm upgrade --install strimzi strimzi-kafka-operator --kube-context "$CTX" -n platform \
+  --repo https://strimzi.io/charts/ --version "$STRIMZI_CHART_VERSION" --wait --timeout 10m
 
 for image in sim-worker spark-jobs trainer policy-service backend web; do
   kind load docker-image --name "$CLUSTER" "intellilight/$image:$IMAGE_TAG"

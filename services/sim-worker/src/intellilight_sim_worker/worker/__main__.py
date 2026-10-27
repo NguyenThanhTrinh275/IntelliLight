@@ -57,6 +57,8 @@ from ..live.remote import RemotePolicy
 from ..live.simulate import LiveSummary, Pacer, run_round
 from ..live.state import live_state_from_env
 from ..scenario.builder import ensure_scenario, load_map
+from ..stream.kafka import BOOTSTRAP_ENV, KafkaEvents, kafka_events_from_env
+from ..stream.replay import REPLAY_TOPICS, replay_run
 from .manifest import (
     Manifest,
     ManifestEntry,
@@ -195,17 +197,34 @@ def live_rounds(lake: LakeLayout, spec, net_path: Path, args: argparse.Namespace
     epsilon = float(os.environ.get(EPSILON_LIVE_ENV) or CONFIG.epsilon_live)
     remote = RemotePolicy(args.policy_url)
     on_state = live_state_from_env()  # live_state for the web when Postgres is there (D-046)
+    on_events = kafka_events_from_env()  # events for the streaming monitor (D-047)
     try:
         done = 0
         while args.rounds == 0 or done < args.rounds:
             with tempfile.TemporaryDirectory() as tmp:
                 summary: LiveSummary = run_round(lake, spec, net_path, args.mix, remote, Path(tmp),
                                                  epsilon=epsilon, pacer=pacer,
-                                                 demand=demand, on_state=on_state)  # fmt: skip
+                                                 demand=demand, on_state=on_state,
+                                                 on_events=on_events)  # fmt: skip
             print(json.dumps({"event": "summary", **summary.model_dump(mode="json")}), flush=True)
             done += 1
     finally:
         remote.close()
+
+
+def replay(lake: LakeLayout, args: argparse.Namespace) -> None:
+    """The Replay Producer (D-033): one old run as events of `regions` prefixed regions."""
+    if not args.bootstrap:
+        raise SystemExit(f"set --bootstrap or {BOOTSTRAP_ENV}")
+    sink = KafkaEvents(args.bootstrap)
+
+    def progress(sim_time: int, counts: dict[str, int]) -> None:
+        print(json.dumps({"event": "replay", "sim_time": sim_time, "events": counts}), flush=True)
+
+    summary = replay_run(lake, args.run_id, sink, args.speed, args.regions, args.start,
+                         tuple(args.topics), on_progress=progress)  # fmt: skip
+    print(json.dumps({"event": "summary", **summary.model_dump(mode="json"),
+                      "failures": sink.failures}), flush=True)  # fmt: skip
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -266,6 +285,13 @@ def main(argv: list[str] | None = None) -> int:
         help="fix the level of every round (E8b: shifted); default low, mid, high",
     )
     live.add_argument("--rounds", type=int, default=0, help="0: until stopped")
+    rep = sub.add_parser("replay", help="Replay Producer: an old run as Kafka events (D-033)")
+    rep.add_argument("--run-id", required=True, help="a run of bronze, e.g. g0-collect-011")
+    rep.add_argument("--speed", type=float, default=10.0, help="simulated seconds per second")
+    rep.add_argument("--regions", type=int, default=1, help="copies r0-, r1-, ... of the run")
+    rep.add_argument("--start", type=int, default=0, help="first simulated second to replay")
+    rep.add_argument("--topics", nargs="+", choices=REPLAY_TOPICS, default=list(REPLAY_TOPICS))
+    rep.add_argument("--bootstrap", default=os.environ.get(BOOTSTRAP_ENV))
     measure = sub.add_parser("measure", help="milestone 3 measurement runs and report")
     measure.add_argument("--map", required=True)
     measure.add_argument("--mix", default="hcm")
@@ -281,6 +307,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "local":
         run_local(lake, args.generation, args.jobs, args.stage)
+        return 0
+    if args.command == "replay":
+        replay(lake, args)
         return 0
 
     spec, net_path = load_map(args.maps, args.map)

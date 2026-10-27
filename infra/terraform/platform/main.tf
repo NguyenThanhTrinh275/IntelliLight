@@ -1,7 +1,7 @@
 # Stack platform (architecture: Terraform: bốn stack): namespaces, the default gp3 StorageClass,
 # the Cluster Autoscaler, Argo Workflows, the Spark Operator and kube-prometheus-stack. Applied
 # right after cluster and destroyed before it (D-028). The AWS Load Balancer Controller comes with
-# milestone 11 (Web) and Strimzi with milestone 12 (Streaming).
+# milestone 11 (Web); Strimzi runs Kafka for the streaming monitor (milestone 12).
 #
 # Argo and the Spark Operator take the values of kind (infra/local): EKS nodes carry the same
 # intellilight.io/pool label, so one file serves both.
@@ -47,6 +47,7 @@ variable "chart_versions" {
     spark_operator        = "2.2.1"  # submission client Spark 3.5 (D-042)
     cluster_autoscaler    = "9.59.0"
     kube_prometheus_stack = "92.13.1"
+    strimzi               = "1.3.0" # Kafka in KRaft mode for the streaming monitor (D-047)
   }
 }
 
@@ -154,6 +155,18 @@ resource "helm_release" "spark_operator" {
   chart      = "spark-operator"
   version    = var.chart_versions.spark_operator
   values     = [file("${local.local_values}/spark-operator-values.yaml")]
+  timeout    = 600
+  depends_on = [kubernetes_namespace_v1.ns]
+}
+
+# Strimzi runs Kafka for the streaming monitor in this namespace (milestone 12, D-033, D-047);
+# the Kafka cluster itself comes with the chart when streaming.enabled is set for session 3.
+resource "helm_release" "strimzi" {
+  name       = "strimzi"
+  namespace  = kubernetes_namespace_v1.ns["platform"].metadata[0].name
+  repository = "https://strimzi.io/charts/"
+  chart      = "strimzi-kafka-operator"
+  version    = var.chart_versions.strimzi
   timeout    = 600
   depends_on = [kubernetes_namespace_v1.ns]
 }

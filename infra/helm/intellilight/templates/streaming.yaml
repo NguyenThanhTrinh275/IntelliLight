@@ -1,0 +1,120 @@
+{{- /*
+The streaming monitor (milestone 12; architecture: Đường giám sát streaming; D-033, D-047):
+Kafka with one KRaft node and the three topics, kept 24 hours, and Spark Streaming, which turns
+lane_obs into live_congestion and alerts in Postgres. Only with streaming.enabled.
+*/ -}}
+{{- if .Values.streaming.enabled }}
+{{- $s := .Values.streaming -}}
+{{- $system := .Values.pools.system -}}
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: broker
+  namespace: {{ .Values.namespaces.platform }}
+  labels:
+    strimzi.io/cluster: {{ $s.kafka.name }}
+    {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  roles: [controller, broker]
+  storage: {{- toYaml $s.kafka.storage | nindent 4 }}
+  resources: {{- toYaml $s.kafka.resources | nindent 4 }}
+  template:
+    pod:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                {{- range $key, $value := $system.nodeSelector }}
+                {{- if $value }}
+                  - {key: {{ $key }}, operator: In, values: [{{ $value | quote }}]}
+                {{- end }}
+                {{- end }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: {{ $s.kafka.name }}
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  kafka:
+    listeners:
+      - {name: plain, port: 9092, type: internal, tls: false}
+    config:
+      # one broker: every internal topic has one replica
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      log.retention.hours: {{ $s.kafka.retentionHours }}
+  entityOperator:
+    topicOperator: {}
+{{- range $topic, $partitions := $s.topics }}
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: {{ $topic | replace "_" "-" }}
+  namespace: {{ $.Values.namespaces.platform }}
+  labels:
+    strimzi.io/cluster: {{ $s.kafka.name }}
+    {{- include "intellilight.labels" $ | nindent 4 }}
+spec:
+  topicName: {{ $topic }}
+  partitions: {{ $partitions }}
+  replicas: 1
+  config:
+    retention.ms: {{ mul $s.kafka.retentionHours 3600000 | int64 | quote }}
+{{- end }}
+---
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: streaming
+  namespace: {{ .Values.namespaces.jobs }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  type: Python
+  pythonVersion: "3"
+  mode: cluster
+  image: {{ include "intellilight.image" (list . "sparkJobs") }}
+  imagePullPolicy: {{ .Values.images.pullPolicy }}
+  mainApplicationFile: local:///app/.venv/lib/python3.12/site-packages/intellilight_spark_jobs/launch.py
+  arguments: [streaming, --map, {{ $s.map | quote }}, --cluster]
+  sparkVersion: {{ .Values.generation.spark.version | quote }}
+  # runs until stopped; a driver that dies starts again from the checkpoints in the lake
+  restartPolicy:
+    type: Always
+    onFailureRetryInterval: 10
+    onSubmissionFailureRetryInterval: 20
+  sparkConf:
+    spark.sql.shuffle.partitions: "4"
+    spark.ui.enabled: "false"
+  driver:
+    cores: {{ $s.spark.driver.cores }}
+    memory: {{ $s.spark.driver.memory | quote }}
+    serviceAccount: spark
+    labels: {step: streaming}
+    env:
+      {{- include "intellilight.lakeEnv" . | nindent 6 }}
+      {{- include "intellilight.pgEnv" . | nindent 6 }}
+      {{- include "intellilight.kafkaEnv" . | nindent 6 }}
+    nodeSelector: {{- toYaml $system.nodeSelector | nindent 6 }}
+    {{- with $system.tolerations }}
+    tolerations: {{- toYaml . | nindent 6 }}
+    {{- end }}
+  executor:
+    instances: {{ $s.spark.executor.instances }}
+    cores: {{ $s.spark.executor.cores }}
+    memory: {{ $s.spark.executor.memory | quote }}
+    serviceAccount: spark
+    labels: {step: streaming}
+    env: {{- include "intellilight.lakeEnv" . | nindent 6 }}
+    nodeSelector: {{- toYaml $system.nodeSelector | nindent 6 }}
+    {{- with $system.tolerations }}
+    tolerations: {{- toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}

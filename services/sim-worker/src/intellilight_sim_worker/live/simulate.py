@@ -27,6 +27,9 @@ Per light (glossary 5.8):
 
 Events (link changes, program switches, a status every 60 s) go to on_event as dicts; the CLI
 prints them as JSON lines for the fault report of milestone 9.
+
+With on_events (Kafka, D-047), every grid point sends its lane_obs rows and the signal_decision
+rows logged since the last one, as bronze will keep them; probe is left to the Replay Producer.
 """
 
 from __future__ import annotations
@@ -70,6 +73,7 @@ from intellilight_core.storage import LakeLayout, join, reset_dir
 from ..scenario import sumo
 from ..scenario.builder import ensure_scenario
 from ..scenario.demand import MapSpec
+from ..stream.kafka import EventSink
 from ..worker.controller import SignalController
 from ..worker.manifest import COLLECT_DEMANDS
 from ..worker.observe import LaneObsLog, LightView, MapView, read_detectors
@@ -225,10 +229,12 @@ class _Round:
         pacer: Pacer,
         on_event: Callable[[Event], None],
         on_state: StateSink | None = None,
+        on_events: EventSink | None = None,
     ) -> None:
         self.rnd, self.view, self.bound = rnd, view, bound
         self.remote, self.pacer, self.on_event = remote, pacer, on_event
-        self.on_state = on_state
+        self.on_state, self.on_events = on_state, on_events
+        self.sent_rows = self.sent_native = 0
         self.signature = compute_signature(state_contract(view.p_max))
         self.lane_log = LaneObsLog(rnd.run_id, view)
         self.native = NativeDecisions(rnd.run_id)
@@ -275,6 +281,7 @@ class _Round:
                     drained = ls.simulation.getMinExpectedNumber() == 0
                     end = t >= demand_end and (drained or t >= hard_end)
                     self.grid(t, lanes, end)
+                    self.send_events()
                     if end:
                         return t
                     if t % STATUS_EVERY_S == 0:
@@ -339,6 +346,18 @@ class _Round:
                         "mode": mode.value, "model_version": version}  # fmt: skip
             rows.append(row)
         return rows
+
+    def send_events(self, lanes: bool = True) -> None:
+        """lane_obs of the last grid point and the decision rows logged since the last call."""
+        if self.on_events is None:
+            return
+        if lanes:
+            self.on_events.send("lane_obs", self.lane_log.last_rows())
+        new = self.rows[self.sent_rows :] + self.native.rows[self.sent_native :]
+        self.sent_rows, self.sent_native = len(self.rows), len(self.native.rows)
+        if new:
+            self.on_events.send("signal_decision",
+                                decision_table(self.rnd.run_id, new).to_pylist())  # fmt: skip
 
     def request(self, tls_id: str, obs: np.ndarray, t: int) -> ActRequest:
         return ActRequest(tls_id=tls_id, state=obs.astype(float).tolist(),
@@ -433,6 +452,7 @@ def run_round(
     on_event: Callable[[Event], None] = print_event,
     demand: Demand | None = None,
     on_state: StateSink | None = None,
+    on_events: EventSink | None = None,
 ) -> LiveSummary:
     """Plan, run and write one Live round."""
     pacer = pacer if pacer is not None else Pacer(1.0)
@@ -448,10 +468,13 @@ def run_round(
     bindings = Bindings.model_validate_json((work / "static" / BINDINGS_FILE).read_bytes())
     bound = frozenset(k for k, v in bindings.root.items() if v == "model")
 
-    live = _Round(rnd, view, bound, remote, pacer, on_event, on_state)
+    live = _Round(rnd, view, bound, remote, pacer, on_event, on_state, on_events)
     sim_end = live.run(work, on_step)
     wall_sim = pacer.elapsed()
     decisions = live.decisions()
+    live.send_events(lanes=False)  # rows the native labelling closed after the last grid
+    if on_events is not None:
+        on_events.flush()
     versions = Counter(v for v in decisions["model_version"].to_pylist() if v is not None)
     version = versions.most_common(1)[0][0] if versions else None
     rnd = replace(rnd, policy="model" if version else "native", model_version=version)

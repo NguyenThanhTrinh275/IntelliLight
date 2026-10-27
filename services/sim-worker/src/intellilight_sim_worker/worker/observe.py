@@ -177,6 +177,21 @@ class LaneObsLog:
             )
         return out
 
+    def last_rows(self) -> list[dict]:
+        """The rows of the last grid point, as table() writes them (Live events, D-047)."""
+        if not self._times:
+            return []
+        start = (len(self._times) - 1) * len(self.view.lanes)
+        c = self._columns
+        return [
+            {"run_id": self.run_id, "sim_time": self._times[-1], "lane_id": lane.lane_id,
+             "tls_id": lane.tls_id, "jam_length_m": c["jam"][start + i],
+             "detector_len_m": lane.detector_len_m, "queue_ratio": c["ratio"][start + i],
+             "occupancy": c["occupancy"][start + i], "mean_speed": c["speed"][start + i],
+             "vehicle_count": c["count"][start + i]}
+            for i, lane in enumerate(self.view.lanes)
+        ]  # fmt: skip
+
     def table(self) -> pa.Table:
         n_lanes, n_times = len(self.view.lanes), len(self._times)
         c = self._columns

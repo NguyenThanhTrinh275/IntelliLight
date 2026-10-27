@@ -73,6 +73,16 @@ class CoreConfig(BaseModel):
     return_tail_s: int = 300  # decision points this close to the run end have no return (D-024)
     hotspot_window_s: int = 300  # tls_hotspot: 5-minute windows of the measured window (D-041)
 
+    # Streaming monitor (architecture: Đường giám sát streaming; D-033, D-047)
+    congestion_window_s: int = 60  # one-minute event-time windows per light
+    congestion_yellow: float = 0.3  # level >= this is yellow
+    congestion_red: float = 0.7  # level > this is red
+    alert_red_windows: int = 3  # red windows in a row that raise an alert
+    stream_watermark_s: int = 30
+    stream_trigger_s: int = 10  # one micro-batch every 10 real seconds
+    stream_run_span_s: int = 10_800  # sim seconds a run takes on the stream clock (D-047)
+    auto_override_sim_s: int = 600  # an alert puts its light on native for 10 simulated minutes
+
     @property
     def native_min_green_s(self) -> int:
         """Lower bound on native green phases (minDur and duration), see D-038.
@@ -105,6 +115,12 @@ class CoreConfig(BaseModel):
             raise ValueError(
                 "act_timeout_s x live_speedup_max must stay below one simulated second"
             )
+        if self.stream_run_span_s <= self.warmup_s + self.measure_s + self.cooldown_max_s:
+            raise ValueError("stream_run_span_s must hold a whole run with its drain")
+        if self.stream_run_span_s % self.congestion_window_s:
+            raise ValueError("windows of the stream clock must start on a minute of the run")
+        if not 0 < self.congestion_yellow < self.congestion_red < 1:
+            raise ValueError("require 0 < congestion_yellow < congestion_red < 1")
         return self
 
 

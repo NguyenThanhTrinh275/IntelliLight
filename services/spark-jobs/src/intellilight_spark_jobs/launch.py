@@ -12,7 +12,7 @@ from __future__ import annotations
 import runpy
 import sys
 
-JOBS = ("etl", "analytics")
+JOBS = ("etl", "analytics", "streaming")
 
 
 def main() -> None:
