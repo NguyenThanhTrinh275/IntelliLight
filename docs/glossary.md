@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-049 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-050 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 

@@ -25,6 +25,7 @@ Tài liệu chính:
 | 10 | Cột mốc 2: cùng vòng lặp trên EKS (Terraform 4 stack, Spot tự co giãn, Pod Identity), `make aws-down` xóa sạch | Xong ([báo cáo](experiments/m10_aws/dbp/report.md), D-045) |
 | 11 | Web (màn Thế hệ, Live), ghi đè tay, log Live vào `transitions`, FQE cạnh kỳ thi, thí nghiệm E8b | Xong ([tóm tắt](experiments/m11_live/dbp/summary.md), [E8b](experiments/e8b/dbp/report.md), D-046) |
 | 12 | Streaming: Kafka (Strimzi), Spark Structured Streaming, Replay Producer, cảnh báo kẹt cứng và ghi đè tự động | Xong ([báo cáo](experiments/m12_stream/dbp/report.md), D-047) |
+| 13 | Chạy thật và đo trên EKS | Đang làm: cổng thăng cấp nới (D-048), web công khai tùy chọn (D-049), phạm vi thu gọn (D-050); việc còn lại ở `docs/architecture.md`, mục Việc của mốc 13 |
 
 ## Cài đặt (một lần)
 
