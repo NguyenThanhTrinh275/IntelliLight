@@ -1,0 +1,177 @@
+{
+  "candidates": [
+    "v31",
+    "v32",
+    "v33"
+  ],
+  "reference": "v1",
+  "compare": [
+    {
+      "policy": "v31",
+      "baseline": "v1",
+      "group": "shifted",
+      "n_pairs": 8,
+      "mean_d": -0.006140735364258344,
+      "ci_low": -0.02628737907233078,
+      "ci_high": 0.0159997926651368,
+      "pct_change": -0.006121919582797035
+    },
+    {
+      "policy": "v31",
+      "baseline": "v1",
+      "group": "normal",
+      "n_pairs": 24,
+      "mean_d": 0.10332582723755555,
+      "ci_low": 0.02857036035410208,
+      "ci_high": 0.2073734525540302,
+      "pct_change": 0.10885264461667386
+    },
+    {
+      "policy": "v31",
+      "baseline": "native",
+      "group": "shifted",
+      "n_pairs": 8,
+      "mean_d": -0.05251939297582309,
+      "ci_low": -0.09262609506508067,
+      "ci_high": -0.014384350096191545,
+      "pct_change": -0.05116407987468161
+    },
+    {
+      "policy": "v31",
+      "baseline": "native",
+      "group": "normal",
+      "n_pairs": 24,
+      "mean_d": -0.02157755774654725,
+      "ci_low": -0.11177621266493058,
+      "ci_high": 0.10024559385180176,
+      "pct_change": -0.02134642764005163
+    },
+    {
+      "policy": "v32",
+      "baseline": "v1",
+      "group": "shifted",
+      "n_pairs": 8,
+      "mean_d": 0.02613964862454464,
+      "ci_low": 0.0015027040862979164,
+      "ci_high": 0.05416190721152214,
+      "pct_change": 0.026484285583392456
+    },
+    {
+      "policy": "v32",
+      "baseline": "v1",
+      "group": "normal",
+      "n_pairs": 24,
+      "mean_d": 0.09396869460588712,
+      "ci_low": 0.032540336027991855,
+      "ci_high": 0.15348431371242882,
+      "pct_change": 0.09852535560967512
+    },
+    {
+      "policy": "v32",
+      "baseline": "native",
+      "group": "shifted",
+      "n_pairs": 8,
+      "mean_d": -0.020239008987020107,
+      "ci_low": -0.061186078828032994,
+      "ci_high": 0.014604871008540403,
+      "pct_change": -0.020035574990390968
+    },
+    {
+      "policy": "v32",
+      "baseline": "native",
+      "group": "normal",
+      "n_pairs": 24,
+      "mean_d": -0.03093469037821574,
+      "ci_low": -0.08881981265902276,
+      "ci_high": 0.01975489194036523,
+      "pct_change": -0.03046110877334765
+    },
+    {
+      "policy": "v33",
+      "baseline": "v1",
+      "group": "shifted",
+      "n_pairs": 8,
+      "mean_d": 0.0007328158603189818,
+      "ci_low": -0.023850481897104835,
+      "ci_high": 0.021924393022578186,
+      "pct_change": 0.0007330844354629178
+    },
+    {
+      "policy": "v33",
+      "baseline": "v1",
+      "group": "normal",
+      "n_pairs": 24,
+      "mean_d": -0.026155447106168888,
+      "ci_low": -0.04008664184187803,
+      "ci_high": -0.011834858715269821,
+      "pct_change": -0.025816356190158606
+    },
+    {
+      "policy": "v33",
+      "baseline": "native",
+      "group": "shifted",
+      "n_pairs": 8,
+      "mean_d": -0.04564584175124578,
+      "ci_low": -0.09962515484465562,
+      "ci_high": 0.0012006113811435762,
+      "pct_change": -0.04461974191886504
+    },
+    {
+      "policy": "v33",
+      "baseline": "native",
+      "group": "normal",
+      "n_pairs": 24,
+      "mean_d": -0.1510588320902717,
+      "ci_low": -0.18380226948707346,
+      "ci_high": -0.12092717674356801,
+      "pct_change": -0.14020288649019233
+    },
+    {
+      "policy": "v1",
+      "baseline": "native",
+      "group": "shifted",
+      "n_pairs": 8,
+      "mean_d": -0.046378657611564754,
+      "ci_low": -0.09061657770016232,
+      "ci_high": -0.003583225896852492,
+      "pct_change": -0.045319603258557745
+    },
+    {
+      "policy": "v1",
+      "baseline": "native",
+      "group": "normal",
+      "n_pairs": 24,
+      "mean_d": -0.12490338498410285,
+      "ci_low": -0.15813882914197153,
+      "ci_high": -0.09384511293648175,
+      "pct_change": -0.11741783084418296
+    }
+  ],
+  "ranking": [
+    {
+      "version": "v31",
+      "fqe_value": -0.11988934129476547,
+      "fqe_lessons": 184856,
+      "exam_shifted_return": -0.09173351504842985,
+      "fqe_rank": 3,
+      "exam_rank": 1
+    },
+    {
+      "version": "v32",
+      "fqe_value": -0.1153452917933464,
+      "fqe_lessons": 184856,
+      "exam_shifted_return": -0.09658166597559628,
+      "fqe_rank": 1,
+      "exam_rank": 3
+    },
+    {
+      "version": "v33",
+      "fqe_value": -0.11638396233320236,
+      "fqe_lessons": 184856,
+      "exam_shifted_return": -0.09217108945569806,
+      "fqe_rank": 2,
+      "exam_rank": 2
+    }
+  ],
+  "runs": 160
+}

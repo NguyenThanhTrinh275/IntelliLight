@@ -3,12 +3,19 @@
 Rates for a level are base_rate_veh_h x CONFIG.demand_factors[level] x profile[i], with the
 profile applied to equal intervals of [0, warmup_s + measure_s). Trips come from randomTrips
 (--seed route_seed, weighted to the fringe of the map) and are routed by duarouter.
+
+The E8b level `shifted` (D-032, D-046) is what the collection never saw: factor 1.0, the profile
+delayed by shifted_delay_s (its first value held before), and half again as many trips from the
+main side of the map. The main side is the side of the bounding box with the most lanes entering
+the map, a property of the map alone, so every shifted scenario boosts the same side; each trip
+from it is copied with probability shifted_boost - 1, drawn from the route seed.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import tempfile
 import tomllib
@@ -16,12 +23,14 @@ from collections import Counter
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from intellilight_core.config import CONFIG
 from intellilight_core.ids import Demand, format_scenario_id
 
 from . import sumo
+from .network import Network, parse_network
 
 VCLASSES = ("motorcycle", "passenger", "bus", "truck")
 ROUTES_FILE = "routes.rou.xml"
@@ -92,17 +101,77 @@ class ScenarioMeta(BaseModel):
     net_sha256: str
     routes_sha256: str
     sumo_version: str
+    boosted_side: str | None = None  # shifted only: the main side of the map
+    boosted_trips: int = 0  # shifted only: trips copied on the main side
 
 
 def load_map_spec(path: Path) -> MapSpec:
     return MapSpec.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
 
 
+def shifted_profile(profile: list[float]) -> list[float]:
+    """The profile delayed by shifted_delay_s, holding its first value before (D-032), on steps
+    of gcd(step, delay) so that the rate at t is exactly the base rate at t - delay."""
+    end = CONFIG.warmup_s + CONFIG.measure_s
+    if end % len(profile):
+        raise ValueError(f"profile steps must be whole seconds, got {end / len(profile):g} s")
+    step = end // len(profile)
+    fine = math.gcd(step, CONFIG.shifted_delay_s)
+    return [profile[max(0, t - CONFIG.shifted_delay_s) // step] for t in range(0, end, fine)]
+
+
 def insertion_rates(spec: DemandSpec, demand: Demand) -> list[float]:
-    if Demand(demand) is Demand.SHIFTED:
-        raise NotImplementedError("the shifted E8b profile is built with milestone 11 (D-032)")
     factor = CONFIG.demand_factors[Demand(demand).value]
-    return [round(spec.base_rate_veh_h * factor * x, 6) for x in spec.profile]
+    profile = shifted_profile(spec.profile) if Demand(demand) is Demand.SHIFTED else spec.profile
+    return [round(spec.base_rate_veh_h * factor * x, 6) for x in profile]
+
+
+SIDES = ("east", "north", "west", "south")  # tie order
+
+
+def entry_sides(net: Network) -> dict[str, str]:
+    """Edges entering the map, with the side of the bounding box they come from. An edge enters
+    when nothing but its own reverse leads into its start node."""
+    into: dict[str, set[str]] = {}
+    for edge in net.edges.values():
+        into.setdefault(edge.to_node, set()).add(edge.from_node)
+    xs = [x for _, x, _ in net.junctions.values()]
+    ys = [y for _, _, y in net.junctions.values()]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    sides = {}
+    for edge in net.edges.values():
+        if into.get(edge.from_node, set()) - {edge.to_node}:
+            continue
+        _, x, y = net.junctions[edge.from_node]
+        angle = math.degrees(math.atan2(y - cy, x - cx)) % 360
+        sides[edge.id] = SIDES[int(((angle + 45) % 360) // 90)]
+    return sides
+
+
+def main_side(net: Network) -> str:
+    lanes = Counter()
+    for edge_id, side in entry_sides(net).items():
+        lanes[side] += len(net.edges[edge_id].lanes)
+    return max(SIDES, key=lambda side: lanes[side])  # max keeps the first on ties
+
+
+_TRIP = re.compile(r'^(\s*)<trip id="([^"]+)"(.*? from="([^"]+)".*)$')
+
+
+def boost_side(trips_xml: str, net: Network, side: str, seed: int) -> tuple[str, int]:
+    """Copy each trip from `side` with probability shifted_boost - 1, right after it, so the
+    departures stay in order; returns the trips and how many were copied."""
+    on_side = {e for e, s in entry_sides(net).items() if s == side}
+    rng = np.random.default_rng(seed)
+    out, added = [], 0
+    for line in trips_xml.splitlines(keepends=True):
+        out.append(line)
+        match = _TRIP.match(line.rstrip("\n"))
+        if match and match.group(4) in on_side and rng.random() < CONFIG.shifted_boost - 1:
+            indent, trip_id, rest, _ = match.groups()
+            out.append(f'{indent}<trip id="{trip_id}_b"{rest}\n')
+            added += 1
+    return "".join(out), added
 
 
 def vtypes_xml(mix: str, shares: dict[str, float]) -> str:
@@ -152,6 +221,13 @@ def generate(
             ],
             cwd=Path(tmp),  # randomTrips may write side outputs into its working directory
         )  # fmt: skip
+        boosted, added = None, 0
+        if Demand(demand) is Demand.SHIFTED:
+            network = parse_network(net)
+            boosted = main_side(network)
+            text, added = boost_side(trips.read_text(encoding="utf-8"), network, boosted,
+                                     route_seed)  # fmt: skip
+            trips.write_text(text, encoding="utf-8")
         sumo.run(
             [
                 sumo.binary("duarouter"), "-n", str(net), "--route-files", str(trips),
@@ -185,6 +261,8 @@ def generate(
         net_sha256=sha256(net),
         routes_sha256=sha256(routes),
         sumo_version=sumo.version(),
+        boosted_side=boosted,
+        boosted_trips=added,
     )
     (out_dir / SCENARIO_FILE).write_text(
         json.dumps(meta.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n",

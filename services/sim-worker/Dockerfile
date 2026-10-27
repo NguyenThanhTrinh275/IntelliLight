@@ -41,6 +41,7 @@ COPY services/sim-worker/pyproject.toml services/sim-worker/
 COPY services/spark-jobs/pyproject.toml services/spark-jobs/
 COPY services/trainer/pyproject.toml services/trainer/
 COPY services/policy-service/pyproject.toml services/policy-service/
+COPY services/backend/pyproject.toml services/backend/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package intellilight-sim-worker --no-install-workspace
 COPY packages/core/src packages/core/src

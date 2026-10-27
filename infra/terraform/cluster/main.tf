@@ -330,6 +330,7 @@ locals {
     trainer            = { namespace = "jobs", read = local.read_all, write = ["models/"] }
     policy-service     = { namespace = "serving", read = ["models/"], write = [] }
     live-simulator     = { namespace = "serving", read = local.read_all, write = ["bronze/live/", "scenarios/"] }
+    backend            = { namespace = "platform", read = ["static/"], write = [] } # the map (D-046)
     cluster-autoscaler = { namespace = "kube-system", read = [], write = [] }
     ebs-csi            = { namespace = "kube-system", read = [], write = [] }
   }

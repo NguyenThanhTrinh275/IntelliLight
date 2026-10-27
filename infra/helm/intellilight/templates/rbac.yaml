@@ -9,6 +9,13 @@ metadata:
   namespace: {{ $.Values.namespaces.jobs }}
   labels: {{- include "intellilight.labels" $ | nindent 4 }}
 {{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backend
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
 {{- range $name := list "policy-service" "live-simulator" }}
 ---
 apiVersion: v1

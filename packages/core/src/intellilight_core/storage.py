@@ -105,6 +105,11 @@ class LakeLayout:
     def streaming_checkpoints(self) -> str:
         return join(self.root, "checkpoints", "streaming")
 
+    def live_rounds(self, generation: int) -> str:
+        """Live rounds whose lessons are in gold/transitions of this generation: each round goes
+        to exactly one generation, so the Trainer never learns it twice (D-046)."""
+        return join(self.root, "gold", "live_rounds", f"generation={generation}", "rounds.json")
+
     def results_csv(self) -> str:
         return join(self.root, "reports", "results.csv")
 

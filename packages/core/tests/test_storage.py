@@ -65,6 +65,7 @@ def test_layout_matches_bucket_layout() -> None:
     assert lake.streaming_checkpoints() == "s3://bucket/checkpoints/streaming"
     assert lake.results_csv() == "s3://bucket/reports/results.csv"
     started = datetime(2026, 10, 27, 15, 4, 5, tzinfo=timezone(timedelta(hours=7)))
+    assert lake.live_rounds(3) == "s3://bucket/gold/live_rounds/generation=3/rounds.json"
     assert lake.session_metrics(started) == (
         "s3://bucket/reports/sessions/2026-10-27T08:04:05Z/metrics.json"
     )

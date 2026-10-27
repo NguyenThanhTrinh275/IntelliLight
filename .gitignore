@@ -11,6 +11,7 @@ dist/
 # Local data lake (fsspec file://) and run outputs
 /data/
 /data-loop/
+/data-e8b/
 /outputs/
 
 # SUMO outputs written next to scenario files
@@ -31,3 +32,6 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Web build output
+services/web/dist/

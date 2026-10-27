@@ -14,6 +14,8 @@ images:
   sparkJobs: intellilight/spark-jobs
   trainer: intellilight/trainer
   policyService: intellilight/policy-service
+  backend: intellilight/backend
+  web: intellilight/web
 
 lake:
   url: ""             # required: s3://<bucket> (invariant 7)
@@ -92,3 +94,14 @@ live:
   resources:
     requests: {cpu: "1", memory: 1Gi}
     limits: {memory: 3Gi}
+
+# Web (milestone 11, D-046): the Secret holds the operator's password (D-031), made by
+# infra/local/up.sh or infra/aws/up.sh, never by the chart
+web:
+  passwordSecret: backend-credentials
+  backendResources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 512Mi}
+  webResources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}

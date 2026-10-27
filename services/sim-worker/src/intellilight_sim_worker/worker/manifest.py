@@ -237,6 +237,34 @@ def exam(
     return _planned_once(generation, Stage.EVAL, manifest, entries)
 
 
+def e8b_exam(
+    generation: int,
+    map_id: str,
+    versions: list[str],
+    manifest: Manifest | None = None,
+    mix: str = "hcm",
+) -> Manifest:
+    """The exam of E8b (D-032, D-046) appended to the manifest of its generation: every version
+    and native on the 8 shifted scenarios and the 24 exam scenarios, seeds 1001-1008, epsilon 0.
+    Its candidates are never promoted, so analytics and promote never read this manifest."""
+    policies = [*(("model", v) for v in versions), ("native", None)]
+    entries = [
+        ManifestEntry(
+            run_id=format_run_id(generation, Stage.EVAL, 0),  # renumbered when appended
+            stage=Stage.EVAL,
+            policy=policy,
+            model_version=version,
+            scenario_id=format_scenario_id(map_id, demand, mix, seed),
+            sumo_seed=seed,
+            epsilon=0.0,
+        )
+        for policy, version in policies
+        for demand in (Demand.SHIFTED, *EXAM_DEMANDS)
+        for seed in SEED_RANGES[Stage.EVAL]
+    ]
+    return _planned_once(generation, Stage.EVAL, manifest, entries)
+
+
 def job_index(index: int | None = None) -> int:
     """The explicit index, else the Indexed Job's JOB_COMPLETION_INDEX."""
     if index is not None:

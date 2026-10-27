@@ -1,7 +1,7 @@
 .PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
-	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report
+	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b m11-live
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -92,12 +92,16 @@ loop:
 # generation each from the WorkflowTemplate `generation`.
 CLUSTER ?= intellilight
 KUBE_CONTEXT ?= kind-$(CLUSTER)
-IMAGE_TAG ?= $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
+# Evaluated once (:=): a tree edited during a long build must not change the tag between building
+# the images and loading or pushing them
+ifndef IMAGE_TAG
+IMAGE_TAG := $(shell git rev-parse --short HEAD)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
+endif
 COLLECT_RUNS ?= 12
 SUMMARY ?= experiments/m8_kind/$(MAP)/g$(G).json
 REASON ?=
 images:
-	for s in sim-worker spark-jobs trainer policy-service; do \
+	for s in sim-worker spark-jobs trainer policy-service backend web; do \
 		docker build -f services/$$s/Dockerfile -t intellilight/$$s:$(IMAGE_TAG) . || exit 1; \
 	done
 	@echo "IMAGE_TAG=$(IMAGE_TAG)"
@@ -177,3 +181,23 @@ aws-leftovers:
 
 aws-report:
 	uv run python infra/aws/report.py --dir $(AWS_REPORT) --map $(MAP) --image $(IMAGE_TAG)
+
+# Milestone 11: the web (Thế hệ, Live) at http://localhost:8088 while the cluster runs; changes ask
+# for the operator's password, a random one kept in the Secret backend-credentials (D-031)
+UI_PORT ?= 8088
+ui:
+	@echo "web on http://localhost:$(UI_PORT) (password: make ui-password)"
+	kubectl --context $(KUBE_CONTEXT) -n platform port-forward svc/web $(UI_PORT):8080
+
+ui-password:
+	@kubectl --context $(KUBE_CONTEXT) -n platform get secret backend-credentials \
+		-o jsonpath='{.data.password}' | base64 -d; echo
+
+# Milestone 11: experiment E8b on this machine, in data-e8b/ (D-032, D-046); about 3 hours.
+# FROM=<1..6> goes on from a step after an interruption.
+e8b:
+	MAP=$(MAP) JOBS=$(JOBS) FROM=$(or $(FROM),1) infra/local/e8b.sh
+
+# Milestone 11: Live rounds into the lessons and FQE beside the exam, on kind (about 1.5 hours)
+m11-live:
+	KUBE_CONTEXT=$(KUBE_CONTEXT) MAP=$(MAP) infra/local/m11_live.sh

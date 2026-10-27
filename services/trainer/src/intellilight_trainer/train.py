@@ -42,6 +42,7 @@ def train_model(
     config: CoreConfig = CONFIG,
     seed: int | None = None,
     keep_existing: bool = False,
+    source: str | None = None,
 ) -> str:
     """Learn from the lessons before `generation` and write the candidate; returns its URL."""
     out = lake.model_dir(version)
@@ -50,7 +51,7 @@ def train_model(
         if keep_existing:
             return out
         raise FileExistsError(f"{out} already holds a model; pick a new version")
-    data, _ = load_lessons(lake, generation, config)
+    data, _ = load_lessons(lake, generation, config, source)
     weights = train_q(data, algo, config, seed=generation if seed is None else seed)
     metadata = ModelMetadata.create(version, generation, algo, state_contract(p_max_of(data.dim),
                                                                               config))  # fmt: skip

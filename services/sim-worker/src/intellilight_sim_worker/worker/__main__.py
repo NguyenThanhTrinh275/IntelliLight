@@ -55,11 +55,13 @@ from intellilight_core.storage import LakeLayout, join, lake_root_from_env
 
 from ..live.remote import RemotePolicy
 from ..live.simulate import LiveSummary, Pacer, run_round
+from ..live.state import live_state_from_env
 from ..scenario.builder import ensure_scenario, load_map
 from .manifest import (
     Manifest,
     ManifestEntry,
     collect,
+    e8b_exam,
     exam,
     generation0,
     job_index,
@@ -152,6 +154,21 @@ def plan_exam_runs(
     return manifest
 
 
+def plan_e8b_exam(
+    lake: LakeLayout, generation: int, map_id: str, versions: list[str], mix: str, spec,
+    net_path: Path,
+) -> Manifest:  # fmt: skip
+    """Append the E8b exam (D-032) to the generation manifest and build its scenarios."""
+    for version in versions:
+        fs, path = url_to_fs(join(lake.model_dir(version), METADATA_FILE))
+        if not fs.exists(path):
+            raise FileNotFoundError(f"{lake.model_dir(version)} holds no model; train it first")
+    manifest = e8b_exam(generation, map_id, versions, _existing_manifest(lake, generation), mix)
+    _build_scenarios(manifest, Stage.EVAL, spec, net_path, lake)
+    write_manifest(lake, generation, manifest)
+    return manifest
+
+
 def plan_collect_runs(
     lake: LakeLayout, generation: int, map_id: str, n_runs: int, mix: str, spec, net_path: Path
 ) -> Manifest:
@@ -172,15 +189,19 @@ def plan_collect_runs(
 def live_rounds(lake: LakeLayout, spec, net_path: Path, args: argparse.Namespace) -> None:
     if not args.policy_url:
         raise SystemExit(f"set --policy-url or {POLICY_URL_ENV}")
-    pacer = Pacer(args.speed)
+    # --speed 0 runs unpaced: only for rounds whose lights all stay native (E8b, D-046)
+    pacer = Pacer(args.speed or None)
+    demand = Demand(args.demand) if args.demand else None
     epsilon = float(os.environ.get(EPSILON_LIVE_ENV) or CONFIG.epsilon_live)
     remote = RemotePolicy(args.policy_url)
+    on_state = live_state_from_env()  # live_state for the web when Postgres is there (D-046)
     try:
         done = 0
         while args.rounds == 0 or done < args.rounds:
             with tempfile.TemporaryDirectory() as tmp:
                 summary: LiveSummary = run_round(lake, spec, net_path, args.mix, remote, Path(tmp),
-                                                 epsilon=epsilon, pacer=pacer)  # fmt: skip
+                                                 epsilon=epsilon, pacer=pacer,
+                                                 demand=demand, on_state=on_state)  # fmt: skip
             print(json.dumps({"event": "summary", **summary.model_dump(mode="json")}), flush=True)
             done += 1
     finally:
@@ -218,6 +239,11 @@ def main(argv: list[str] | None = None) -> int:
     plan_exam.add_argument("--map", required=True)
     plan_exam.add_argument("--mix", default="hcm")
     plan_exam.add_argument("--count-file", type=Path, help="write the number of runs here")
+    plan_e8b = sub.add_parser("e8b-exam", help="append the E8b exam (D-032) to a manifest")
+    plan_e8b.add_argument("--generation", type=int, required=True)
+    plan_e8b.add_argument("--map", required=True)
+    plan_e8b.add_argument("--versions", nargs="+", required=True, help="models besides native")
+    plan_e8b.add_argument("--mix", default="hcm")
     plan_collect = sub.add_parser("plan-collect", help="append the collection of a generation")
     plan_collect.add_argument("--generation", type=int, required=True)
     plan_collect.add_argument("--map", required=True)
@@ -228,7 +254,17 @@ def main(argv: list[str] | None = None) -> int:
     live.add_argument("--map", required=True)
     live.add_argument("--mix", default="hcm")
     live.add_argument("--policy-url", default=os.environ.get(POLICY_URL_ENV))
-    live.add_argument("--speed", type=float, default=1.0, help="k <= 4 (D-020)")
+    live.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="k <= 4 (D-020); 0 runs unpaced, for all-native rounds (E8b)",
+    )
+    live.add_argument(
+        "--demand",
+        choices=[d.value for d in Demand],
+        help="fix the level of every round (E8b: shifted); default low, mid, high",
+    )
     live.add_argument("--rounds", type=int, default=0, help="0: until stopped")
     measure = sub.add_parser("measure", help="milestone 3 measurement runs and report")
     measure.add_argument("--map", required=True)
@@ -258,6 +294,10 @@ def main(argv: list[str] | None = None) -> int:
         manifest = plan_exam_runs(lake, args.generation, args.map, args.mix, spec, net_path)
         print(lake.manifest(args.generation))
         _write_count(args.count_file, manifest, Stage.EVAL)
+        return 0
+    if args.command == "e8b-exam":
+        plan_e8b_exam(lake, args.generation, args.map, args.versions, args.mix, spec, net_path)
+        print(lake.manifest(args.generation))
         return 0
     if args.command == "plan-collect":
         manifest = plan_collect_runs(lake, args.generation, args.map, args.runs, args.mix, spec,

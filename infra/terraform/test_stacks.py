@@ -3,6 +3,7 @@ CI/CD, terraform fmt and validate on every PR). Nothing reaches AWS: init skips 
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,9 +15,21 @@ STACKS = ("bootstrap", "data", "cluster", "platform")
 pytestmark = pytest.mark.skipif(shutil.which("terraform") is None, reason="needs terraform")
 
 
-def _tf(*args: str, stack: str | None = None) -> subprocess.CompletedProcess:
+def _tf(*args: str, stack: str | None = None, env: dict[str, str] | None = None
+        ) -> subprocess.CompletedProcess:  # fmt: skip
     chdir = [f"-chdir={HERE / stack}"] if stack else []
-    return subprocess.run(["terraform", *chdir, *args], capture_output=True, text=True)
+    return subprocess.run(["terraform", *chdir, *args], capture_output=True, text=True, env=env)
+
+
+def _data_dir(stack: str, tmp_path: Path) -> dict[str, str]:
+    """A fresh data dir: a stack once initialised for make aws-up keeps its S3 backend in
+    .terraform, and init then asks for AWS credentials even with -backend=false. The providers
+    already downloaded there are linked, not fetched again."""
+    data = tmp_path / ".terraform"
+    data.mkdir()
+    if (HERE / stack / ".terraform" / "providers").is_dir():
+        (data / "providers").symlink_to(HERE / stack / ".terraform" / "providers")
+    return {**os.environ, "TF_DATA_DIR": str(data)}
 
 
 def test_formatted() -> None:
@@ -26,10 +39,11 @@ def test_formatted() -> None:
 
 
 @pytest.mark.parametrize("stack", STACKS)
-def test_valid(stack: str) -> None:
-    init = _tf("init", "-backend=false", "-input=false", stack=stack)
+def test_valid(stack: str, tmp_path: Path) -> None:
+    env = _data_dir(stack, tmp_path)
+    init = _tf("init", "-backend=false", "-input=false", stack=stack, env=env)
     assert init.returncode == 0, init.stderr
-    result = _tf("validate", "-no-color", stack=stack)
+    result = _tf("validate", "-no-color", stack=stack, env=env)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

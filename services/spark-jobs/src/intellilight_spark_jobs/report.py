@@ -40,7 +40,7 @@ def render_report(generation: int, tables: dict[str, list[dict[str, Any]]]) -> s
         f"# Kỳ thi thế hệ {generation}: {decision['candidate_version']} {verdict}",
         "",
         f"Ứng viên `{decision['candidate_version']}`, model hiện tại `{current}`, "
-        f"{len(kpi)} run thi (`make loop`, mốc 7). Sinh bởi `intellilight_spark_jobs.analytics`.",
+        f"{len(kpi)} run thi. Sinh bởi `intellilight_spark_jobs.analytics` (D-041).",
         "",
         "## Bốn điều kiện",
         "",
@@ -84,6 +84,24 @@ def render_report(generation: int, tables: dict[str, list[dict[str, Any]]]) -> s
         key=lambda pair: max(pair[0]["median_delay_s"], 1) / max(pair[1]["median_delay_s"], 1),
         reverse=True,
     )[:10]  # fmt: skip
+    ope = tables["ope_compare"][0]
+    lines += ["", "## FQE trên log Live so với kỳ thi (D-024)", ""]
+    if ope["fqe_value"] is None:
+        exam = _fmt(ope["exam_discounted_return"])
+        lines.append(f"Chưa có bài học Live trước thế hệ {generation}: không có FQE. Return có "
+                     f"chiết khấu của {ope['candidate_version']} trong kỳ thi: {exam} "
+                     f"({ope['exam_runs']} run).")  # fmt: skip
+    else:
+        keys = (
+            "candidate_version",
+            "fqe_value",
+            "fqe_lessons",
+            "exam_discounted_return",
+            "exam_runs",
+            "gap",
+        )
+        lines += _table(["Ứng viên", "FQE (log Live)", "Bài học Live", "Return kỳ thi",
+                         "Run thi", "Chênh lệch"], [[ope[k] for k in keys]])  # fmt: skip
     lines += ["", "## Mười ô trễ nhất so với native", ""]
     lines += _table(["Đèn", "Hướng vào", "Xe (ứng viên)", "Trễ trung vị ứng viên (s)",
                      "Trễ trung vị native (s)"],

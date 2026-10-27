@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -9,11 +10,16 @@ from intellilight_core.ids import Demand
 from intellilight_sim_worker.scenario.demand import (
     DemandSpec,
     MapSpec,
+    boost_side,
+    entry_sides,
     generate,
     insertion_rates,
     load_map_spec,
+    main_side,
+    shifted_profile,
     vtypes_xml,
 )
+from intellilight_sim_worker.scenario.network import parse_network_xml
 
 REPO = Path(__file__).resolve().parents[3]
 SPEC = MapSpec(
@@ -40,9 +46,66 @@ def test_rates_scale_the_profile_by_the_level_factor(level: Demand) -> None:
                                                                  300 * factor])  # fmt: skip
 
 
-def test_shifted_profile_is_not_built_yet() -> None:
-    with pytest.raises(NotImplementedError):
-        insertion_rates(SPEC.demand, Demand.SHIFTED)
+def _rate_at(profile: list[float], t: float) -> float:
+    step = (CONFIG.warmup_s + CONFIG.measure_s) / len(profile)
+    return profile[int(t // step)]
+
+
+def test_shifted_moves_the_peak_30_minutes_later() -> None:
+    """E8b (D-032): factor 1.0 and the rate at t is the base rate at t - 1800 s, the first value
+    held before; the steps shrink to gcd(step, 1800 s) so the shift is exact."""
+    end = CONFIG.warmup_s + CONFIG.measure_s
+    dbp = load_map_spec(REPO / "scenarios" / "dbp" / "scenarios.toml").demand  # 500 s steps
+    shifted = shifted_profile(dbp.profile)
+    assert len(shifted) == end // 100
+    for t in range(0, end, 50):
+        assert _rate_at(shifted, t) == _rate_at(dbp.profile, max(0, t - 1800)), t
+    rates = insertion_rates(SPEC.demand, Demand.SHIFTED)  # 1500 s steps -> 300 s
+    assert rates == pytest.approx([300.0] * 11 + [600.0] * 4)
+
+
+def test_the_profile_steps_must_be_whole_seconds() -> None:
+    with pytest.raises(ValueError, match="whole seconds"):
+        shifted_profile([1.0] * 7)  # 4500 / 7 s
+
+
+# A cross: two lanes enter from the west, one from each other side (y grows to the north)
+_NET = """<net>
+  <junction id="W" type="dead_end" x="-100" y="0"/><junction id="E" type="dead_end" x="100" y="0"/>
+  <junction id="N" type="dead_end" x="0" y="100"/><junction id="S" type="dead_end" x="0" y="-100"/>
+  <junction id="C" type="priority" x="0" y="0"/>
+  <edge id="wc" from="W" to="C"><lane id="wc_0" index="0" length="100" speed="13"/>
+    <lane id="wc_1" index="1" length="100" speed="13"/></edge>
+  <edge id="cw" from="C" to="W"><lane id="cw_0" index="0" length="100" speed="13"/></edge>
+  <edge id="ec" from="E" to="C"><lane id="ec_0" index="0" length="100" speed="13"/></edge>
+  <edge id="ce" from="C" to="E"><lane id="ce_0" index="0" length="100" speed="13"/></edge>
+  <edge id="nc" from="N" to="C"><lane id="nc_0" index="0" length="100" speed="13"/></edge>
+  <edge id="sc" from="S" to="C"><lane id="sc_0" index="0" length="100" speed="13"/></edge>
+</net>"""
+
+
+def test_the_main_side_has_the_most_entering_lanes() -> None:
+    net = parse_network_xml(_NET)
+    assert entry_sides(net) == {"wc": "west", "ec": "east", "nc": "north", "sc": "south"}
+    assert main_side(net) == "west"
+
+
+def test_the_main_side_gets_half_again_as_many_trips() -> None:
+    net = parse_network_xml(_NET)
+    trips = "<routes>\n" + "".join(
+        f'    <trip id="{i}" depart="{i}.00" from="{edge}" to="ce" type="hcm"/>\n'
+        for i, edge in enumerate(["wc", "ec", "nc", "sc"] * 200)
+    ) + "</routes>\n"  # fmt: skip
+    boosted, added = boost_side(trips, net, "west", seed=5)
+    again, _ = boost_side(trips, net, "west", seed=5)
+    assert boosted == again  # the same route seed gives the same scenario
+    ids = re.findall(r'<trip id="([^"]+)"', boosted)
+    assert len(ids) == len(set(ids)) == 800 + added
+    assert 70 <= added <= 130  # about half of the 200 western trips
+    copies = re.findall(r'<trip id="[^"]+_b" depart="[^"]+" from="([^"]+)"', boosted)
+    assert set(copies) == {"wc"}
+    departs = [float(x) for x in re.findall(r'depart="([\d.]+)"', boosted)]
+    assert departs == sorted(departs)  # SUMO wants departures in order
 
 
 @pytest.mark.parametrize(
@@ -121,3 +184,14 @@ def test_generate_accepts_relative_paths(
     assert meta.n_vehicles > 0
     assert (cross_net.parent / "out" / "routes.rou.xml").is_file()
     assert not (cross_net.parent / "routes.rou.xml").exists()  # no side outputs in the cwd
+
+
+def test_a_shifted_scenario_with_sumo(cross_net: Path, tmp_path: Path) -> None:
+    meta = generate(SPEC, cross_net, Demand.SHIFTED, "hcm", 3001, tmp_path / "a")
+    again = generate(SPEC, cross_net, Demand.SHIFTED, "hcm", 3001, tmp_path / "b")
+    assert meta.scenario_id == "cross-shifted-hcm-r3001" and meta.demand_factor == 1.0
+    assert meta.boosted_side in ("east", "north", "west", "south") and meta.boosted_trips > 0
+    assert meta.routes_sha256 == again.routes_sha256
+    assert meta.insertion_rate_veh_h == insertion_rates(SPEC.demand, Demand.SHIFTED)
+    routes = (tmp_path / "a" / "routes.rou.xml").read_text()
+    assert '_b"' in routes  # copied trips are routed too

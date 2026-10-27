@@ -5,7 +5,7 @@ from __future__ import annotations
 import io
 import json
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -205,6 +205,26 @@ def write_lake(
             if run.complete:
                 mark_success(out)
     return lake
+
+
+def write_live(lake: LakeLayout, runs: list[SyntheticRun], day: date) -> None:
+    """Live rounds under bronze/live/<table>/date=<day>/run_id=<r>/, _SUCCESS when complete."""
+    from intellilight_core.ids import parse_run_id as _parse
+
+    for run in runs:
+        tables = {
+            "signal_decision": pa.Table.from_pylist(run.decisions,
+                                                    schema=SCHEMAS["signal_decision"]),
+            "lane_obs": pa.Table.from_pylist(run.lane_obs, schema=SCHEMAS["lane_obs"]),
+            "run_meta": run_meta(run, _parse(run.run_id)[0]),
+            "trip": pa.Table.from_pylist(run.trips, schema=SCHEMAS["trip"]),
+            "probe": pa.Table.from_pylist(run.probe, schema=SCHEMAS["probe"]),
+        }  # fmt: skip
+        for name, table in tables.items():
+            out = lake.bronze_live_dir(name, day, run.run_id)
+            write_parquet(name, table, out)
+            if run.complete:
+                mark_success(out)
 
 
 def trip_row(run_id: str, veh_id: str, depart: float | None, depart_delay: float,

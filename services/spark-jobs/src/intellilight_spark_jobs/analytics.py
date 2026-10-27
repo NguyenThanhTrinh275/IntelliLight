@@ -21,6 +21,10 @@ baseline is the native runs.
   approaches holding a vehicle's first or last edge, or never reaching the incoming edge.
 - policy_compare, promotion_decision, generation_summary: on the driver, from run_kpi and
   node_delay (intellilight_spark_jobs.stats).
+- tls_hotspot: mean queue_ratio of the incoming lanes per role, light and 5-minute window of the
+  measured window, for the heat map of the web (D-041, D-046).
+- ope_compare: the FQE value of the candidate on live logs (models/<candidate>/fqe.json, written
+  by the fqe step before the exam) beside the mean discounted_return of its exam runs (D-024).
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from typing import Any
 
 import numpy as np
 import pyarrow as pa
+from fsspec.core import url_to_fs
 from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
@@ -42,6 +47,7 @@ from intellilight_core.ids import Stage, candidate_version
 from intellilight_core.schema import BRONZE_TABLES, GOLD_SCHEMAS
 from intellilight_core.storage import (
     LakeLayout,
+    join,
     lake_root_from_env,
     mark_success,
     read_bytes,
@@ -50,15 +56,16 @@ from intellilight_core.storage import (
     write_parquet,
 )
 
-from .inputs import complete_runs, read_bronze, static_tables
+from .inputs import RunRef, complete_runs, read_bronze, static_tables
 from .report import render_report
 from .rewards import reward_spec, step_rewards
 from .session import job_session
 from .stats import Comparison, arrival_condition, bad_cells, compare, log_ratio, teleport_condition
 
 EXAM_STAGES = (Stage.EVAL,)
-EXAM_GOLD = ("run_kpi", "node_delay", "policy_compare", "promotion_decision",
-             "generation_summary")  # fmt: skip
+EXAM_GOLD = ("run_kpi", "node_delay", "policy_compare", "tls_hotspot", "ope_compare",
+             "promotion_decision", "generation_summary")  # fmt: skip
+FQE_FILE = "fqe.json"  # written by intellilight_trainer fqe beside the candidate
 _META = ("run_id", "policy", "model_version", "scenario_id", "demand", "sumo_seed",
          "n_teleports", "duration_s", "cooldown_s")  # fmt: skip
 _META_DDL = (
@@ -215,6 +222,47 @@ def run_kpi(
         .fillna(zero)
         .select(*GOLD_SCHEMAS["run_kpi"].names)
     )
+
+
+def tls_hotspot(
+    lane_obs: DataFrame,
+    meta: DataFrame,
+    run_map: DataFrame,
+    dim_lane: DataFrame,
+    config: CoreConfig = CONFIG,
+) -> DataFrame:
+    """(role, tls_id, window_start, mean_queue_ratio, n_samples) over the incoming lanes."""
+    start, end = config.measure_window
+    step = config.hotspot_window_s
+    incoming = dim_lane.filter(F.col("role") == "in").select("map_id", "lane_id", "tls_id")
+    window = (F.lit(start) + F.floor((F.col("sim_time") - start) / step) * step).cast("int")
+    return (
+        lane_obs.filter((F.col("sim_time") >= start) & (F.col("sim_time") < end))
+        .join(F.broadcast(run_map), "run_id")
+        .join(F.broadcast(incoming), ["map_id", "lane_id", "tls_id"])
+        .join(F.broadcast(meta.select("run_id", "role")), "run_id")
+        .groupBy("role", "tls_id", window.alias("window_start"))
+        .agg(
+            F.avg("queue_ratio").alias("mean_queue_ratio"),
+            F.count(F.lit(1)).cast("int").alias("n_samples"),
+        )  # fmt: skip
+        .select(*GOLD_SCHEMAS["tls_hotspot"].names)
+    )
+
+
+def ope_compare(lake: LakeLayout, generation: int, kpi: list[dict[str, Any]]) -> dict[str, Any]:
+    """FQE of the candidate on live logs beside its exam; FQE stays null without live lessons."""
+    version = candidate_version(generation)
+    path = join(lake.model_dir(version), FQE_FILE)
+    fs, local = url_to_fs(path)
+    fqe = json.loads(read_bytes(path)) if fs.exists(local) else {"value": None, "lessons": 0}
+    returns = [r["discounted_return"] for r in kpi
+               if r["role"] == "candidate" and r["discounted_return"] is not None]  # fmt: skip
+    exam = float(np.mean(returns)) if returns else None
+    gap = None if fqe["value"] is None or exam is None else fqe["value"] - exam
+    return {"generation": generation, "candidate_version": version, "fqe_value": fqe["value"],
+            "fqe_lessons": fqe["lessons"], "exam_discounted_return": exam,
+            "exam_runs": len(returns), "gap": gap}  # fmt: skip
 
 
 def node_delay(
@@ -400,15 +448,19 @@ def run_analytics(
     metas = run_metas(lake, generation, run_ids)
     meta = spark.createDataFrame([tuple(m[c] for c in _META_COLUMNS) for m in metas],
                                  _META_DDL)  # fmt: skip
-    run_map, dim_tls, dim_lane = static_tables(spark, lake, run_ids, generation)
-    bronze = {t: read_bronze(spark, lake, t, generation, run_ids) for t in BRONZE_TABLES}
+    runs = [RunRef(r, generation) for r in run_ids]
+    run_map, dim_tls, dim_lane = static_tables(spark, lake, runs)
+    bronze = {t: read_bronze(spark, lake, t, runs) for t in BRONZE_TABLES}
     kpi = _rows(run_kpi(bronze["trip"], bronze["lane_obs"], bronze["signal_decision"], meta,
                         run_map, dim_tls, dim_lane, config), "run_kpi")  # fmt: skip
     nodes = _rows(node_delay(bronze["probe"], bronze["trip"], meta, run_map, dim_lane, config),
                   "node_delay")  # fmt: skip
+    hotspot = _rows(tls_hotspot(bronze["lane_obs"], meta, run_map, dim_lane, config),
+                    "tls_hotspot")  # fmt: skip
     compares = policy_compare(kpi, config)
     decision = promotion(generation, kpi, compares, nodes, config)
     tables = {"run_kpi": kpi, "node_delay": nodes, "policy_compare": compares,
+              "tls_hotspot": hotspot, "ope_compare": [ope_compare(lake, generation, kpi)],
               "generation_summary": [generation_summary(decision, compares)],
               "promotion_decision": [decision]}  # fmt: skip
     for name, rows in tables.items():

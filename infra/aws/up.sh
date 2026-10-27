@@ -32,6 +32,13 @@ for ns in platform jobs serving; do
       --dry-run=client -o yaml | k apply -f - >/dev/null
 done
 
+web_password=$(k -n platform get secret backend-credentials -o 'jsonpath={.data.password}' \
+  2>/dev/null | base64 -d || true)
+[ -n "$web_password" ] || web_password=$(openssl rand -hex 12)
+printf 'password=%s\n' "$web_password" \
+  | k -n platform create secret generic backend-credentials --from-env-file=/dev/stdin \
+    --dry-run=client -o yaml | k apply -f - >/dev/null
+
 registry=$("$HERE/tf.sh" data output -raw registry)
 lake_url=$("$HERE/tf.sh" data output -raw lake_url)
 helm upgrade --install intellilight "$ROOT/infra/helm/intellilight" --kube-context "$EKS_CONTEXT" \

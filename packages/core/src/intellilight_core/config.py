@@ -28,6 +28,8 @@ class CoreConfig(BaseModel):
     map_max_teleport_share: float = 0.01
     # "shifted" is the E8b profile: factor 1.0 on a shifted demand curve (D-032)
     demand_factors: dict[str, float] = {"low": 0.6, "mid": 1.0, "high": 1.4, "shifted": 1.0}
+    shifted_delay_s: int = 1800  # E8b: the peak 30 minutes later (D-032)
+    shifted_boost: float = 1.5  # E8b: half again as many trips from the main side (D-032)
 
     # Exploration (architecture: Chính sách theo thế hệ, Nối nhánh Live)
     epsilon_first: float = 0.30
@@ -44,6 +46,7 @@ class CoreConfig(BaseModel):
     recover_after_successes: int = 5  # answers in a row that bring it back to CLOUD
     live_speedup_max: float = 4.0  # k: simulated seconds per real second in Live
     model_reload_s: float = 10.0  # Policy Service rereads models/current.json
+    live_state_every_s: int = 10  # Live rewrites live_state every 10 simulated seconds (D-046)
     overrides_reload_s: float = 2.0  # Policy Service rereads the overrides table
 
     # Trainer (architecture: Thiết kế RL; starting point, D-017)
@@ -68,6 +71,7 @@ class CoreConfig(BaseModel):
     node_max_bad_cells: int = 1
     free_flow_quantile: float = 0.1  # of approach times in native low exam runs (D-041)
     return_tail_s: int = 300  # decision points this close to the run end have no return (D-024)
+    hotspot_window_s: int = 300  # tls_hotspot: 5-minute windows of the measured window (D-041)
 
     @property
     def native_min_green_s(self) -> int:

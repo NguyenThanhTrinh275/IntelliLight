@@ -1,6 +1,6 @@
 # Live Simulator (milestone 9; architecture: Live Simulator): one pod runs Live rounds of the map
 # k <= 4 times faster than real time, asking the Policy Service inside the cluster, and writes
-# bronze/live/. One pod at a time (Recreate), so two rounds never write the same run.
+# bronze/live/, and live_state in Postgres for the web (D-046). One pod at a time (Recreate), so two rounds never write the same run.
 {{- $live := .Values.live }}
 apiVersion: apps/v1
 kind: Deployment
@@ -32,6 +32,7 @@ spec:
                     --speed, {{ $live.speed | quote }}]
           env:
             {{- include "intellilight.lakeEnv" . | nindent 12 }}
+            {{- include "intellilight.pgEnv" . | nindent 12 }}
             - name: INTELLILIGHT_POLICY_URL
               value: http://policy-service.{{ .Values.namespaces.serving }}.svc.cluster.local:{{ .Values.policyService.port }}
             - {name: INTELLILIGHT_EPSILON_LIVE, value: {{ .Values.epsilonLive | quote }}}

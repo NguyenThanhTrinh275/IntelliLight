@@ -46,12 +46,13 @@ class Lessons:
 
 
 def load_lessons(
-    lake: LakeLayout, generation: int, config: CoreConfig = CONFIG
+    lake: LakeLayout, generation: int, config: CoreConfig = CONFIG, source: str | None = None
 ) -> tuple[Lessons, list[int]]:
     """Lessons for the model of `generation`: transitions of the last train_generations before it.
 
     Returns the lessons and the generations they came from; a generation without a complete
-    gold/transitions directory is skipped.
+    gold/transitions directory is skipped. `source` keeps the rows of one source only (FQE reads
+    the live ones); a generation is listed when it has rows of that source.
     """
     tables, used = [], []
     for g in range(max(0, generation - config.train_generations), generation):
@@ -59,10 +60,14 @@ def load_lessons(
         if has_success(out):
             table = read_parquet("transitions", out)
             validate("transitions", table)
-            tables.append(table)
-            used.append(g)
+            if source is not None:
+                table = table.filter(pc.equal(table["source"], source))
+            if table.num_rows:
+                tables.append(table)
+                used.append(g)
     if not tables:
-        raise FileNotFoundError(f"no gold/transitions before generation {generation}")
+        what = "gold/transitions" if source is None else f"{source} lessons"
+        raise FileNotFoundError(f"no {what} before generation {generation}")
     table = pa.concat_tables(tables)
     sizes = pc.unique(pc.list_value_length(table["obs"])).to_pylist()
     if len(sizes) != 1:

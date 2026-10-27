@@ -19,19 +19,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from intellilight_core.webdb import OVERRIDES_SQL
+
 log = logging.getLogger(__name__)
 
 PG_HOST_ENV = "PGHOST"
 
-SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS overrides (
-    tls_id          text NOT NULL,
-    reason          text NOT NULL,
-    until           timestamptz,
-    until_sim_time  integer CHECK (until_sim_time >= 0)
-);
-CREATE INDEX IF NOT EXISTS overrides_tls_id ON overrides (tls_id);
-"""
+SCHEMA_SQL = OVERRIDES_SQL  # one definition for every service (intellilight_core.webdb)
 SELECT_SQL = "SELECT tls_id, reason, until, until_sim_time FROM overrides"
 
 

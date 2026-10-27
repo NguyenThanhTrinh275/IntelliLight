@@ -93,6 +93,50 @@
       "unit": "s"
     }
   ],
+  "ope_compare": [
+    {
+      "name": "generation",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "candidate_version",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "fqe_value",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "fqe_lessons",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "exam_discounted_return",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "exam_runs",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "gap",
+      "nullable": true,
+      "type": "double",
+      "unit": null
+    }
+  ],
   "policy_compare": [
     {
       "name": "policy",
@@ -330,6 +374,38 @@
       "name": "discounted_return",
       "nullable": true,
       "type": "double",
+      "unit": null
+    }
+  ],
+  "tls_hotspot": [
+    {
+      "name": "role",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "window_start",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "mean_queue_ratio",
+      "nullable": false,
+      "type": "double",
+      "unit": null
+    },
+    {
+      "name": "n_samples",
+      "nullable": false,
+      "type": "int32",
       "unit": null
     }
   ],

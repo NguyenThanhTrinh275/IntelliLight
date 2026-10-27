@@ -12,6 +12,7 @@ dependencies = [
     "intellilight-spark-jobs",
     "intellilight-trainer",
     "intellilight-policy-service",
+    "intellilight-backend",
 ]
 
 [dependency-groups]
@@ -27,6 +28,7 @@ package = false
 
 [tool.uv.workspace]
 members = ["packages/core", "services/*"]
+exclude = ["services/web"]  # Node, built by its own Dockerfile
 
 [tool.uv.sources]
 intellilight-core = { workspace = true }
@@ -34,6 +36,7 @@ intellilight-sim-worker = { workspace = true }
 intellilight-spark-jobs = { workspace = true }
 intellilight-trainer = { workspace = true }
 intellilight-policy-service = { workspace = true }
+intellilight-backend = { workspace = true }
 torch = { index = "pytorch-cpu" }
 
 [[tool.uv.index]]

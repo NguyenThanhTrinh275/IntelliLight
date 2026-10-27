@@ -55,16 +55,24 @@ def _steps(template: dict) -> list[str]:
 
 
 def test_generation_order(kind: list[dict]) -> None:
-    """D-041: train -> exam -> analytics -> promote -> collect with the current model -> etl."""
+    """D-041: train -> fqe -> exam -> analytics -> promote -> collect with the current model ->
+    etl; FQE judges the candidate on live logs before its exam (D-024, D-046)."""
     templates = _templates(kind)
     assert _steps(templates["generation"]) == ["static", "learn", "plan-collect", "collect", "etl"]
     learn = templates["generation"]["steps"][1][0]
     assert learn["when"] == "{{workflow.parameters.generation}} > 0"  # generation 0 only collects
-    assert _steps(templates["learn"]) == ["train", "plan-exam", "exam", "analytics", "promote"]
+    assert _steps(templates["learn"]) == ["train", "fqe", "plan-exam", "exam", "analytics",
+                                          "promote", "sync"]  # fmt: skip
+    assert templates["sync"]["container"]["command"][2:4] == ["intellilight_trainer", "sync"]
+    fqe = templates["fqe"]
+    assert fqe["container"]["command"][2:] == ["intellilight_trainer", "fqe", "--generation",
+                                               "{{workflow.parameters.generation}}", "--version",
+                                               "v{{workflow.parameters.generation}}"]  # fmt: skip
+    assert fqe["serviceAccountName"] == "trainer"  # writes models/<version>/fqe.json
     train = templates["train"]["container"]["command"]
     assert train[-5:] == ["--version", "v{{workflow.parameters.generation}}", "--map",
                           "{{workflow.parameters.map}}", "--keep-existing"]  # fmt: skip
-    exam = templates["learn"]["steps"][2][0]["arguments"]["parameters"]
+    exam = templates["learn"]["steps"][3][0]["arguments"]["parameters"]
     assert {p["name"]: p["value"] for p in exam} == {
         "stage": "eval", "count": "{{steps.plan-exam.outputs.parameters.count}}"}  # fmt: skip
 
@@ -246,7 +254,7 @@ def test_live_simulator_asks_the_policy_service(kind: list[dict]) -> None:
     )
     assert env["INTELLILIGHT_EPSILON_LIVE"]["value"] == "0.05"  # the same as the service
     assert env["POD_NAME"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
-    assert "PGHOST" not in env  # Live only writes bronze/live
+    assert env["PGHOST"]["value"] == "postgres.platform.svc.cluster.local"  # live_state (D-046)
 
 
 def test_live_runs_at_k_4_at_most(kind: list[dict]) -> None:
@@ -350,3 +358,52 @@ def test_an_all_digit_commit_is_still_a_tag() -> None:
         out = subprocess.run(args, check=True, capture_output=True, text=True).stdout
         assert "%!" not in out
         assert "intellilight/policy-service:8344753" in out
+
+
+# --- Web (milestone 11, D-046) ----------------------------------------------------------------
+
+
+def test_backend_reads_postgres_and_the_map_and_hides_its_password(kind: list[dict]) -> None:
+    deployment = _find(kind, "Deployment", "backend")
+    assert deployment["metadata"]["namespace"] == "platform"
+    spec = deployment["spec"]["template"]["spec"]
+    assert spec["serviceAccountName"] == "backend"
+    (init,) = spec["initContainers"]
+    assert init["command"][-1] == "init-db"  # web tables and overrides
+    container = spec["containers"][0]
+    assert container["command"][-3:] == ["serve", "--port", "8080"]
+    env = _env(container)
+    assert env["BACKEND_PASSWORD"]["valueFrom"]["secretKeyRef"] == {
+        "name": "backend-credentials", "key": "password"}  # fmt: skip
+    assert env["INTELLILIGHT_MAP"]["value"] == "dbp"
+    assert {"INTELLILIGHT_LAKE_URL", "PGHOST"} <= set(env)
+    service = _find(kind, "Service", "backend")
+    assert service["spec"]["ports"][0]["port"] == 8080
+
+
+def test_backend_may_run_generations_and_scale_the_policy_service_only(kind: list[dict]) -> None:
+    """architecture: Namespace và quyền: Backend creates Workflows in jobs and changes the replicas
+    of the Policy Service in serving, nothing else."""
+    roles = {(d["metadata"]["namespace"], d["metadata"]["name"]): d for d in kind
+             if d["kind"] == "Role" and d["metadata"]["name"].startswith("backend")}  # fmt: skip
+    assert set(roles) == {("jobs", "backend"), ("serving", "backend")}
+    assert roles[("jobs", "backend")]["rules"] == [
+        {"apiGroups": ["argoproj.io"], "resources": ["workflows"],
+         "verbs": ["create", "get", "list"]}]  # fmt: skip
+    assert roles[("serving", "backend")]["rules"] == [
+        {"apiGroups": ["apps"], "resources": ["deployments/scale"],
+         "resourceNames": ["policy-service"], "verbs": ["get", "patch"]}]  # fmt: skip
+    for ns in ("jobs", "serving"):
+        binding = next(d for d in kind if d["kind"] == "RoleBinding"
+                       and d["metadata"]["name"] == "backend"
+                       and d["metadata"]["namespace"] == ns)  # fmt: skip
+        assert binding["subjects"] == [{"kind": "ServiceAccount", "name": "backend",
+                                         "namespace": "platform"}]  # fmt: skip
+
+
+def test_web_serves_the_build_behind_nginx(kind: list[dict]) -> None:
+    deployment = _find(kind, "Deployment", "web")
+    container = deployment["spec"]["template"]["spec"]["containers"][0]
+    assert container["image"] == "intellilight/web:t1"
+    assert container["ports"][0]["containerPort"] == 8080
+    assert _find(kind, "Service", "web")["spec"]["ports"][0]["port"] == 8080
