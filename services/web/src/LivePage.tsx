@@ -14,10 +14,13 @@ const COLOURS = {
   native: "#6b7280",
 } as const;
 
+// CLOUD only when the model drives the light: a connected light whose answer is NATIVE (no model
+// yet, or bound native) runs its native program and is shown as native
 function category(light: LightState | undefined, overridden: boolean): keyof typeof COLOURS {
-  if (overridden) return "override";
+  if (overridden || light?.mode === "override") return "override";
   if (!light || light.link === "native") return "native";
-  return light.link === "fallback" ? "fallback" : "cloud";
+  if (light.link === "fallback") return "fallback";
+  return light.program === "rl" && light.mode === "model" ? "cloud" : "native";
 }
 
 const LEGEND: [keyof typeof COLOURS, string][] = [
@@ -92,7 +95,9 @@ export function LivePage() {
                 >
                   <Tooltip>
                     {light.tls_id}
-                    {state ? ` · ${state.link} · hàng chờ ${(100 * state.queue_ratio).toFixed(0)} %` : ""}
+                    {state
+                      ? ` · ${state.link} · ${state.program} · ${state.mode} · hàng chờ ${(100 * state.queue_ratio).toFixed(0)} %`
+                      : ""}
                   </Tooltip>
                 </CircleMarker>
               );
