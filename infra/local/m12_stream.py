@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
+from fsspec.core import url_to_fs
 
 from intellilight_core.config import CONFIG
 from intellilight_core.ids import parse_run_id, region_id, split_region
@@ -73,7 +74,10 @@ class Cluster:
 
     def helm_streaming(self, tag: str) -> None:
         subprocess.run(["helm", "upgrade", "intellilight", str(ROOT / "infra/helm/intellilight"),
-                        "--kube-context", self.context, "-n", "platform", "--reuse-values",
+                        "--kube-context", self.context, "-n", "platform",
+                        # the values of up.sh again: --reuse-values keeps the nulls of
+                        # values-kind.yaml as the string "null" in node selectors
+                        "-f", str(ROOT / "infra/helm/intellilight/values-kind.yaml"),
                         "--set-string", f"images.tag={tag}", "--set", "streaming.enabled=true",
                         "--wait", "--timeout", "10m"], check=True)  # fmt: skip
 
@@ -175,6 +179,11 @@ def main(argv: list[str] | None = None) -> int:
             "SELECT count(*) FROM live_congestion WHERE NOT replayed")[0][0] != "0",
         timeout_s=1200, every_s=10), 1)  # fmt: skip
     live_overrides_before = {r[0] for r in cluster.psql("SELECT tls_id FROM overrides")}
+    # a fresh replay query starts at the latest Kafka offsets once its first batch pins them in
+    # offsets/0 of its checkpoint; events sent before that would be missed
+    fs, pinned = url_to_fs(join(replay_checkpoint, "offsets", "0"))
+    timings["replay_query_ready_s"] = round(cluster.wait(
+        "the replay query", lambda: fs.exists(pinned), timeout_s=600, every_s=2), 1)  # fmt: skip
 
     say(f"replaying {args.run_id} at {args.speed:g}x from {args.start} s as region r0")
     replay_t0 = datetime.now(UTC)

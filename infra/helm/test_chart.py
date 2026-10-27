@@ -163,20 +163,22 @@ def test_images_need_a_tag() -> None:
     assert result.returncode != 0 and "images.tag is required" in result.stderr
 
 
-def test_every_argo_pod_can_report_its_result(kind: list[dict]) -> None:
+def test_every_argo_pod_can_report_its_result() -> None:
     """The Argo executor of each step reports through WorkflowTaskResults with the service
-    account of that step; without the right a finished step ends in Error."""
+    account of that step; without the right a finished step ends in Error (the replay of
+    milestone 12 did, as sim-worker)."""
+    docs = _render("values-kind.yaml", sets=("streaming.enabled=true",))
     accounts = set()
-    for name in ("generation", "rollback"):
-        spec = _find(kind, "WorkflowTemplate", name)["spec"]
+    for name in ("generation", "rollback", "replay"):
+        spec = _find(docs, "WorkflowTemplate", name)["spec"]
         accounts.add(spec["serviceAccountName"])
         accounts |= {
             t["serviceAccountName"] for t in spec["templates"] if "serviceAccountName" in t
         }
-    assert accounts == {"workflow", "trainer"}
-    roles = {d["metadata"]["name"]: d for d in kind if d["kind"] == "Role"}
+    assert accounts == {"workflow", "trainer", "sim-worker"}
+    roles = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Role"}
     allowed = set()
-    for binding in (d for d in kind if d["kind"] == "RoleBinding"):
+    for binding in (d for d in docs if d["kind"] == "RoleBinding"):
         rules = roles[binding["roleRef"]["name"]]["rules"]
         if any("workflowtaskresults" in r["resources"] and {"create", "patch"} <= set(r["verbs"])
                for r in rules):  # fmt: skip
