@@ -95,6 +95,44 @@ CREATE TABLE IF NOT EXISTS live_state (
 );
 """
 
+# The streaming monitor (D-033, D-047): one row per light and one-minute window, upserted by
+# Spark Streaming; window_start is on the stream clock, sim_window_start in the run's seconds.
+# An alert is written once per light and window; the Backend sets override_at when it has put
+# the light on native.
+LIVE_CONGESTION_SQL = """
+CREATE TABLE IF NOT EXISTS live_congestion (
+    tls_id            text NOT NULL,
+    window_start      bigint NOT NULL,
+    run_id            text NOT NULL,
+    sim_window_start  integer NOT NULL,
+    level             double precision NOT NULL,
+    colour            text NOT NULL,
+    replayed          boolean NOT NULL,
+    n_points          integer NOT NULL,
+    updated_at        timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tls_id, window_start)
+);
+CREATE INDEX IF NOT EXISTS live_congestion_updated ON live_congestion (updated_at);
+"""
+
+ALERTS_SQL = """
+CREATE TABLE IF NOT EXISTS alerts (
+    tls_id            text NOT NULL,
+    window_start      bigint NOT NULL,
+    run_id            text NOT NULL,
+    sim_window_start  integer NOT NULL,
+    level             double precision NOT NULL,
+    replayed          boolean NOT NULL,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    override_at       timestamptz,
+    PRIMARY KEY (tls_id, window_start)
+);
+"""
+STREAM_SQL = LIVE_CONGESTION_SQL + ALERTS_SQL
+LIVE_CONGESTION_COLUMNS = ("tls_id", "window_start", "run_id", "sim_window_start", "level",
+                           "colour", "replayed", "n_points")  # fmt: skip
+ALERT_COLUMNS = ("tls_id", "window_start", "run_id", "sim_window_start", "level", "replayed")
+
 # Rebuilt per generation by sync, in this order of columns
 SYNC_TABLES: dict[str, tuple[str, ...]] = {
     "generations": ("generation", "candidate_version", "promoted", "previous_version",

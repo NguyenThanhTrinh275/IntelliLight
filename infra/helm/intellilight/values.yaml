@@ -105,3 +105,28 @@ web:
   webResources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 128Mi}
+
+# Streaming monitor (milestone 12; architecture: Đường giám sát streaming; D-033, D-047). Off by
+# default: Kafka and Spark Streaming only run in measurement session 3 and the demo. The Strimzi
+# operator (installed with the platform, watching this namespace) runs Kafka with one broker.
+streaming:
+  enabled: false
+  map: dbp
+  kafka:
+    name: intellilight  # bootstrap: <name>-kafka-bootstrap.<platform>.svc:9092
+    retentionHours: 24
+    storage: {type: persistent-claim, size: 10Gi, deleteClaim: true}
+    resources:
+      requests: {cpu: 500m, memory: 1Gi}
+      limits: {memory: 2Gi}
+  topics:             # partitions are where E9 starts (architecture: Topic)
+    lane_obs: 12
+    probe: 12
+    signal_decision: 6
+  spark:
+    driver: {cores: 1, memory: 1g}
+    executor: {instances: 1, cores: 2, memory: 2g}
+  replay:             # the Replay Producer (WorkflowTemplate replay)
+    resources:
+      requests: {cpu: "1", memory: 1Gi}
+      limits: {memory: 3Gi}

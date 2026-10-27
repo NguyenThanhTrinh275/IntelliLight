@@ -41,3 +41,18 @@ policyService:
   pinnedVersion: v1
   hpa:
     enabled: false    # kind has no metrics-server
+
+# Streaming on a laptop (milestone 12): make m12-stream sets streaming.enabled; smaller pods
+streaming:
+  kafka:
+    storage: {type: persistent-claim, size: 5Gi, deleteClaim: true}
+    resources:
+      requests: {cpu: 250m, memory: 768Mi}
+      limits: {memory: 1536Mi}
+  spark:
+    driver: {cores: 1, memory: 1g}
+    executor: {instances: 1, cores: 2, memory: 1g}
+  replay:
+    resources:
+      requests: {cpu: 500m, memory: 768Mi}
+      limits: {memory: 2Gi}

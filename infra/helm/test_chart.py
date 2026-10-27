@@ -163,20 +163,22 @@ def test_images_need_a_tag() -> None:
     assert result.returncode != 0 and "images.tag is required" in result.stderr
 
 
-def test_every_argo_pod_can_report_its_result(kind: list[dict]) -> None:
+def test_every_argo_pod_can_report_its_result() -> None:
     """The Argo executor of each step reports through WorkflowTaskResults with the service
-    account of that step; without the right a finished step ends in Error."""
+    account of that step; without the right a finished step ends in Error (the replay of
+    milestone 12 did, as sim-worker)."""
+    docs = _render("values-kind.yaml", sets=("streaming.enabled=true",))
     accounts = set()
-    for name in ("generation", "rollback"):
-        spec = _find(kind, "WorkflowTemplate", name)["spec"]
+    for name in ("generation", "rollback", "replay"):
+        spec = _find(docs, "WorkflowTemplate", name)["spec"]
         accounts.add(spec["serviceAccountName"])
         accounts |= {
             t["serviceAccountName"] for t in spec["templates"] if "serviceAccountName" in t
         }
-    assert accounts == {"workflow", "trainer"}
-    roles = {d["metadata"]["name"]: d for d in kind if d["kind"] == "Role"}
+    assert accounts == {"workflow", "trainer", "sim-worker"}
+    roles = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Role"}
     allowed = set()
-    for binding in (d for d in kind if d["kind"] == "RoleBinding"):
+    for binding in (d for d in docs if d["kind"] == "RoleBinding"):
         rules = roles[binding["roleRef"]["name"]]["rules"]
         if any("workflowtaskresults" in r["resources"] and {"create", "patch"} <= set(r["verbs"])
                for r in rules):  # fmt: skip
@@ -407,3 +409,47 @@ def test_web_serves_the_build_behind_nginx(kind: list[dict]) -> None:
     assert container["image"] == "intellilight/web:t1"
     assert container["ports"][0]["containerPort"] == 8080
     assert _find(kind, "Service", "web")["spec"]["ports"][0]["port"] == 8080
+
+
+def _env_values(container: dict) -> dict[str, object]:
+    return {e["name"]: e.get("value", e.get("valueFrom")) for e in container.get("env", [])}
+
+
+def test_streaming_is_off_unless_asked(kind: list[dict]) -> None:
+    """Kafka and Spark Streaming only run in session 3 and the demo (D-033)."""
+    kinds = {(d["kind"], d["metadata"]["name"]) for d in kind}
+    assert not {k for k, _ in kinds} & {"Kafka", "KafkaNodePool", "KafkaTopic"}
+    assert ("SparkApplication", "streaming") not in kinds
+    assert ("WorkflowTemplate", "replay") not in kinds
+    (live,) = _find(kind, "Deployment", "live-simulator")["spec"]["template"]["spec"]["containers"]
+    assert "KAFKA_BOOTSTRAP" not in _env_values(live)
+
+
+def test_streaming_objects(kind: list[dict]) -> None:
+    """D-033, D-047: one KRaft node, the three topics of architecture Topic kept 24 hours, Spark
+    Streaming reading Kafka into Postgres, Live and Replay sending to the same bootstrap."""
+    docs = _render("values-kind.yaml", sets=("streaming.enabled=true",))
+    bootstrap = "intellilight-kafka-bootstrap.platform.svc.cluster.local:9092"
+    pool = _find(docs, "KafkaNodePool", "broker")
+    assert pool["spec"]["replicas"] == 1 and set(pool["spec"]["roles"]) == {"controller", "broker"}
+    topics = {d["spec"]["topicName"]: d["spec"] for d in docs if d["kind"] == "KafkaTopic"}
+    assert {t: s["partitions"] for t, s in topics.items()} == {
+        "lane_obs": 12, "probe": 12, "signal_decision": 6}  # fmt: skip
+    assert {s["config"]["retention.ms"] for s in topics.values()} == {"86400000"}
+
+    app = _find(docs, "SparkApplication", "streaming")
+    assert app["metadata"]["namespace"] == "jobs"
+    assert app["spec"]["restartPolicy"]["type"] == "Always"
+    assert app["spec"]["arguments"][:3] == ["streaming", "--map", "dbp"]
+    driver = _env_values(app["spec"]["driver"])
+    assert driver["KAFKA_BOOTSTRAP"] == bootstrap and "PGHOST" in driver
+    assert app["spec"]["driver"]["serviceAccount"] == "spark"
+
+    replay = _templates(docs, "replay")["replay"]
+    assert replay["serviceAccountName"] == "sim-worker"
+    assert replay["container"]["command"][3] == "replay"
+    assert _env_values(replay["container"])["KAFKA_BOOTSTRAP"] == bootstrap
+    (live,) = _find(docs, "Deployment", "live-simulator")["spec"]["template"]["spec"]["containers"]
+    assert _env_values(live)["KAFKA_BOOTSTRAP"] == bootstrap
+    text = yaml.safe_dump_all(docs)
+    assert "AWS_SECRET_ACCESS_KEY: " not in text and "password: " not in text.lower()

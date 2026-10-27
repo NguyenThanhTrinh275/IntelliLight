@@ -57,7 +57,44 @@ export type Override = {
   until_sim_time: number | null;
 };
 
-export type Live = { lights: LightState[]; overrides: Override[]; at: string };
+// The streaming monitor (D-033, D-047): the latest closed one-minute window of each light, live or
+// replayed with a region prefix r<n>- on its tls_id, and the jam alerts
+export type Congestion = {
+  tls_id: string;
+  window_start: number;
+  run_id: string;
+  sim_window_start: number;
+  level: number;
+  colour: "green" | "yellow" | "red";
+  replayed: boolean;
+  n_points: number;
+};
+
+export type Alert = {
+  tls_id: string;
+  run_id: string;
+  sim_window_start: number;
+  level: number;
+  replayed: boolean;
+  created_at: string;
+  override_at: string | null;
+};
+
+export type Live = {
+  lights: LightState[];
+  overrides: Override[];
+  congestion: Congestion[];
+  alerts: Alert[];
+  at: string;
+};
+
+const REGION = /^r(\d+)-(.+)$/s; // intellilight_core.ids.split_region
+
+// "live" for a light of Live, "r<n>" for replay region n, and the id of the light on the map
+export function splitRegion(tlsId: string): [string, string] {
+  const m = REGION.exec(tlsId);
+  return m ? [`r${m[1]}`, m[2]] : ["live", tlsId];
+}
 
 export type MapGeometry = {
   bounds: [[number, number], [number, number]];

@@ -1,7 +1,8 @@
 .PHONY: sync test lint format contracts map-static map-check sim-smoke run-native run-random \
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
-	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b m11-live
+	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
+	m11-live m12-stream
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -201,3 +202,9 @@ e8b:
 # Milestone 11: Live rounds into the lessons and FQE beside the exam, on kind (about 1.5 hours)
 m11-live:
 	KUBE_CONTEXT=$(KUBE_CONTEXT) MAP=$(MAP) infra/local/m11_live.sh
+
+# Milestone 12 on kind with Live running: streaming on, replay of a jammed run at 10x as region r0
+# with the Spark driver killed halfway, alerts checked against batch, report (D-033, D-047)
+m12-stream:
+	infra/local/with-lake.sh uv run python infra/local/m12_stream.py --context $(KUBE_CONTEXT) \
+		--map $(MAP)

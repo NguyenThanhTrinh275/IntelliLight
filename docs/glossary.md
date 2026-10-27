@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-046 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-047 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -1158,6 +1158,21 @@ Bucket là nguồn sự thật; hai bảng này theo sau nó và dựng lại đ
 | `kpi_summary` | `generation`, `role`, `demand` (thêm `all`), `n_runs`, `mean_wait_s`, `mean_travel_time_s`, `arrival_rate`, `n_teleports`, `mean_queue_ratio` | KPI trung bình theo vai trò và mức |
 | `hotspot_summary` | `generation`, `role`, `tls_id`, `window_start`, `mean_queue_ratio` | Bản đồ nhiệt, từ gold `tls_hotspot` |
 | `live_state` | `tls_id` (khóa), `run_id`, `sim_time`, `link` (`cloud`, `fallback`, `native`), `program` (`rl`, `native`), `mode`, `model_version`, `queue_ratio`, `updated_at` | Trạng thái mới nhất của mỗi đèn trong vòng Live, ghi mỗi 10 giây mô phỏng; `link` = `native` là đèn gán native, không bao giờ hỏi |
+| `live_congestion` | `tls_id`, `window_start` (khóa chung), `run_id`, `sim_window_start`, `level`, `colour` (`green`, `yellow`, `red`), `replayed`, `n_points`, `updated_at` | Mốc 12 (D-047): mức ùn tắc của một đèn trong một cửa sổ 1 phút, do Spark Streaming upsert. `window_start` theo đồng hồ luồng, `sim_window_start` theo giây của run; `tls_id` có tiền tố vùng nếu là sự kiện phát lại |
+| `alerts` | `tls_id`, `window_start` (khóa chung), `run_id`, `sim_window_start`, `level`, `replayed`, `created_at`, `override_at` | Một cảnh báo mỗi đợt kẹt: cửa sổ đỏ thứ ba liên tiếp. Backend đặt `override_at` khi đã ghi đè đúng `tls_id` đó về native |
+
+### 11.6. Streaming (mốc 12, D-033, D-047)
+
+| Tên | Nghĩa |
+| --- | --- |
+| sự kiện (event) | Một dòng bronze cộng `event_time` (= `sim_time`) và `replayed`, gửi vào topic Kafka cùng tên bảng (`lane_obs`, `probe`, `signal_decision`); khóa Kafka là `tls_id` hoặc `edge_id` (`intellilight_core.stream`) |
+| tiền tố vùng | `r<n>-` trước `tls_id`, `edge_id`, `lane_id` của mọi sự kiện phát lại, kể cả vùng đầu `r0-` (`region_id`, `split_region` trong `intellilight_core.ids`). Web bỏ tiền tố khi vẽ |
+| mức ùn tắc (`level`) | Trung bình, trên các mốc 5 giây trong cửa sổ 1 phút, của −r(τ) tính theo `REWARD_SPEC` (bất biến 1). Xanh dưới 0,3; vàng 0,3 đến 0,7; đỏ trên 0,7 |
+| cảnh báo | Cửa sổ đỏ thứ ba liên tiếp của một đèn; đỏ tiếp không sinh cảnh báo mới, phải có một cửa sổ không đỏ rồi đỏ lại 3 lần (`alert_due`) |
+| đồng hồ luồng | (g × 1000 + NNN của `run_id`) × 10.800 + `event_time`, giây. Mỗi vòng Live và mỗi lần phát lại bắt đầu lại từ giây 0, còn watermark chỉ tiến; trên đồng hồ này run sau luôn đến sau (`stream_clock`) |
+| query `live`, `replay` | Hai query Spark Streaming đọc cùng topic `lane_obs`, lọc theo `replayed`, mỗi query một watermark và một checkpoint dưới `checkpoints/streaming/<query>/` |
+| watermark | 30 giây trên đồng hồ luồng: cửa sổ chốt khi đã thấy sự kiện muộn hơn cuối cửa sổ 30 giây; sự kiện đến sau đó bị bỏ |
+| ghi đè tự động | Backend biến mỗi cảnh báo mới thành một dòng `overrides` cho đúng `tls_id` của nó, `until_sim_time` = cuối cửa sổ thứ ba + 600 giây |
 
 ---
 

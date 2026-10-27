@@ -2,10 +2,21 @@
 // native) and sized by its queue; the overrides, the form that puts a light back on native for
 // some minutes, and the fault demo that takes the Policy Service down (architecture: Kịch bản
 // demo, bước 4). Live state comes over the WebSocket of the Backend every 2 seconds.
+// The congestion layer colours the lights by the streaming monitor (D-033, D-047), for Live or for
+// one replay region: the region prefix r<n>- comes off to draw a replayed light on the map.
 import { useEffect, useMemo, useState } from "react";
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip } from "react-leaflet";
 
-import { change, get, liveSocket, type LightState, type Live, type MapGeometry } from "./api";
+import {
+  change,
+  get,
+  liveSocket,
+  splitRegion,
+  type Congestion,
+  type LightState,
+  type Live,
+  type MapGeometry,
+} from "./api";
 
 const COLOURS = {
   cloud: "#16a34a",
@@ -23,6 +34,8 @@ function category(light: LightState | undefined, overridden: boolean): keyof typ
   return light.program === "rl" && light.mode === "model" ? "cloud" : "native";
 }
 
+const LEVEL_COLOURS = { green: "#16a34a", yellow: "#eab308", red: "#dc2626", none: "#cbd5e1" } as const;
+
 const LEGEND: [keyof typeof COLOURS, string][] = [
   ["cloud", "CLOUD (model điều khiển)"],
   ["fallback", "FALLBACK (mất Policy Service)"],
@@ -38,6 +51,8 @@ export function LivePage() {
   const [minutes, setMinutes] = useState(30);
   const [replicas, setReplicas] = useState<number | null>(null);
   const [message, setMessage] = useState("");
+  const [layer, setLayer] = useState<"control" | "congestion">("control");
+  const [source, setSource] = useState("live");
 
   useEffect(() => {
     get<MapGeometry>("/api/map").then(setGeo).catch((e) => setMessage(String(e)));
@@ -58,6 +73,24 @@ export function LivePage() {
     for (const light of geo?.lights ?? []) c[category(states.get(light.tls_id), overridden.has(light.tls_id))]++;
     return c;
   }, [geo, states, overridden]);
+  // congestion of the chosen source (live or a replay region) by the light's id on the map
+  const sources = useMemo(
+    () => [...new Set(["live", ...(live?.congestion ?? []).map((c) => splitRegion(c.tls_id)[0])])].sort(),
+    [live],
+  );
+  const congestion = useMemo(() => {
+    const m = new Map<string, Congestion>();
+    for (const c of live?.congestion ?? []) {
+      const [from, tlsId] = splitRegion(c.tls_id);
+      if (from === source) m.set(tlsId, c);
+    }
+    return m;
+  }, [live, source]);
+  const levelCounts = useMemo(() => {
+    const c = { green: 0, yellow: 0, red: 0 };
+    for (const v of congestion.values()) c[v.colour]++;
+    return c;
+  }, [congestion]);
   const any = live?.lights[0];
   const chosen = selected ? states.get(selected) : undefined;
 
@@ -84,20 +117,29 @@ export function LivePage() {
             ))}
             {geo.lights.map((light) => {
               const state = states.get(light.tls_id);
-              const colour = COLOURS[category(state, overridden.has(light.tls_id))];
+              const level = congestion.get(light.tls_id);
+              const colour =
+                layer === "congestion"
+                  ? LEVEL_COLOURS[level?.colour ?? "none"]
+                  : COLOURS[category(state, overridden.has(light.tls_id))];
+              const size = layer === "congestion" ? (level?.level ?? 0) : (state?.queue_ratio ?? 0);
               return (
                 <CircleMarker
                   key={light.tls_id}
                   center={[light.lat, light.lon]}
-                  radius={5 + 15 * (state?.queue_ratio ?? 0)}
+                  radius={5 + 15 * size}
                   pathOptions={{ color: colour, fillColor: colour, fillOpacity: 0.7, weight: selected === light.tls_id ? 3 : 1 }}
                   eventHandlers={{ click: () => setSelected(light.tls_id) }}
                 >
                   <Tooltip>
                     {light.tls_id}
-                    {state
-                      ? ` · ${state.link} · ${state.program} · ${state.mode} · hàng chờ ${(100 * state.queue_ratio).toFixed(0)} %`
-                      : ""}
+                    {layer === "congestion"
+                      ? level
+                        ? ` · ${source} · mức ùn tắc ${level.level.toFixed(2)} · phút ${level.sim_window_start / 60}`
+                        : ` · ${source} · chưa có cửa sổ`
+                      : state
+                        ? ` · ${state.link} · ${state.program} · ${state.mode} · hàng chờ ${(100 * state.queue_ratio).toFixed(0)} %`
+                        : ""}
                   </Tooltip>
                 </CircleMarker>
               );
@@ -113,14 +155,49 @@ export function LivePage() {
         <p>
           {any ? `Vòng ${any.run_id} · giây ${any.sim_time}` : "Chưa có vòng Live nào"}
         </p>
-        <ul className="legend">
-          {LEGEND.map(([key, label]) => (
-            <li key={key}>
-              <span className="dot" style={{ background: COLOURS[key] }} /> {label}: {counts[key]}
-            </li>
-          ))}
-        </ul>
-        <p className="hint">Vòng tròn càng to, hàng chờ càng dài.</p>
+        <div className="tabs">
+          <button className={layer === "control" ? "active" : ""} onClick={() => setLayer("control")}>
+            Điều khiển
+          </button>
+          <button className={layer === "congestion" ? "active" : ""} onClick={() => setLayer("congestion")}>
+            Ùn tắc (streaming)
+          </button>
+        </div>
+        {layer === "control" ? (
+          <>
+            <ul className="legend">
+              {LEGEND.map(([key, label]) => (
+                <li key={key}>
+                  <span className="dot" style={{ background: COLOURS[key] }} /> {label}: {counts[key]}
+                </li>
+              ))}
+            </ul>
+            <p className="hint">Vòng tròn càng to, hàng chờ càng dài.</p>
+          </>
+        ) : (
+          <>
+            <label>
+              Nguồn{" "}
+              <select value={source} onChange={(e) => setSource(e.target.value)}>
+                {sources.map((s) => (
+                  <option key={s} value={s}>
+                    {s === "live" ? "Live" : `Phát lại vùng ${s}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ul className="legend">
+              {(["green", "yellow", "red"] as const).map((key) => (
+                <li key={key}>
+                  <span className="dot" style={{ background: LEVEL_COLOURS[key] }} />{" "}
+                  {{ green: "Thông thoáng (< 0,3)", yellow: "Đông (0,3–0,7)", red: "Kẹt (> 0,7)" }[key]}:{" "}
+                  {levelCounts[key]}
+                </li>
+              ))}
+            </ul>
+            <p className="hint">Mức ùn tắc của phút mô phỏng vừa chốt; đỏ 3 phút liền thì có cảnh báo.</p>
+          </>
+        )}
 
         {selected && (
           <section>
@@ -151,6 +228,19 @@ export function LivePage() {
             </form>
           </section>
         )}
+
+        <section>
+          <h3>Cảnh báo kẹt cứng</h3>
+          {(live?.alerts ?? []).length === 0 && <p className="hint">Không có.</p>}
+          <ul>
+            {(live?.alerts ?? []).slice(0, 10).map((a) => (
+              <li key={a.tls_id + a.sim_window_start}>
+                {a.tls_id} · {a.replayed ? "phát lại" : "live"} · {a.run_id} phút {a.sim_window_start / 60} · mức{" "}
+                {a.level.toFixed(2)} · {a.override_at ? "đã ghi đè tự động" : "chờ ghi đè"}
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <section>
           <h3>Ghi đè đang có</h3>

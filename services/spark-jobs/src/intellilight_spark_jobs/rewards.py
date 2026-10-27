@@ -16,7 +16,7 @@ from intellilight_core.reward import REWARD_SPEC
 _AGGREGATES = {"max": F.max, "mean": F.avg, "min": F.min}
 
 
-def _aggregate(name: str):
+def aggregate(name: str):
     if name not in _AGGREGATES:
         raise ValueError(f"REWARD_SPEC aggregate {name!r} has no Spark expression yet")
     return _AGGREGATES[name]
@@ -41,8 +41,8 @@ def step_rewards(
         lane_obs.join(F.broadcast(run_map), "run_id")
         .join(F.broadcast(lane_phase), ["map_id", "lane_id", "tls_id"])
         .groupBy("run_id", "tls_id", "sim_time", "phase")
-        .agg(_aggregate(spec["phase_agg"])("queue_ratio").alias("q_phase"))
+        .agg(aggregate(spec["phase_agg"])("queue_ratio").alias("q_phase"))
         .groupBy("run_id", "tls_id", "sim_time")
-        .agg((F.lit(float(spec["sign"])) * _aggregate(spec["tls_agg"])("q_phase")).alias("r"))
+        .agg((F.lit(float(spec["sign"])) * aggregate(spec["tls_agg"])("q_phase")).alias("r"))
         .withColumnRenamed("sim_time", "step_time")
     )

@@ -1,18 +1,24 @@
 """The Backend API of the web (architecture: Thành phần, Ghi đè về native; D-031, D-046).
 
 Reads: generations and their exam from the web tables (`sync`), the generation workflows from
-Argo, the map from static/<map>/net.xml, the state of the Live lights (live_state), pushed over
-the WebSocket /ws/live every push_every_s. Changes need HTTP basic auth with the password of a
+Argo, the map from static/<map>/net.xml, the state of the Live lights (live_state) with the
+congestion of the last windows and the alerts of the streaming monitor, pushed over the WebSocket
+/ws/live every push_every_s. Changes need HTTP basic auth with the password of a
 Secret (D-031): run a generation, put a light back on its native program for some minutes or
 lift that, and change the replicas of the Policy Service for the fault demo. An override only
 ever goes back to native: no one sends a light an arbitrary command. Without a password every
 change is refused.
+
+Every auto_every_s the Backend turns each new jam alert of Spark Streaming into an override of
+exactly the alert's tls_id for auto_override_sim_s simulated seconds (until_sim_time, D-026): an
+alert from replayed events names a prefixed light and never touches a live one (D-033).
 """
 
 # No `from __future__ import annotations`: FastAPI must see the Depends of the closures below
 import asyncio
 import secrets
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Protocol
 
@@ -21,6 +27,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from intellilight_core.config import CONFIG
 from intellilight_core.storage import LakeLayout, join, read_bytes
 
 from .geo import map_geometry
@@ -38,6 +45,9 @@ class Store(Protocol):
     def add_override(self, tls_id: str, reason: str, until: datetime | None,
                      until_sim_time: int | None) -> dict[str, Any]: ...  # fmt: skip
     def remove_override(self, tls_id: str) -> int: ...
+    def congestion(self) -> list[dict[str, Any]]: ...
+    def alerts(self) -> list[dict[str, Any]]: ...
+    def apply_alerts(self, override_sim_s: int, window_s: int) -> list[dict[str, Any]]: ...
 
 
 class RunGeneration(BaseModel):
@@ -74,8 +84,24 @@ def create_app(
     user: str = "admin",
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     push_every_s: float = 2.0,
+    auto_every_s: float = 2.0,
 ) -> FastAPI:
-    app = FastAPI(title="IntelliLight Backend")
+    async def auto_overrides() -> None:
+        while True:
+            try:
+                await asyncio.to_thread(store.apply_alerts, CONFIG.auto_override_sim_s,
+                                        CONFIG.congestion_window_s)  # fmt: skip
+            except Exception as exc:  # noqa: BLE001 - Postgres may be restarting; try again
+                print(f"automatic overrides failed: {exc}", flush=True)
+            await asyncio.sleep(auto_every_s)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        task = asyncio.create_task(auto_overrides())
+        yield
+        task.cancel()
+
+    app = FastAPI(title="IntelliLight Backend", lifespan=lifespan)
     basic = HTTPBasic(auto_error=False)
     geometry: dict[str, Any] = {}
 
@@ -95,6 +121,7 @@ def create_app(
 
     def live() -> dict[str, Any]:
         return jsonable_encoder({"lights": store.live_state(), "overrides": store.overrides(),
+                                 "congestion": store.congestion(), "alerts": store.alerts(),
                                  "at": clock()})  # fmt: skip
 
     @app.get("/api/healthz")
