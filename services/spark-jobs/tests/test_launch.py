@@ -24,3 +24,12 @@ def test_refuses_other_modules(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(launch.sys, "argv", ["launch.py", "os"])
     with pytest.raises(SystemExit, match="etl, analytics"):
         launch.main()
+
+
+def test_a_dashed_job_name_runs_its_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Kubernetes names allow no underscore, so the WorkflowTemplate says final-test."""
+    calls = []
+    monkeypatch.setattr(launch.runpy, "run_module", lambda name, **kw: calls.append(name))
+    monkeypatch.setattr(launch.sys, "argv", ["launch.py", "final-test", "--generation", "5"])
+    launch.main()
+    assert calls == ["intellilight_spark_jobs.final_test"]

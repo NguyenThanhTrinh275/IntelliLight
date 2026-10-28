@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream e1 aws-e1
+	m11-live m12-stream e1 aws-e1 final-test
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -234,3 +234,11 @@ e1:
 
 aws-e1:
 	$(MAKE) e1 KUBE_CONTEXT=$(EKS_CONTEXT) WAIT_ZERO=1800
+
+# E8 (D-050): once after the last generation G, the current model and native on the final test
+# set, then its report from the lake into $(M13_REPORT)/final_test/
+final-test:
+	uv run python infra/local/generation.py --context $(KUBE_CONTEXT) final-test \
+		-p generation=$(G) -p map=$(MAP) --summary $(M13_REPORT)/final_test/workflow.json
+	$(LAKE_WRAP) uv run python infra/measure/fetch.py reports/final_test/generation=$(G) \
+		$(M13_REPORT)/final_test

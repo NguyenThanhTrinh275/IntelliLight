@@ -105,6 +105,21 @@ def test_plan0_and_exam_write_their_run_counts(
     assert plan_exam.read_text() == "48"
 
 
+def test_final_test_plans_the_current_model_against_native(
+    lake: LakeLayout, built: list[str], tmp_path
+) -> None:
+    count = tmp_path / "count"
+    args = ("final-test", "--generation", "5", "--map", "dbp", "--count-file", str(count))
+    with pytest.raises(ValueError, match="current"):
+        _main(lake, *args)  # native still serves
+    pointer = CurrentPointer(version="v4", generation=4, promoted_at=datetime.now(UTC))
+    write_bytes(lake.current_pointer(), pointer.model_dump_json().encode())
+    assert _main(lake, *args) == 0
+    assert count.read_text() == "48"
+    assert sorted(built) == sorted(f"dbp-{d}-hcm-r{s}" for d in ("low", "mid", "high")
+                                   for s in range(2001, 2009))  # fmt: skip
+
+
 def test_plan_collect_of_generation_0_is_plan0(lake: LakeLayout, built: list[str]) -> None:
     """One planning step for every generation of the workflow: generation 0 never uses a model,
     even when the lake already has a current one."""

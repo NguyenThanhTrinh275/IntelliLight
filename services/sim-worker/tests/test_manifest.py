@@ -168,6 +168,26 @@ def test_exam_appends_to_a_manifest_once() -> None:
         exam(1, "dbp", "v0", manifest)  # a different exam for the same generation
 
 
+def test_final_test_runs_the_current_model_and_native_once_on_the_test_seeds() -> None:
+    """Tập kiểm tra cuối (architecture: Kỳ thi, D-050): the current model and native on 3 levels x
+    seeds 2001-2008, epsilon 0, appended once to the manifest of the last generation."""
+    from intellilight_sim_worker.worker.manifest import final_test, stage_entries
+
+    collect = ManifestEntry.model_validate({**ENTRY, "run_id": "g5-collect-000",
+                                            "model_version": "v4"})  # fmt: skip
+    manifest = final_test(5, "dbp", "v4", Manifest({"0": collect}))
+    runs = stage_entries(manifest, Stage.TEST)
+    assert len(runs) == 48 and manifest.entry(0) == collect
+    assert runs[0].run_id == "g5-test-001" and all(r.epsilon == 0 for r in runs)
+    assert {(r.policy, r.model_version) for r in runs} == {("model", "v4"), ("native", None)}
+    assert sorted({r.sumo_seed for r in runs}) == list(range(2001, 2009))
+    assert {r.demand for r in runs} == {Demand.LOW, Demand.MID, Demand.HIGH}
+    assert all(r.route_seed == r.sumo_seed for r in runs)
+    assert final_test(5, "dbp", "v4", manifest) == manifest  # planning again changes nothing
+    with pytest.raises(ValueError, match="current"):
+        final_test(5, "dbp", None)  # nothing to test while native serves
+
+
 def test_generation0_is_the_collection_of_generation_0_without_a_model() -> None:
     from intellilight_sim_worker.worker.manifest import collect, generation0
 

@@ -79,9 +79,32 @@ def test_generation_order(kind: list[dict]) -> None:
 
 def test_one_generation_or_rollback_at_a_time(kind: list[dict]) -> None:
     """D-025: never two Promoters writing models/current.json."""
-    for name in ("generation", "rollback"):
+    for name in ("generation", "rollback", "final-test"):
         spec = _find(kind, "WorkflowTemplate", name)["spec"]
         assert spec["synchronization"] == {"mutexes": [{"name": "generation"}]}
+
+
+def test_final_test_reuses_the_steps_of_a_generation(kind: list[dict]) -> None:
+    """D-050: plan the final test set, run it as an Indexed Job, then the Spark job final-test,
+    with the very templates of the generation workflow."""
+    spec = _find(kind, "WorkflowTemplate", "final-test")["spec"]
+    assert spec["serviceAccountName"] == "workflow"
+    assert [p["name"] for p in spec["arguments"]["parameters"]] == ["generation", "map"]
+    steps = [step for group in _templates(kind, "final-test")["final-test"]["steps"]
+             for step in group]  # fmt: skip
+    assert [(s["name"], s["templateRef"]) for s in steps] == [
+        ("plan-test", {"name": "generation", "template": "plan"}),
+        ("test", {"name": "generation", "template": "simulate"}),
+        ("report", {"name": "generation", "template": "spark"}),
+    ]  # fmt: skip
+    args = [{p["name"]: p["value"] for p in s["arguments"]["parameters"]} for s in steps]
+    assert args[0]["command"] == ("final-test --generation {{workflow.parameters.generation}} "
+                                  "--map {{workflow.parameters.map}}")  # fmt: skip
+    assert args[1] == {"stage": "test", "count": "{{steps.plan-test.outputs.parameters.count}}"}
+    assert args[2] == {"job": "final-test"}
+    app = _argo(_templates(kind)["spark"]["resource"]["manifest"],
+                **{**PARAMS, "inputs.parameters.job": "final-test"})  # fmt: skip
+    assert app["metadata"]["generateName"] == "g1-final-test-"  # a valid Kubernetes name
 
 
 def test_simulation_jobs_rewrite_exactly_their_runs(kind: list[dict]) -> None:

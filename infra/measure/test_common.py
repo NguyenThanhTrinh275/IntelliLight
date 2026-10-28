@@ -88,3 +88,16 @@ def test_digests_ignore_run_meta_and_compare_runs() -> None:
     write_bytes(join(lake.bronze_run_dir("lane_obs", 0, "g0-collect-001"), "part-00000.parquet"),
                 b"other data")  # fmt: skip
     assert same_runs(before, digests(lake, 0, 3)) == ["g0-collect-000"]
+
+
+def test_fetch_copies_a_lake_prefix(tmp_path: Path) -> None:
+    from fetch import fetch
+
+    lake = LakeLayout(f"memory://fetch-{uuid4().hex}")
+    write_bytes(join(lake.root, "reports", "final_test", "generation=5", "report.md"), b"# r")
+    write_bytes(join(lake.root, "reports", "final_test", "generation=5", "a", "b.json"), b"{}")
+    got = fetch(lake, "reports/final_test/generation=5", tmp_path / "out")
+    assert [p.relative_to(tmp_path / "out").as_posix() for p in got] == ["a/b.json", "report.md"]
+    assert (tmp_path / "out" / "report.md").read_bytes() == b"# r"
+    with pytest.raises(FileNotFoundError):
+        fetch(lake, "reports/none", tmp_path)
