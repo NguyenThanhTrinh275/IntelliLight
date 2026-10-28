@@ -1,0 +1,12 @@
+{
+  "checked": "2026-10-28",
+  "region": "us-east-1",
+  "note": "On-demand list prices; the batch pool is Spot, its price moves (architecture: Ngân sách). Check again before the report.",
+  "eks_control_plane_hour": 0.10,
+  "classic_lb_hour": 0.025,
+  "pools": {
+    "system": {"instance": "t3.large on-demand", "hour": 0.0832, "vcpu": 2},
+    "batch": {"instance": "c6i.2xlarge Spot", "hour": 0.16, "vcpu": 8},
+    "serving": {"instance": "c6i.large on-demand", "hour": 0.085, "vcpu": 2}
+  }
+}

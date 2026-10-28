@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream e1 aws-e1 final-test e3 e2
+	m11-live m12-stream e1 aws-e1 final-test e3 e2 e6
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -267,3 +267,15 @@ e2:
 		--hpa $(E2_HPA) --duration $(E2_DURATION) --results $(M13_REPORT)/results.csv \
 		--states-cmd "$(LAKE_WRAP) uv run python infra/measure/e2_states.py \
 		--generation $(E2_G) $(if $(E2_VERSION),--version $(E2_VERSION))"
+
+# E6 (D-050): cost per session, per generation and of serving 1000 lights, from the exported
+# Prometheus series; COST_FROM/COST_TO (dates) also read Cost Explorer by tag project, which
+# must be activated once as a cost allocation tag in the Billing console
+E2_REPLICAS_1000 ?=
+COST_FROM ?=
+COST_TO ?=
+e6:
+	uv run python infra/measure/e6.py --metrics reports/sessions/*/metrics.json \
+		--generations $(wildcard $(M13_REPORT)/g*.json) --results $(M13_REPORT)/results.csv \
+		$(if $(E2_REPLICAS_1000),--replicas-1000 $(E2_REPLICAS_1000)) \
+		$(if $(COST_FROM),--cost-explorer $(COST_FROM) $(COST_TO))
