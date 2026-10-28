@@ -259,7 +259,7 @@ e3:
 # On kind: make e2 E2_HPA=off E2_LEVELS='100 500' E2_VERSION=v1 LAKE_WRAP=infra/local/with-lake.sh
 E2_G ?= 1
 E2_VERSION ?=
-E2_LEVELS ?= 100 500 1000 2000 5000
+E2_LEVELS ?= 100 1000 5000 10000 20000
 E2_HPA ?= off on
 E2_DURATION ?= 120
 e2:

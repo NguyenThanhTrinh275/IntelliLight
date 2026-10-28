@@ -255,9 +255,12 @@ def summary(rows: list[dict[str, str]], curve: list[dict[str, Any]], final: dict
         lines.append("")
     first, zero = _metric(rows, "E4", "first_pod_running_s"), _metric(rows, "E4", "scale_to_zero_s")
     if first is not None or zero is not None:
-        lines += ["## E4: co giãn tự động", "",
-                  f"Pod đầu tiên chạy sau {_fmt(first, 0)} giây khi pool `batch` từ 0 node; "
-                  f"pool về 0 node {_fmt(zero, 0)} giây sau lần chạy cuối.", ""]  # fmt: skip
+        parts = []
+        if first is not None:
+            parts.append(f"pod đầu tiên chạy sau {first:.0f} giây khi pool `batch` từ 0 node")
+        if zero is not None:
+            parts.append(f"pool về 0 node {zero:.0f} giây sau lần chạy cuối")
+        lines += ["## E4: co giãn tự động", "", "; ".join(parts).capitalize() + ".", ""]
     extra, same = _metric(rows, "E5b", "extra_seconds"), _metric(rows, "E5b", "same_data_runs")
     if extra is not None:
         runs = _rows(rows, "E5b")[0]["runs"]
