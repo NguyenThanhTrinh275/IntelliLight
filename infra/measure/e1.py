@@ -95,9 +95,17 @@ def instance_id(provider_id: str) -> str | None:
     return provider_id.rsplit("/", 1)[-1] or None
 
 
+def kind_container(provider_id: str) -> str | None:
+    """Docker container of a kind node, from kind://docker/<cluster>/<node>."""
+    if not provider_id.startswith("kind://"):
+        return None
+    return provider_id.rsplit("/", 1)[-1] or None
+
+
 def kill_node(kube: Kube, node: str) -> None:
     """Terminate the node's machine (EKS), as a Spot reclaim would, and drop the Node object so
-    its pods are failed at once; on kind only the Node object goes."""
+    its pods are failed at once; the Cluster Autoscaler brings a new node. kind has no autoscaler,
+    so there the node's container restarts and its kubelet registers the node again."""
     provider = kube.json("get", "node", node)["spec"].get("providerID", "")
     machine = instance_id(provider)
     if machine:
@@ -105,6 +113,9 @@ def kill_node(kube: Kube, node: str) -> None:
         subprocess.run(["aws", "ec2", "terminate-instances", "--region", region,
                         "--instance-ids", machine], check=True, capture_output=True)  # fmt: skip
     kube.run("delete", "node", node, "--wait=false")
+    container = kind_container(provider)
+    if container:
+        subprocess.run(["docker", "restart", container], check=True, capture_output=True)
 
 
 @dataclass

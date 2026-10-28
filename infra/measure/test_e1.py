@@ -3,7 +3,16 @@
 from __future__ import annotations
 
 import pytest
-from e1 import Sample, Step, bench_job, e5b_metrics, instance_id, schedule, track_metrics
+from e1 import (
+    Sample,
+    Step,
+    bench_job,
+    e5b_metrics,
+    instance_id,
+    kind_container,
+    schedule,
+    track_metrics,
+)
 
 
 def test_schedule_starts_cold_at_the_widest_level_and_kills_once() -> None:
@@ -67,3 +76,14 @@ def test_e5b_compares_with_the_median_of_its_level() -> None:
 )  # fmt: skip
 def test_instance_id(provider: str, expected: str | None) -> None:
     assert instance_id(provider) == expected
+
+
+@pytest.mark.parametrize(
+    ("provider", "expected"),
+    [("kind://docker/intellilight/intellilight-worker2", "intellilight-worker2"),
+     ("aws:///us-east-1a/i-0123456789abcdef0", None)],
+)  # fmt: skip
+def test_kind_node_container(provider: str, expected: str | None) -> None:
+    """kind has no autoscaler to replace a lost node: E5b restarts its container instead, and
+    its kubelet registers the node again with the labels of the kind config."""
+    assert kind_container(provider) == expected
