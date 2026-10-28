@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream e1 aws-e1 final-test e3 e2 e6
+	m11-live m12-stream e1 aws-e1 final-test e3 e2 e6 plots
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -279,3 +279,13 @@ e6:
 		--generations $(wildcard $(M13_REPORT)/g*.json) --results $(M13_REPORT)/results.csv \
 		$(if $(E2_REPLICAS_1000),--replicas-1000 $(E2_REPLICAS_1000)) \
 		$(if $(COST_FROM),--cost-explorer $(COST_FROM) $(COST_TO))
+
+# Charts and summary of milestone 13 from results.csv; the learning curve and the final test
+# come from the lake: $(LAKE_WRAP) uv run python infra/measure/fetch.py gold/generation_summary \
+#   $(M13_REPORT)/generation_summary
+plots:
+	uv run python experiments/plots.py $(M13_REPORT)/results.csv $(M13_REPORT)/charts \
+		$(if $(wildcard $(M13_REPORT)/generation_summary),--generations-dir \
+		$(M13_REPORT)/generation_summary) \
+		$(if $(wildcard $(M13_REPORT)/final_test/final_test.json),--final-test \
+		$(M13_REPORT)/final_test/final_test.json)
