@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream
+	m11-live m12-stream e1 aws-e1
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -170,8 +170,10 @@ aws-up:
 		WEB_PUBLIC=$(WEB_PUBLIC) WEB_ALLOW=$(WEB_ALLOW) \
 		TIMINGS=$(AWS_REPORT)/timings.json infra/aws/up.sh
 
+AWS_COLLECT_RUNS ?= 16
 aws-gen:
-	$(MAKE) gen KUBE_CONTEXT=$(EKS_CONTEXT) COLLECT_RUNS=16 SUMMARY=$(AWS_REPORT)/g$(G).json
+	$(MAKE) gen KUBE_CONTEXT=$(EKS_CONTEXT) COLLECT_RUNS=$(AWS_COLLECT_RUNS) \
+		SUMMARY=$(AWS_REPORT)/g$(G).json
 
 export-metrics:
 	eval "$$(aws configure export-credentials --format env)" && \
@@ -212,3 +214,23 @@ m11-live:
 m12-stream:
 	infra/local/with-lake.sh uv run python infra/local/m12_stream.py --context $(KUBE_CONTEXT) \
 		--map $(MAP)
+
+# Milestone 13 (D-050). E1, E4 and E5b rerun the planned collection runs of generation 0 with
+# 32 ... 1 workers; on EKS first `make aws-gen G=0 AWS_COLLECT_RUNS=64 AWS_REPORT=$(M13_REPORT)`.
+# On kind: make e1 E1_RUNS=12 E1_LEVELS='4 2 1' E1_KILL=2 LAKE_WRAP=infra/local/with-lake.sh
+M13_REPORT ?= experiments/m13_aws/$(MAP)
+E1_RUNS ?= 64
+E1_LEVELS ?= 32 16 8 4 2 1
+E1_SINGLE ?= 2 1
+E1_KILL ?= 16
+WAIT_ZERO ?= 0
+LAKE_WRAP ?= infra/aws/with-lake.sh
+e1:
+	uv run python infra/measure/e1.py --context $(KUBE_CONTEXT) --runs $(E1_RUNS) \
+		--levels $(E1_LEVELS) --single $(E1_SINGLE) --wait-zero $(WAIT_ZERO) \
+		$(if $(E1_KILL),--kill $(E1_KILL) --digest-cmd "$(LAKE_WRAP) uv run python \
+		infra/measure/digests.py --generation 0 --runs $(E1_RUNS)") \
+		--results $(M13_REPORT)/results.csv
+
+aws-e1:
+	$(MAKE) e1 KUBE_CONTEXT=$(EKS_CONTEXT) WAIT_ZERO=1800
