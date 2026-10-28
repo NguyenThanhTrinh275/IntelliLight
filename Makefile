@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream e1 aws-e1 final-test
+	m11-live m12-stream e1 aws-e1 final-test e3
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -242,3 +242,14 @@ final-test:
 		-p generation=$(G) -p map=$(MAP) --summary $(M13_REPORT)/final_test/workflow.json
 	$(LAKE_WRAP) uv run python infra/measure/fetch.py reports/final_test/generation=$(G) \
 		$(M13_REPORT)/final_test
+
+# E3 (D-050): etl of generation E3_G with 8, 4, 2, 1 executors on 10, 50, 100 % of its runs,
+# written under bench/e3/ (gold never changes)
+E3_G ?= 0
+E3_EXECUTORS ?= 1 2 4 8
+E3_SHARES ?= 0.1 0.5 1
+E3_REPEATS ?= 1
+e3:
+	uv run python infra/measure/e3.py --context $(KUBE_CONTEXT) --generation $(E3_G) \
+		--executors $(E3_EXECUTORS) --shares $(E3_SHARES) --repeats $(E3_REPEATS) \
+		--results $(M13_REPORT)/results.csv
