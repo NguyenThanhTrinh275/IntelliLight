@@ -274,8 +274,9 @@ e2:
 E2_REPLICAS_1000 ?=
 COST_FROM ?=
 COST_TO ?=
+E6_METRICS ?= reports/sessions/*/metrics.json
 e6:
-	uv run python infra/measure/e6.py --metrics reports/sessions/*/metrics.json \
+	uv run python infra/measure/e6.py --metrics $(E6_METRICS) \
 		--generations $(wildcard $(M13_REPORT)/g*.json) --results $(M13_REPORT)/results.csv \
 		$(if $(E2_REPLICAS_1000),--replicas-1000 $(E2_REPLICAS_1000)) \
 		$(if $(COST_FROM),--cost-explorer $(COST_FROM) $(COST_TO))

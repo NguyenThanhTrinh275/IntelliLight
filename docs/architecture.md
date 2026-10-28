@@ -751,7 +751,7 @@ Mười thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; b
 | --- | --- | --- | --- | --- |
 | E1 | Bắt buộc | Mở rộng (cloud) | Số worker song song 1, 2, 4, 8, 16, 32; 64 run, node bật sẵn | Run mỗi giờ, speedup S(n) = T(1) / T(n), hiệu suất S(n) / n |
 | E2 | Bắt buộc | Hiệu năng phục vụ | k6 giả lập 100 đến 5000 đèn, mỗi đèn 1 request mỗi 5 giây, state thật lấy từ `transitions`; có và không có HPA; Policy Service trên pool `serving` | p50, p95, p99, tỷ lệ lỗi; số đèn một bản sao phục vụ khi p95 dưới 50 ms; số bản sao cho 1000 đèn |
-| E3 | Bắt buộc | Mở rộng (big data) | Spark 1, 2, 4, 8 executor × dữ liệu 10%, 50%, 100% (cắt theo run); DuckDB trên một pod 8 vCPU | Thời gian job, speedup, ngưỡng cỡ dữ liệu mà Spark thắng |
+| E3 | Bắt buộc | Mở rộng (big data) | Spark 1, 2, 4, 8 executor × dữ liệu 10%, 50%, 100% (cắt theo run); bỏ so sánh DuckDB (D-050) | Thời gian job, speedup theo số executor ở từng cỡ dữ liệu |
 | E4 | Bắt buộc | Co giãn tự động | Pool `batch` từ 0 node, submit bước thu thập 64 run | Thời gian đến khi mọi pod chạy; thời gian về lại 0 node |
 | E5 | Bắt buộc | Chịu lỗi | (a) Tắt Policy Service 2 phút khi live, k ≤ 4; (b) xóa một node Spot giữa bước thu thập; (c) xóa executor streaming | (a) số đèn FALLBACK, thời gian hồi phục; (b) thời gian tăng thêm, đúng 64 run có `_SUCCESS`, dữ liệu chạy lại giống hệt lần đầu (D-027); (c) không mất, không trùng cửa sổ |
 | E6 | Bắt buộc | Chi phí | Spot hoặc on-demand; số worker | Chi phí từng bước và cả thế hệ, mỗi 1000 run, một tháng phục vụ 1000 đèn; đối chiếu hóa đơn |
@@ -767,7 +767,7 @@ Mười thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; b
 3. Lặp 3 lần, báo trung vị kèm min và max.
 4. Bỏ lần chạy đầu (kéo image, khởi động JVM).
 5. Chạy k6 trong cụm, trên node `batch`, để mạng từ Việt Nam không che độ trễ thật.
-6. Ghi mọi kết quả vào `reports/results.csv`: mã thí nghiệm, tham số, lần lặp, kết quả, image tag, thời điểm.
+6. Ghi mọi kết quả vào một CSV: mã thí nghiệm, tham số, lần lặp, kết quả, image tag, thời điểm. Từ mốc 13 các lệnh đo chạy từ máy và ghi thẳng vào `experiments/m13_aws/<map>/results.csv` trong repo (D-050).
 
 ### Nguồn số liệu
 
@@ -884,23 +884,27 @@ Khi dùng Claude Code: mỗi phiên làm đúng một mốc, dán mục liên qu
 
 Đã xong trước mốc 13 (27/10): cổng thăng cấp D-048, web công khai D-049, các lệnh `aws-up`, `aws-gen`, `aws-down` (xuất số liệu Prometheus, kiểm tài nguyên sót) từ mốc 10.
 
-**Phần 1, trên laptop và kind, không tốn tiền (khoảng 1–2 ngày):**
+**Phần 1, công cụ đo: xong 28/10** (code trong `infra/measure/`, `experiments/plots.py`, có test):
 
-| Việc | Thí nghiệm | Ghi chú |
+| Lệnh | Thí nghiệm | Cách đo |
 | --- | --- | --- |
-| Lệnh chạy bước thu thập 64 run với số worker song song 1, 2, 4, 8, 16, 32, lặp 3 lần, ghi `reports/results.csv` | E1 | Dùng lại WorkflowTemplate `generation` hoặc Job thu thập với `parallelism` đổi được |
-| Script k6 trong cụm: 100 → 5.000 đèn, mỗi đèn 1 request mỗi 5 giây, state thật từ `transitions`; có và không có HPA | E2 | k6 là công cụ mới (image `grafana/k6`, chạy trên node `batch`): cần duyệt |
-| Lệnh chạy `etl` với 1, 2, 4, 8 executor × 10 %, 50 %, 100 % dữ liệu (cắt theo run) | E3 | So với DuckDB chỉ làm nếu được duyệt thư viện `duckdb`; không thì bỏ phần này |
-| Đo thời gian từ lúc gửi 64 run đến khi mọi pod chạy và đến khi pool `batch` về 0 node, từ số liệu Prometheus đã xuất | E4 | Phần lớn đã có trong `make export-metrics` |
-| Xóa một node Spot giữa bước thu thập; kiểm đủ 64 `_SUCCESS` và dữ liệu chạy lại giống hệt (D-027) | E5b | |
-| Chi phí từ node-giờ × đơn giá theo bước và thế hệ; đối chiếu Cost Explorer theo tag `project` | E6 | Mở rộng `make aws-report` |
-| Lệnh chạy tập kiểm tra cuối (seed 2001–2008) với model hiện tại và native, đúng một lần sau thế hệ cuối | E8 | Dải seed đã dành sẵn trong `manifest` |
-| Script vẽ biểu đồ cho mỗi thí nghiệm từ `reports/results.csv` và báo cáo các mốc, lưu trong `experiments/` | Tất cả | matplotlib chưa có trong workspace (kiểm 27/10): cần duyệt |
-| Tùy chọn: dashboard Grafana "IntelliLight" (node theo pool, pod theo bước, p95 và CLOUD/FALLBACK của Policy Service) dạng ConfigMap trong chart | Demo | `kube-prometheus-stack` đã có trên EKS |
+| `make e1` / `make aws-e1` | E1, E4, E5b | Lấy Job thu thập của WorkflowTemplate `generation` trong cụm, chỉ đổi `parallelism`, chạy lại 64 run đã lập lịch của thế hệ 0 với 32 → 1 worker (mức 1 và 2 chạy một lần, còn lại 3 lần). Chạy lại ghi đúng thư mục cũ với dữ liệu giống hệt (bất biến 8, D-027), nên lake không đổi. Lần đầu từ pool `batch` 0 node là E4; một lần thêm ở mức 16 tắt máy EC2 của một node đang chạy worker (E5b) và so ETag của 4 bảng bronze trước và sau (`run_meta` khác vì giờ chạy) |
+| `make e2` | E2 | k6 (`grafana/k6:1.3.0`, ghim digest) là Job trên pool `batch`: N đèn, mỗi đèn 1 request mỗi 5 giây (tốc độ đến cố định N / 5 mỗi giây), state thật lấy mẫu từ `gold/transitions` kèm chữ ký của model đang phục vụ; HPA ghim 1 bản sao (`off`) rồi trả lại 1–8 (`on`) |
+| `make e3` | E3 | SparkApplication `etl` của WorkflowTemplate với 8 → 1 executor và `--bench-share` 0,1 / 0,5 / 1: phần đầu các run thu thập, ghi vào `bench/e3/` nên `gold/` không đổi; lần đầu để làm nóng, không tính |
+| `make final-test G=<g>` | E8 | WorkflowTemplate `final-test` (dùng lại template `plan`, `simulate`, `spark` của `generation`, chung mutex): model hiện tại và native trên seed 2001–2008 × 3 mức, rồi job Spark `final-test` so như kỳ thi, ghi `reports/final_test/generation=<g>/` và tải về |
+| `make e6` | E6 | Node-giờ mỗi pool từ chuỗi Prometheus đã xuất × `infra/measure/prices.json`, cộng control plane: theo buổi, theo thế hệ (trong khoảng của workflow, và mỗi 1000 run), và phục vụ 1000 đèn một tháng từ số bản sao E2 cần; `COST_FROM`/`COST_TO` đọc Cost Explorer theo tag `project` (phải bật tag này một lần trong Billing) |
+| `make plots` | Tất cả | Một PNG mỗi thí nghiệm có dữ liệu và `summary.md` có câu kết luận kèm con số |
+| `make grafana` | Demo | Dashboard "IntelliLight" (ConfigMap trong chart; Grafana tìm ở mọi namespace): node theo pool, pod theo bước, pod chờ, p50/p95/p99 và nguồn câu trả lời của Policy Service, bản sao |
 
-**Phần 2, trên EKS (tốn tiền, hỏi trước từng buổi):** ba buổi ở mục Ba buổi đo.
+**Phần 1b, chạy thử trên kind (miễn phí, trước buổi 1):** `make local-up`, `make gen G=0` với `COLLECT_RUNS=12`, `make gen G=1`; rồi `make e1 E1_RUNS=12 E1_LEVELS='4 2 1' E1_KILL=2 LAKE_WRAP=infra/local/with-lake.sh M13_REPORT=experiments/m13_kind/dbp`, `make e3 E3_EXECUTORS='1 2' M13_REPORT=...`, `make e2 E2_HPA=off E2_LEVELS='100 500' E2_VERSION=v1 LAKE_WRAP=infra/local/with-lake.sh M13_REPORT=...`, `make final-test G=1 LAKE_WRAP=infra/local/with-lake.sh M13_REPORT=...` (cần một model đã thăng cấp), `make plots M13_REPORT=...`. Tạm dừng Live (`kubectl -n serving scale deployment/live-simulator --replicas=0`) để đỡ RAM.
 
-**Phần 3:** báo cáo `experiments/m13_*/`, cập nhật D-050 với kết quả, PR vào `dev`.
+**Phần 2, trên EKS (tốn tiền, hỏi trước từng buổi), với `AWS_REPORT=experiments/m13_aws/dbp`:**
+
+- Buổi 1: `make images-push`, `make aws-up WEB_PUBLIC=1`, `make aws-gen G=0 AWS_COLLECT_RUNS=64`, `make aws-e1` (khoảng 1,5 giờ), `make aws-gen G=1`, `make aws-down`.
+- Buổi 2: `make aws-up`, `make aws-gen G=2` … `G=5`, `make final-test G=5 KUBE_CONTEXT=intellilight-eks`, `make e3 KUBE_CONTEXT=intellilight-eks`, `make e2 KUBE_CONTEXT=intellilight-eks E2_G=4` nếu còn giờ, chụp `make grafana`, tải `gold/generation_summary` bằng `infra/aws/with-lake.sh uv run python infra/measure/fetch.py gold/generation_summary experiments/m13_aws/dbp/generation_summary`, `make aws-down`.
+- Buổi 3 (nếu cần): E2 và đo bù.
+
+**Phần 3:** `make e6` (sau một ngày, thêm `COST_FROM`/`COST_TO`), `make plots`, báo cáo `experiments/m13_aws/dbp/`, cập nhật D-050 với kết quả, PR vào `dev`.
 
 **Xong khi:** mỗi thí nghiệm bắt buộc (E1–E6, E8) có một biểu đồ và một câu kết luận có con số; có ít nhất một model được thăng cấp trên EKS và Live phục vụ bằng nó; có kết quả tập kiểm tra cuối; `make aws-leftovers` sạch sau buổi cuối.
 
@@ -965,7 +969,6 @@ Các quyết định dưới đây còn mở; mọi quyết định khác trong 
 
 | Quyết định | Quyết bằng gì | Ai | Khi nào |
 | --- | --- | --- | --- |
-| Công cụ đo mới: k6 (E2), `matplotlib` (biểu đồ) và `duckdb` (E3) | k6 cần cho E2 bắt buộc, chạy bằng image trong cụm; matplotlib để vẽ biểu đồ; DuckDB chỉ để so với Spark, bỏ được (D-050) | Người phụ trách | Đầu mốc 13 |
 | Bộ phân tích HTTP của Policy Service | Mỗi request tốn khoảng 1,5 ms phía máy chủ, phần lớn là `h11` thuần Python của uvicorn; đợt 48 request của Live chậm nhất 185 ms trên laptop, sát hạn 200 ms (D-043). Nếu E2 cho thấy một bản sao phục vụ ít đèn hơn mục tiêu, cân nhắc `uvicorn[standard]` (`httptools`, `uvloop`; phải duyệt thư viện) trước khi tăng bản sao | Người 6 | Mốc 10 (E2) |
 
-Đóng trước mốc 13: không làm vòng loại, mỗi thế hệ một ứng viên (D-050). Đóng trước mốc 13: ngưỡng điều kiện 4 nới thành ô xấu khi vượt cả 1,2 lần lẫn 5 giây so với native, tối đa 10 % số ô được chấm (D-048). Đóng ở mốc 11: log Live của phiên bản ghim vào `transitions` như mọi log Live, có `source` và `model_version` để lọc (D-046). Đóng ở mốc 10: s3a lấy quyền từ EKS Pod Identity với `aws-java-sdk-bundle` 1.12.797 (D-045). Đóng trước mốc 10: không bật mô hình làn con cho xe máy và giữ hồ sơ nhu cầu tự dựng (D-044). Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).
+Đóng trước mốc 13: không làm vòng loại, mỗi thế hệ một ứng viên; duyệt k6 và matplotlib, bỏ DuckDB (D-050). Đóng trước mốc 13: ngưỡng điều kiện 4 nới thành ô xấu khi vượt cả 1,2 lần lẫn 5 giây so với native, tối đa 10 % số ô được chấm (D-048). Đóng ở mốc 11: log Live của phiên bản ghim vào `transitions` như mọi log Live, có `source` và `model_version` để lọc (D-046). Đóng ở mốc 10: s3a lấy quyền từ EKS Pod Identity với `aws-java-sdk-bundle` 1.12.797 (D-045). Đóng trước mốc 10: không bật mô hình làn con cho xe máy và giữ hồ sơ nhu cầu tự dựng (D-044). Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).

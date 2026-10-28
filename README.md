@@ -221,6 +221,20 @@ make m12-stream            # khoảng 25 phút: bật Kafka và Spark Streaming,
 
 Lệnh bật `streaming.enabled` trên chart (Kafka một node, 3 topic, SparkApplication `streaming`, WorkflowTemplate `replay`). Trên màn Live, tab "Ùn tắc (streaming)" tô màu bản đồ theo mức ùn tắc của phút vừa chốt, chọn nguồn Live hoặc vùng phát lại; mỗi cảnh báo kẹt cứng tự tạo ghi đè 10 phút mô phỏng cho đúng đèn của nó.
 
+## Đo đạc trên cloud (mốc 13)
+
+Công cụ đo nằm trong `infra/measure/` và `experiments/plots.py`; mọi kết quả ghi vào `experiments/m13_aws/<map>/results.csv`. Kịch bản lệnh của từng buổi EKS (tốn tiền, hỏi trước) và lần chạy thử trên kind ở `docs/architecture.md`, mục **Việc của mốc 13** (D-050).
+
+```bash
+make aws-e1                # E1, E4, E5b: 64 run thu thập với 32 → 1 worker, xóa một node giữa chừng
+make e2 KUBE_CONTEXT=intellilight-eks          # E2: k6 100 → 5.000 đèn, HPA tắt rồi bật
+make e3 KUBE_CONTEXT=intellilight-eks          # E3: Spark etl 8 → 1 executor × 10/50/100 % dữ liệu
+make final-test G=5 KUBE_CONTEXT=intellilight-eks   # E8: tập kiểm tra cuối, một lần
+make e6                    # E6: chi phí từ node-giờ (COST_FROM/COST_TO thêm Cost Explorer)
+make plots                 # biểu đồ PNG và summary.md
+make grafana               # dashboard IntelliLight của cụm EKS ở http://localhost:3000
+```
+
 ## Chạy trên AWS (mốc 10)
 
 **Tốn tiền từ `make aws-up` đến khi `make aws-down` xong** (khoảng $0,43 mỗi giờ cụm, cộng máy Spot). Đăng nhập trước bằng `aws login` trong terminal.
