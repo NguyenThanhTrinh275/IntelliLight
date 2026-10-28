@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream e1 aws-e1 final-test e3
+	m11-live m12-stream e1 aws-e1 final-test e3 e2
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -253,3 +253,17 @@ e3:
 	uv run python infra/measure/e3.py --context $(KUBE_CONTEXT) --generation $(E3_G) \
 		--executors $(E3_EXECUTORS) --shares $(E3_SHARES) --repeats $(E3_REPEATS) \
 		--results $(M13_REPORT)/results.csv
+
+# E2 (D-050): k6 on the batch pool, 100 ... 5000 lights against the Policy Service, its HPA
+# pinned to one replica (off) then free (on); states from the lessons of generation E2_G.
+# On kind: make e2 E2_HPA=off E2_LEVELS='100 500' E2_VERSION=v1 LAKE_WRAP=infra/local/with-lake.sh
+E2_G ?= 1
+E2_VERSION ?=
+E2_LEVELS ?= 100 500 1000 2000 5000
+E2_HPA ?= off on
+E2_DURATION ?= 120
+e2:
+	uv run python infra/measure/e2.py --context $(KUBE_CONTEXT) --levels $(E2_LEVELS) \
+		--hpa $(E2_HPA) --duration $(E2_DURATION) --results $(M13_REPORT)/results.csv \
+		--states-cmd "$(LAKE_WRAP) uv run python infra/measure/e2_states.py \
+		--generation $(E2_G) $(if $(E2_VERSION),--version $(E2_VERSION))"
