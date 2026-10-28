@@ -501,3 +501,27 @@ def test_streaming_objects(kind: list[dict]) -> None:
     assert _env_values(live)["KAFKA_BOOTSTRAP"] == bootstrap
     text = yaml.safe_dump_all(docs)
     assert "AWS_SECRET_ACCESS_KEY: " not in text and "password: " not in text.lower()
+
+
+def test_grafana_dashboard_is_loaded_by_the_sidecar(kind: list[dict]) -> None:
+    """D-050: kube-prometheus-stack's Grafana loads ConfigMaps labelled grafana_dashboard from
+    every namespace (platform stack); the queries use the metrics that exist: the Policy Service
+    histogram and counters, kube-state-metrics with the pool and step labels."""
+    import json
+
+    cm = _find(kind, "ConfigMap", "grafana-dashboard-intellilight")
+    assert cm["metadata"]["labels"]["grafana_dashboard"] == "1"
+    dashboard = json.loads(cm["data"]["intellilight.json"])
+    assert dashboard["title"] == "IntelliLight" and dashboard["uid"] == "intellilight"
+    exprs = " ".join(t["expr"] for p in dashboard["panels"] for t in p["targets"])
+    for metric in (
+        "label_intellilight_io_pool",
+        "label_step",
+        "act_latency_seconds_bucket",
+        "act_responses_total",
+        "act_errors_total",
+        "kube_pod_status_phase",
+    ):
+        assert metric in exprs, metric
+    assert all(p["datasource"] == {"type": "prometheus", "uid": "${datasource}"}
+               for p in dashboard["panels"])  # fmt: skip

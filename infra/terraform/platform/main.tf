@@ -186,6 +186,8 @@ resource "helm_release" "kube_prometheus_stack" {
     grafana = {
       nodeSelector = local.on_system
       persistence  = { enabled = false }
+      # the chart's dashboard ConfigMap lives in platform (D-050)
+      sidecar = { dashboards = { searchNamespace = "ALL" } }
     }
     kube-state-metrics = {
       nodeSelector = local.on_system

@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream e1 aws-e1 final-test e3 e2 e6 plots
+	m11-live m12-stream e1 aws-e1 final-test e3 e2 e6 plots grafana grafana-password
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -289,3 +289,12 @@ plots:
 		$(M13_REPORT)/generation_summary) \
 		$(if $(wildcard $(M13_REPORT)/final_test/final_test.json),--final-test \
 		$(M13_REPORT)/final_test/final_test.json)
+
+# Grafana of the EKS cluster with the IntelliLight dashboard (D-050), through a port-forward
+grafana:
+	@echo "Grafana on http://localhost:3000, dashboard IntelliLight (user admin, make grafana-password)"
+	kubectl --context $(EKS_CONTEXT) -n observability port-forward svc/kube-prometheus-stack-grafana 3000:80
+
+grafana-password:
+	@kubectl --context $(EKS_CONTEXT) -n observability get secret kube-prometheus-stack-grafana \
+		-o jsonpath='{.data.admin-password}' | base64 -d; echo

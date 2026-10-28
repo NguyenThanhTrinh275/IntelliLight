@@ -1,0 +1,17 @@
+{{- /*
+Grafana dashboard "IntelliLight" for the demo (D-050): nodes per pool, pods per generation step,
+pending pods, Policy Service latency, answers by source, refusals and replicas. The Grafana of
+kube-prometheus-stack (EKS, platform stack) loads every ConfigMap labelled grafana_dashboard; on
+kind nothing reads it. The JSON lives in dashboards/ so it can be edited in Grafana and saved back.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-intellilight
+  namespace: {{ .Values.namespaces.platform }}
+  labels:
+    {{- include "intellilight.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  intellilight.json: |-
+{{ .Files.Get "dashboards/intellilight.json" | indent 4 }}
