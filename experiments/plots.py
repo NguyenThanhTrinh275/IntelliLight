@@ -15,6 +15,7 @@ import argparse
 import csv
 import io
 import json
+import math
 import statistics
 import sys
 from collections import defaultdict
@@ -194,16 +195,20 @@ def generation_curve(directory: Path) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: r["generation"])
 
 
+def curve_points(curve: list[dict[str, Any]]) -> list[tuple[int, float, float, float]]:
+    """(generation, change vs native, CI low, CI high) in percent; the interval is stored in d."""
+    return [(r["generation"], 100 * r["vs_native_pct_change"],
+             100 * math.expm1(r["vs_native_ci_low"]), 100 * math.expm1(r["vs_native_ci_high"]))
+            for r in curve if r.get("vs_native_pct_change") is not None]  # fmt: skip
+
+
 def chart_e8(curve: list[dict[str, Any]], path: Path) -> Path | None:
-    points = [r for r in curve if r.get("vs_native_pct_change") is not None]
+    points = curve_points(curve)
     if not points:
         return None
     fig, ax = _axes("E8: model hiện tại so với native", "Thế hệ",
                     "Thời gian chờ so với native (%)")  # fmt: skip
-    xs = [r["generation"] for r in points]
-    ys = [100 * r["vs_native_pct_change"] for r in points]
-    low = [100 * r["vs_native_ci_low"] for r in points]
-    high = [100 * r["vs_native_ci_high"] for r in points]
+    xs, ys, low, high = (list(column) for column in zip(*points, strict=True))
     ax.fill_between(xs, low, high, color=SERIES[0], alpha=0.15, linewidth=0)
     ax.axhline(0, color=AXIS, linewidth=1)
     _line(ax, xs, ys, 0, "model hiện tại")

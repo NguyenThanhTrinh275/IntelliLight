@@ -67,3 +67,18 @@ def test_render_all_writes_one_chart_per_experiment_and_a_summary(tmp_path: Path
     assert {p.name for p in written} == {"e1.png", "e2.png", "e3.png", "summary.md"}
     summary = (out / "summary.md").read_text()
     assert "S(32) = 15.0" in summary and "p95" in summary and "64/64" in summary
+
+
+def test_learning_curve_turns_log_ratios_into_percent() -> None:
+    """generation_summary keeps the interval in d = ln(W / W_native) (D-023): the band is
+    exp(d) - 1, as pct_change is."""
+    import math
+
+    from plots import curve_points
+
+    curve = [{"generation": 2, "vs_native_pct_change": math.expm1(-0.13),
+              "vs_native_ci_low": -0.17, "vs_native_ci_high": -0.08},
+             {"generation": 1, "vs_native_pct_change": None}]  # fmt: skip
+    ((x, pct, low, high),) = curve_points(curve)
+    assert x == 2 and pct == pytest.approx(100 * math.expm1(-0.13))
+    assert (low, high) == pytest.approx((100 * math.expm1(-0.17), 100 * math.expm1(-0.08)))
