@@ -54,3 +54,11 @@ def test_every_stack_tags_its_resources() -> None:
         assert 'project = "intellilight"' in text, stack
     for stack in ("cluster", "platform"):
         assert "cluster = var." in (HERE / stack / "main.tf").read_text(), stack
+
+
+def test_node_instances_carry_the_project_tag() -> None:
+    """Managed node groups do not tag their instances; the ASG must propagate project, or
+    Cost Explorer misses the EC2 bill of every session (E6, D-050)."""
+    text = (HERE / "cluster" / "main.tf").read_text()
+    block = text[text.index('resource "aws_autoscaling_group_tag" "project"') :]
+    assert "propagate_at_launch = true" in block.split("\n}\n")[0]

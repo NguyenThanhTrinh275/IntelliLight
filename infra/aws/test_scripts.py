@@ -39,3 +39,11 @@ def test_public_web_is_opt_in_and_never_open_to_all() -> None:
     assert "WEB_PUBLIC=${WEB_PUBLIC:-0}" in text
     assert "web.public.enabled=true" in text and "web.public.sourceRanges=" in text
     assert "checkip.amazonaws.com" in text and "0.0.0.0/0" not in text
+
+
+def test_nodes_running_before_the_asg_tag_get_the_project_tag() -> None:
+    """The system pool starts with the cluster, before its ASG propagates project (E6)."""
+    text = (HERE / "up.sh").read_text()
+    tag = text.index("Key=project,Value=intellilight")
+    assert text.index('tf.sh" cluster apply') < tag < text.index('tf.sh" platform apply')
+    assert "tag:eks:cluster-name,Values=$CLUSTER" in text
