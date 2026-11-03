@@ -61,6 +61,14 @@ def compare(d: np.ndarray, strata: np.ndarray, config: CoreConfig = CONFIG) -> C
     return Comparison(n_pairs=len(d), mean_d=float(np.mean(d)), ci_low=low, ci_high=high)
 
 
+def wait_condition(comparison: Comparison) -> bool:
+    """Condition 1 (relaxed by D-051): the mean d of candidate against current is below 0.
+
+    The 95 % interval is still reported; its upper bound no longer has to be below 0.
+    """
+    return bool(comparison.mean_d < 0)
+
+
 def arrival_condition(
     candidate: float, current: float, config: CoreConfig = CONFIG
 ) -> tuple[bool, float]:

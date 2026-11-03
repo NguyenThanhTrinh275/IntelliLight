@@ -67,6 +67,7 @@ from .stats import (
     log_ratio,
     node_condition,
     teleport_condition,
+    wait_condition,
 )
 
 EXAM_STAGES = (Stage.EVAL,)
@@ -399,7 +400,8 @@ def promotion(
     current_runs = list(_by_scenario(kpi, "current").values())
     candidate_runs = list(_by_scenario(kpi, "candidate").values())
     current_version = next((r["model_version"] for r in kpi if r["role"] == "current"), None)
-    wait_ci_high = _compare_row(compares, "candidate", "current")["ci_high"]
+    wait = _compare_row(compares, "candidate", "current")
+    wait_ci_high = wait["ci_high"]
     arrival_ok, drop_pp = arrival_condition(
         float(np.mean([r["arrival_rate"] for r in candidate_runs])),
         float(np.mean([r["arrival_rate"] for r in current_runs])), config)  # fmt: skip
@@ -412,7 +414,9 @@ def promotion(
         for role in ("candidate", "native")
     }  # fmt: skip
     node_ok, n_bad, _ = node_condition(cells["candidate"], cells["native"], config)
-    oks = {"wait_ok": bool(wait_ci_high < 0), "arrival_ok": arrival_ok,
+    wait_ok = wait_condition(Comparison(wait["n_pairs"], wait["mean_d"], wait["ci_low"],
+                                        wait_ci_high))  # fmt: skip
+    oks = {"wait_ok": wait_ok, "arrival_ok": arrival_ok,
            "teleport_ok": teleport_ok, "node_ok": node_ok}  # fmt: skip
     return {
         "generation": generation, "candidate_version": candidate_version(generation),

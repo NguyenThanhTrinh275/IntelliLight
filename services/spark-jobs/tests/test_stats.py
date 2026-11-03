@@ -10,12 +10,14 @@ import pytest
 
 from intellilight_core.config import CONFIG, CoreConfig
 from intellilight_spark_jobs.stats import (
+    Comparison,
     arrival_condition,
     compare,
     log_ratio,
     node_condition,
     stratified_bootstrap,
     teleport_condition,
+    wait_condition,
 )
 
 
@@ -64,6 +66,14 @@ def test_wait_condition_needs_the_upper_bound_below_zero() -> None:
     noise = np.random.default_rng(3).normal(0.0, 0.2, 24)
     mixed = compare(noise - noise.mean(), strata)  # mean exactly 0, spread within each level
     assert mixed.ci_low < 0 < mixed.ci_high
+
+
+def test_wait_condition_needs_the_mean_below_zero() -> None:
+    """D-051: v1 of EKS session 1 (mean d -0.025, upper bound +0.019) now passes."""
+    v1 = Comparison(n_pairs=24, mean_d=-0.0247, ci_low=-0.0761, ci_high=0.0186)
+    assert wait_condition(v1)
+    assert not wait_condition(Comparison(n_pairs=24, mean_d=0.0, ci_low=-0.1, ci_high=0.1))
+    assert not wait_condition(Comparison(n_pairs=24, mean_d=0.02, ci_low=-0.03, ci_high=0.07))
 
 
 @pytest.mark.parametrize(
