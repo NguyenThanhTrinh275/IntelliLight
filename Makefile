@@ -198,6 +198,17 @@ ui-password:
 	@kubectl --context $(KUBE_CONTEXT) -n platform get secret backend-credentials \
 		-o jsonpath='{.data.password}' | base64 -d; echo
 
+# The web alone at http://localhost:5173 (or the next free port Vite prints) over a Backend of
+# made-up data (password dev): no cluster, no Postgres; edits under services/web/src show at once.
+# Needs static/<map>/ in the lake (make map-static).
+UI_DEV_BACKEND_PORT ?= 8090
+.PHONY: ui-dev
+ui-dev:
+	@test -d services/web/node_modules || (cd services/web && npm ci)
+	@trap 'kill 0' INT TERM EXIT; \
+		uv run python -m intellilight_backend serve-demo --port $(UI_DEV_BACKEND_PORT) & \
+		cd services/web && BACKEND_URL=http://127.0.0.1:$(UI_DEV_BACKEND_PORT) npm run dev
+
 # Milestone 11: experiment E8b on this machine, in data-e8b/ (D-032, D-046); about 3 hours.
 # FROM=<1..6> goes on from a step after an interruption.
 e8b:
