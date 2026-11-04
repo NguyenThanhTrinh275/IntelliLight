@@ -65,6 +65,7 @@ def run_app(kube: Kube, namespace: str, app: dict, poll_s: float) -> tuple[dict,
     log = kube.run("-n", namespace, "logs", driver) if driver else ""
     kube.run("-n", namespace, "delete", "sparkapplication", name, "--wait=false")
     if state != "COMPLETED":
+        print("\n".join(log.splitlines()[-60:]), file=sys.stderr)  # the driver is gone after delete
         raise RuntimeError(f"{name} ended {state}: {status.get('applicationState')}")
     return status, bench_line(log)
 

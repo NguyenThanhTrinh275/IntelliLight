@@ -534,3 +534,4 @@ def test_the_spark_role_writes_where_its_jobs_write() -> None:
     line = next(s for s in text.splitlines() if s.strip().startswith("spark "))
     for prefix in ("silver/", "gold/", "checkpoints/", "reports/final_test/", "bench/"):
         assert f'"{prefix}"' in line.split("write")[1], prefix
+    assert '"bench/"' in line.split("write")[0], "the s3a committer reads back what it writes"
