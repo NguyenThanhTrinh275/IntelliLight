@@ -525,3 +525,12 @@ def test_grafana_dashboard_is_loaded_by_the_sidecar(kind: list[dict]) -> None:
         assert metric in exprs, metric
     assert all(p["datasource"] == {"type": "prometheus", "uid": "${datasource}"}
                for p in dashboard["panels"])  # fmt: skip
+
+
+def test_the_spark_role_writes_where_its_jobs_write() -> None:
+    """final-test writes reports/final_test/ and etl --bench-share writes bench/ (E3, E8): kind
+    has no IAM, so only this test catches a missing prefix before an EKS session."""
+    text = TERRAFORM_CLUSTER.read_text()
+    line = next(s for s in text.splitlines() if s.strip().startswith("spark "))
+    for prefix in ("silver/", "gold/", "checkpoints/", "reports/final_test/", "bench/"):
+        assert f'"{prefix}"' in line.split("write")[1], prefix

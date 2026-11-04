@@ -338,7 +338,7 @@ locals {
   workloads = {
     workflow           = { namespace = "jobs", read = local.read_all, write = ["static/", "scenarios/", "runs/"] }
     sim-worker         = { namespace = "jobs", read = local.read_all, write = ["bronze/"] }
-    spark              = { namespace = "jobs", read = local.read_all, write = ["silver/", "gold/", "checkpoints/"] }
+    spark              = { namespace = "jobs", read = local.read_all, write = ["silver/", "gold/", "checkpoints/", "reports/final_test/", "bench/"] }
     trainer            = { namespace = "jobs", read = local.read_all, write = ["models/"] }
     policy-service     = { namespace = "serving", read = ["models/"], write = [] }
     live-simulator     = { namespace = "serving", read = local.read_all, write = ["bronze/live/", "scenarios/"] }
