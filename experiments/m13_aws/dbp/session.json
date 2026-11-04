@@ -1,21 +1,21 @@
 {
   "window": {
-    "start": "2026-10-28T14:54:25.525000+07:00",
-    "end": "2026-10-28T10:50:12+00:00",
+    "start": "2026-11-04T11:33:15.041000+07:00",
+    "end": "2026-11-04T09:02:49+00:00",
     "step_s": 15
   },
   "pools": {
     "system": {
       "max_nodes": 3,
-      "first_up": "2026-10-28T08:10:25.525000+00:00",
+      "first_up": "2026-11-04T04:52:15.041000+00:00",
       "back_to_zero": null,
-      "node_hours": 7.99375
+      "node_hours": 12.53125
     },
     "batch": {
       "max_nodes": 4,
-      "first_up": "2026-10-28T08:14:25.525000+00:00",
-      "back_to_zero": "2026-10-28T10:50:10.525000+00:00",
-      "node_hours": 4.508333333333334
+      "first_up": "2026-11-04T04:56:45.041000+00:00",
+      "back_to_zero": "2026-11-04T09:02:45.041000+00:00",
+      "node_hours": 5.4125
     },
     "serving": {
       "max_nodes": 0,
@@ -24,5 +24,5 @@
       "node_hours": 0.0
     }
   },
-  "lake_path": "reports/sessions/2026-10-28T07:54:25Z/metrics.json"
+  "lake_path": "reports/sessions/2026-11-04T04:33:15Z/metrics.json"
 }
