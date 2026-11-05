@@ -1,0 +1,167 @@
+[
+  {
+    "run_id": "g0-collect-000",
+    "scenario_id": "dbp-low-hcm-r1",
+    "policy": "native",
+    "sumo_args": [],
+    "sim_end_s": 4755,
+    "cooldown_s": 255,
+    "n_loaded": 1491,
+    "n_teleports": 0,
+    "wall_sim_s": 7.01,
+    "wall_total_s": 7.63,
+    "sim_speed": 678.0,
+    "rows": {
+      "signal_decision": 33966,
+      "lane_obs": 468843,
+      "probe": 188979,
+      "trip": 1491,
+      "run_meta": 1
+    },
+    "bytes": {
+      "signal_decision": 591824,
+      "lane_obs": 1119301,
+      "probe": 2960935,
+      "trip": 50504,
+      "run_meta": 5822
+    }
+  },
+  {
+    "run_id": "g0-collect-001",
+    "scenario_id": "dbp-mid-hcm-r1",
+    "policy": "native",
+    "sumo_args": [],
+    "sim_end_s": 4735,
+    "cooldown_s": 235,
+    "n_loaded": 2486,
+    "n_teleports": 0,
+    "wall_sim_s": 9.04,
+    "wall_total_s": 9.76,
+    "sim_speed": 523.6,
+    "rows": {
+      "signal_decision": 33924,
+      "lane_obs": 466871,
+      "probe": 350132,
+      "trip": 2486,
+      "run_meta": 1
+    },
+    "bytes": {
+      "signal_decision": 735144,
+      "lane_obs": 1522414,
+      "probe": 5009611,
+      "trip": 80329,
+      "run_meta": 5822
+    }
+  },
+  {
+    "run_id": "g0-collect-002",
+    "scenario_id": "dbp-high-hcm-r1",
+    "policy": "native",
+    "sumo_args": [],
+    "sim_end_s": 4945,
+    "cooldown_s": 445,
+    "n_loaded": 3481,
+    "n_teleports": 0,
+    "wall_sim_s": 13.53,
+    "wall_total_s": 14.46,
+    "sim_speed": 365.6,
+    "rows": {
+      "signal_decision": 35710,
+      "lane_obs": 487577,
+      "probe": 688962,
+      "trip": 3481,
+      "run_meta": 1
+    },
+    "bytes": {
+      "signal_decision": 900020,
+      "lane_obs": 1949243,
+      "probe": 8759070,
+      "trip": 114079,
+      "run_meta": 5833
+    }
+  },
+  {
+    "run_id": "g0-collect-003",
+    "scenario_id": "dbp-high-hcm-r2",
+    "policy": "native",
+    "sumo_args": [],
+    "sim_end_s": 5025,
+    "cooldown_s": 525,
+    "n_loaded": 3481,
+    "n_teleports": 2,
+    "wall_sim_s": 15.14,
+    "wall_total_s": 16.16,
+    "sim_speed": 332.0,
+    "rows": {
+      "signal_decision": 36327,
+      "lane_obs": 495465,
+      "probe": 833665,
+      "trip": 3481,
+      "run_meta": 1
+    },
+    "bytes": {
+      "signal_decision": 896331,
+      "lane_obs": 1960379,
+      "probe": 10011374,
+      "trip": 115916,
+      "run_meta": 5833
+    }
+  },
+  {
+    "run_id": "g0-collect-004",
+    "scenario_id": "dbp-high-hcm-r3",
+    "policy": "native",
+    "sumo_args": [],
+    "sim_end_s": 5100,
+    "cooldown_s": 600,
+    "n_loaded": 3481,
+    "n_teleports": 4,
+    "wall_sim_s": 15.55,
+    "wall_total_s": 16.61,
+    "sim_speed": 328.0,
+    "rows": {
+      "signal_decision": 36936,
+      "lane_obs": 502860,
+      "probe": 860007,
+      "trip": 3481,
+      "run_meta": 1
+    },
+    "bytes": {
+      "signal_decision": 914150,
+      "lane_obs": 1993304,
+      "probe": 10257126,
+      "trip": 116000,
+      "run_meta": 5833
+    }
+  },
+  {
+    "run_id": "g0-collect-005",
+    "scenario_id": "dbp-high-hcm-r1",
+    "policy": "native",
+    "sumo_args": [
+      "--lateral-resolution",
+      "0.8"
+    ],
+    "sim_end_s": 5050,
+    "cooldown_s": 550,
+    "n_loaded": 3481,
+    "n_teleports": 2,
+    "wall_sim_s": 22.03,
+    "wall_total_s": 23.02,
+    "sim_speed": 229.2,
+    "rows": {
+      "signal_decision": 36472,
+      "lane_obs": 497930,
+      "probe": 748651,
+      "trip": 3481,
+      "run_meta": 1
+    },
+    "bytes": {
+      "signal_decision": 910443,
+      "lane_obs": 1971184,
+      "probe": 9278005,
+      "trip": 114899,
+      "run_meta": 5833
+    }
+  }
+]

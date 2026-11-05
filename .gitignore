@@ -1,12 +1,37 @@
+# Python
 .venv/
 __pycache__/
-/outputs/
+*.py[cod]
 *.egg-info/
 build/
 dist/
-node_modules/
 .pytest_cache/
 .ruff_cache/
+
+# Local data lake (fsspec file://) and run outputs
+/data/
+/data-loop/
+/data-e8b/
+/outputs/
+
+# SUMO outputs written next to scenario files
+scenarios/**/tripinfos.xml
+scenarios/**/stats.xml
+scenarios/**/edgeData.xml
+
+# Terraform (state of the smoke stack stays local; real stacks use the bootstrap bucket)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Web
+node_modules/
+
+# Secrets
 .env
 .env.*
 !.env.example
+
+# Web build output
+services/web/dist/

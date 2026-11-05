@@ -1,0 +1,164 @@
+# Backend and Web (milestone 11, D-046; architecture: Thành phần). The Backend reads the web tables
+# and live_state in Postgres, the map in static/<map>/, the generation workflows in Argo, and
+# writes overrides; changes need the password of the Secret backend-credentials (D-031, invariant
+# 10). The Web is the React build on nginx, which passes /api and /ws to the Backend. Both run on
+# the system pool and are reached with kubectl port-forward; on EKS, web.public adds the load
+# balancer web-public, open only to web.public.sourceRanges.
+{{- $web := .Values.web }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/name: backend}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: backend}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+        {{- include "intellilight.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: backend
+      nodeSelector: {{- toYaml .Values.pools.system.nodeSelector | nindent 8 }}
+      {{- with .Values.pools.system.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: init-db
+          image: {{ include "intellilight.image" (list $ "backend") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [python, -m, intellilight_backend, init-db]
+          env: {{- include "intellilight.pgEnv" . | nindent 12 }}
+      containers:
+        - name: backend
+          image: {{ include "intellilight.image" (list $ "backend") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          command: [python, -m, intellilight_backend, serve, --port, "8080"]
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            {{- include "intellilight.lakeEnv" . | nindent 12 }}
+            {{- include "intellilight.pgEnv" . | nindent 12 }}
+            - {name: INTELLILIGHT_MAP, value: {{ .Values.live.map | quote }}}
+            - name: BACKEND_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $web.passwordSecret }}, key: password}}
+          readinessProbe:
+            httpGet: {path: /api/healthz, port: http}
+            periodSeconds: 5
+          resources: {{- toYaml $web.backendResources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  selector: {app.kubernetes.io/name: web}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+{{- if $web.public.enabled }}
+{{- if not $web.public.sourceRanges }}
+{{- fail "web.public.sourceRanges is required: the addresses that may open the web" }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-public
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  type: LoadBalancer
+  selector: {app.kubernetes.io/name: web}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+  loadBalancerSourceRanges: {{- toYaml $web.public.sourceRanges | nindent 4 }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: {{ .Values.namespaces.platform }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: web}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        {{- include "intellilight.labels" . | nindent 8 }}
+    spec:
+      nodeSelector: {{- toYaml .Values.pools.system.nodeSelector | nindent 8 }}
+      {{- with .Values.pools.system.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: web
+          image: {{ include "intellilight.image" (list $ "web") }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports:
+            - {name: http, containerPort: 8080}
+          resources: {{- toYaml $web.webResources | nindent 12 }}
+---
+# The Backend creates Workflows from the template `generation` in jobs and changes the replicas of
+# the Policy Service in serving, nothing else (architecture: Namespace và quyền)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backend
+  namespace: {{ .Values.namespaces.jobs }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflows]
+    verbs: [create, get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backend
+  namespace: {{ .Values.namespaces.jobs }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: backend}
+subjects:
+  - {kind: ServiceAccount, name: backend, namespace: {{ .Values.namespaces.platform }}}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: backend
+  namespace: {{ .Values.namespaces.serving }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    resourceNames: [policy-service]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: backend
+  namespace: {{ .Values.namespaces.serving }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: backend}
+subjects:
+  - {kind: ServiceAccount, name: backend, namespace: {{ .Values.namespaces.platform }}}

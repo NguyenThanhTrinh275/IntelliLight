@@ -1,0 +1,22 @@
+[project]
+name = "intellilight-core"
+version = "0.1.0"
+description = "Shared contracts for IntelliLight: bronze schema, features, reward, model I/O, storage"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fsspec>=2024.6",
+    "numpy>=2.0",
+    "pyarrow>=17.0",
+    "pydantic>=2.7",
+    "s3fs>=2024.6",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+intellilight_core = ["contracts/*.json"]

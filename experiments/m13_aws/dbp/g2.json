@@ -1,0 +1,113 @@
+{
+  "workflow": "generation-rwhrp",
+  "phase": "Succeeded",
+  "started": "2026-11-04T04:55:59Z",
+  "finished": "2026-11-04T05:12:39Z",
+  "seconds": 1000.0,
+  "message": null,
+  "steps": [
+    {
+      "step": "static(0)",
+      "template": "static",
+      "phase": "Succeeded",
+      "started": "2026-11-04T04:55:59Z",
+      "seconds": 63.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "train(0)",
+      "template": "train",
+      "phase": "Succeeded",
+      "started": "2026-11-04T04:57:13Z",
+      "seconds": 144.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "fqe(0)",
+      "template": "fqe",
+      "phase": "Succeeded",
+      "started": "2026-11-04T04:59:47Z",
+      "seconds": 105.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "plan-exam(0)",
+      "template": "plan",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:01:42Z",
+      "seconds": 7.0,
+      "outputs": {
+        "count": "48"
+      },
+      "message": null
+    },
+    {
+      "step": "exam",
+      "template": "simulate",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:01:52Z",
+      "seconds": 122.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "analytics",
+      "template": "spark",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:04:03Z",
+      "seconds": 218.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "promote(0)",
+      "template": "promote",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:07:50Z",
+      "seconds": 38.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "sync(0)",
+      "template": "sync",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:08:37Z",
+      "seconds": 10.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "plan-collect(0)",
+      "template": "plan",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:08:58Z",
+      "seconds": 30.0,
+      "outputs": {
+        "count": "16"
+      },
+      "message": null
+    },
+    {
+      "step": "collect",
+      "template": "simulate",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:09:38Z",
+      "seconds": 89.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "etl",
+      "template": "spark",
+      "phase": "Succeeded",
+      "started": "2026-11-04T05:11:16Z",
+      "seconds": 73.0,
+      "outputs": {},
+      "message": null
+    }
+  ]
+}

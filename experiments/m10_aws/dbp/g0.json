@@ -1,0 +1,48 @@
+{
+  "workflow": "generation-hgs4b",
+  "phase": "Succeeded",
+  "started": "2026-10-26T15:32:29Z",
+  "finished": "2026-10-26T15:38:27Z",
+  "seconds": 358.0,
+  "message": null,
+  "steps": [
+    {
+      "step": "static(0)",
+      "template": "static",
+      "phase": "Succeeded",
+      "started": "2026-10-26T15:32:29Z",
+      "seconds": 70.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "plan-collect(0)",
+      "template": "plan",
+      "phase": "Succeeded",
+      "started": "2026-10-26T15:33:56Z",
+      "seconds": 27.0,
+      "outputs": {
+        "count": "16"
+      },
+      "message": null
+    },
+    {
+      "step": "collect",
+      "template": "simulate",
+      "phase": "Succeeded",
+      "started": "2026-10-26T15:34:33Z",
+      "seconds": 93.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "etl",
+      "template": "spark",
+      "phase": "Succeeded",
+      "started": "2026-10-26T15:36:15Z",
+      "seconds": 123.0,
+      "outputs": {},
+      "message": null
+    }
+  ]
+}

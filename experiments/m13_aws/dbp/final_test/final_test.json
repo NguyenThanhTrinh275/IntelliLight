@@ -1,0 +1,114 @@
+{
+  "generation": 5,
+  "current": "v3",
+  "runs": 48,
+  "map": "dbp",
+  "compare": [
+    {
+      "demand": "all",
+      "n_pairs": 24,
+      "mean_d": -0.16844121334944848,
+      "ci_low": -0.1970045346899682,
+      "ci_high": -0.14181226029132868,
+      "pct_change": -0.1550190644421259
+    },
+    {
+      "demand": "low",
+      "n_pairs": 8,
+      "mean_d": 0.1545800681528259,
+      "ci_low": 0.12716597253082515,
+      "ci_high": 0.18388371561231448,
+      "pct_change": 0.1671677272802526
+    },
+    {
+      "demand": "mid",
+      "n_pairs": 8,
+      "mean_d": -0.0752849400239077,
+      "ci_low": -0.11393743349301963,
+      "ci_high": -0.04349890325620397,
+      "pct_change": -0.07252082726407276
+    },
+    {
+      "demand": "high",
+      "n_pairs": 8,
+      "mean_d": -0.5846187681772637,
+      "ci_low": -0.6553368831932261,
+      "ci_high": -0.5188803216565369,
+      "pct_change": -0.44268171121528216
+    }
+  ],
+  "kpi": [
+    {
+      "role": "v3",
+      "demand": "all",
+      "n_runs": 24,
+      "mean_wait_s": 51.01055916297029,
+      "mean_travel_time_s": 177.07908756460043,
+      "arrival_rate": 1.0,
+      "n_teleports": 2
+    },
+    {
+      "role": "v3",
+      "demand": "low",
+      "n_runs": 8,
+      "mean_wait_s": 40.40005895100491,
+      "mean_travel_time_s": 158.5458715106009,
+      "arrival_rate": 1.0,
+      "n_teleports": 0
+    },
+    {
+      "role": "v3",
+      "demand": "mid",
+      "n_runs": 8,
+      "mean_wait_s": 43.03905618031547,
+      "mean_travel_time_s": 165.18749936486753,
+      "arrival_rate": 1.0,
+      "n_teleports": 0
+    },
+    {
+      "role": "v3",
+      "demand": "high",
+      "n_runs": 8,
+      "mean_wait_s": 69.5925623575905,
+      "mean_travel_time_s": 207.50389181833287,
+      "arrival_rate": 1.0,
+      "n_teleports": 2
+    },
+    {
+      "role": "native",
+      "demand": "all",
+      "n_runs": 24,
+      "mean_wait_s": 68.36429817579473,
+      "mean_travel_time_s": 200.13042097363748,
+      "arrival_rate": 1.0,
+      "n_teleports": 15
+    },
+    {
+      "role": "native",
+      "demand": "low",
+      "n_runs": 8,
+      "mean_wait_s": 34.61535613172439,
+      "mean_travel_time_s": 149.97378704012505,
+      "arrival_rate": 1.0,
+      "n_teleports": 0
+    },
+    {
+      "role": "native",
+      "demand": "mid",
+      "n_runs": 8,
+      "mean_wait_s": 46.49130198767949,
+      "mean_travel_time_s": 169.85878177018185,
+      "arrival_rate": 1.0,
+      "n_teleports": 0
+    },
+    {
+      "role": "native",
+      "demand": "high",
+      "n_runs": 8,
+      "mean_wait_s": 123.98623640798033,
+      "mean_travel_time_s": 280.55869411060564,
+      "arrival_rate": 1.0,
+      "n_teleports": 15
+    }
+  ]
+}

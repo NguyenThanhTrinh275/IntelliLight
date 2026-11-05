@@ -1,0 +1,44 @@
+{{- /*
+WorkflowTemplate `replay` (architecture: Đường giám sát streaming; D-033): the Replay Producer
+sends the bronze of an old run to Kafka `speed` times faster, as `regions` copies r0-, r1-, ...
+with the prefix on tls_id, edge_id and lane_id. Only with streaming.enabled.
+*/ -}}
+{{- if .Values.streaming.enabled }}
+{{- $batch := .Values.pools.batch -}}
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: replay
+  namespace: {{ .Values.namespaces.jobs }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  entrypoint: replay
+  serviceAccountName: workflow
+  arguments:
+    parameters:
+      - name: run-id
+      - {name: speed, value: "10"}
+      - {name: regions, value: "1"}
+      - {name: start, value: "0"}
+  templates:
+    - name: replay
+      metadata:
+        labels: {step: replay}
+      serviceAccountName: sim-worker  # reads bronze/
+      nodeSelector: {{- toYaml $batch.nodeSelector | nindent 8 }}
+      {{- with $batch.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      container:
+        image: {{ include "intellilight.image" (list . "simWorker") }}
+        imagePullPolicy: {{ .Values.images.pullPolicy }}
+        command: [python, -m, intellilight_sim_worker.worker, replay,
+                  --run-id, "{{ "{{workflow.parameters.run-id}}" }}",
+                  --speed, "{{ "{{workflow.parameters.speed}}" }}",
+                  --regions, "{{ "{{workflow.parameters.regions}}" }}",
+                  --start, "{{ "{{workflow.parameters.start}}" }}"]
+        env:
+          {{- include "intellilight.lakeEnv" . | nindent 10 }}
+          {{- include "intellilight.kafkaEnv" . | nindent 10 }}
+        resources: {{- toYaml .Values.streaming.replay.resources | nindent 10 }}
+{{- end }}

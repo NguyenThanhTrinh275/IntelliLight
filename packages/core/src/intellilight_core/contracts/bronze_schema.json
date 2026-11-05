@@ -1,0 +1,490 @@
+{
+  "dim_lane": [
+    {
+      "name": "lane_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "role",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "phases",
+      "nullable": false,
+      "type": "list<item: int16>",
+      "unit": null
+    },
+    {
+      "name": "length_m",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "detector_len_m",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "detector_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "detector_lanes",
+      "nullable": false,
+      "type": "list<item: string>",
+      "unit": null
+    }
+  ],
+  "dim_tls": [
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "x",
+      "nullable": false,
+      "type": "double",
+      "unit": "m"
+    },
+    {
+      "name": "y",
+      "nullable": false,
+      "type": "double",
+      "unit": "m"
+    },
+    {
+      "name": "n_green_phases",
+      "nullable": false,
+      "type": "int8",
+      "unit": null
+    },
+    {
+      "name": "native_type",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    }
+  ],
+  "lane_obs": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sim_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "lane_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "jam_length_m",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "detector_len_m",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "queue_ratio",
+      "nullable": false,
+      "type": "float",
+      "unit": null
+    },
+    {
+      "name": "occupancy",
+      "nullable": false,
+      "type": "float",
+      "unit": "percent"
+    },
+    {
+      "name": "mean_speed",
+      "nullable": true,
+      "type": "float",
+      "unit": "m/s"
+    },
+    {
+      "name": "vehicle_count",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    }
+  ],
+  "probe": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sim_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "veh_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "vtype",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "edge_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "lane_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "pos",
+      "nullable": false,
+      "type": "float",
+      "unit": "m"
+    },
+    {
+      "name": "speed",
+      "nullable": false,
+      "type": "float",
+      "unit": "m/s"
+    },
+    {
+      "name": "x",
+      "nullable": false,
+      "type": "double",
+      "unit": "m"
+    },
+    {
+      "name": "y",
+      "nullable": false,
+      "type": "double",
+      "unit": "m"
+    }
+  ],
+  "run_meta": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "generation",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "stage",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "policy",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "model_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "scenario_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "demand",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "mix",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "route_seed",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "sumo_seed",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "epsilon",
+      "nullable": false,
+      "type": "float",
+      "unit": null
+    },
+    {
+      "name": "warmup_s",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "duration_s",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "n_teleports",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "sim_speed",
+      "nullable": false,
+      "type": "float",
+      "unit": "sim_s/wall_s"
+    },
+    {
+      "name": "pod",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "started_at",
+      "nullable": false,
+      "type": "timestamp[ms, tz=UTC]",
+      "unit": null
+    },
+    {
+      "name": "finished_at",
+      "nullable": false,
+      "type": "timestamp[ms, tz=UTC]",
+      "unit": null
+    },
+    {
+      "name": "cooldown_s",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "n_inserted",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    },
+    {
+      "name": "n_pending_insert",
+      "nullable": false,
+      "type": "int32",
+      "unit": null
+    }
+  ],
+  "signal_decision": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "sim_time",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "tls_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "mode",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "obs",
+      "nullable": false,
+      "type": "list<item: float>",
+      "unit": null
+    },
+    {
+      "name": "action_requested",
+      "nullable": true,
+      "type": "int8",
+      "unit": null
+    },
+    {
+      "name": "action_applied",
+      "nullable": false,
+      "type": "int8",
+      "unit": null
+    },
+    {
+      "name": "prob",
+      "nullable": false,
+      "type": "float",
+      "unit": null
+    },
+    {
+      "name": "rejected_reason",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "phase_index",
+      "nullable": false,
+      "type": "int16",
+      "unit": null
+    },
+    {
+      "name": "green_elapsed",
+      "nullable": false,
+      "type": "int32",
+      "unit": "s"
+    },
+    {
+      "name": "forced_reason",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "applied_sim_time",
+      "nullable": true,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "model_version",
+      "nullable": true,
+      "type": "string",
+      "unit": null
+    }
+  ],
+  "trip": [
+    {
+      "name": "run_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "veh_id",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "vtype",
+      "nullable": false,
+      "type": "string",
+      "unit": null
+    },
+    {
+      "name": "depart",
+      "nullable": true,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "arrival",
+      "nullable": true,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "duration",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "waiting_time",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "time_loss",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "route_length",
+      "nullable": false,
+      "type": "double",
+      "unit": "m"
+    },
+    {
+      "name": "depart_delay",
+      "nullable": false,
+      "type": "double",
+      "unit": "s"
+    },
+    {
+      "name": "finished",
+      "nullable": false,
+      "type": "bool",
+      "unit": null
+    }
+  ]
+}

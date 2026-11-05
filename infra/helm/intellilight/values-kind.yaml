@@ -1,0 +1,58 @@
+# kind on a laptop (milestone 8): MinIO for S3, both pools on the kind nodes that infra/local
+# labels and taints the same way. Secrets come from infra/local/up.sh, never from this file.
+images:
+  registry: ""
+  pullPolicy: IfNotPresent  # images are loaded into the nodes with kind load
+
+lake:
+  url: s3://intellilight-lake
+  s3Endpoint: http://minio.platform.svc.cluster.local:9000
+  credentialsSecret: lake-credentials
+
+# null drops the EKS node group label of values.yaml (Helm merges maps)
+pools:
+  system:
+    nodeSelector:
+      eks.amazonaws.com/nodegroup: null
+      intellilight.io/pool: system
+    tolerations: []
+  batch:
+    nodeSelector:
+      eks.amazonaws.com/nodegroup: null
+      intellilight.io/pool: batch
+    tolerations:
+      - {key: intellilight.io/pool, operator: Equal, value: batch, effect: NoSchedule}
+
+generation:
+  collectRuns: 12     # as make loop (D-041)
+  parallelism: 12
+  trainer:
+    resources:
+      requests: {cpu: "2", memory: 2Gi}
+      limits: {memory: 6Gi}
+  spark:
+    shufflePartitions: 8
+    driver: {cores: 1, memory: 2g}
+    executor: {instances: 2, cores: 2, memory: 2g}
+
+# v1 was rejected (milestone 7), so native serves and models/current.json does not exist; kind
+# pins v1 to try the control path with a model (D-043). Never in values.yaml.
+policyService:
+  pinnedVersion: v1
+  hpa:
+    enabled: false    # kind has no metrics-server
+
+# Streaming on a laptop (milestone 12): make m12-stream sets streaming.enabled; smaller pods
+streaming:
+  kafka:
+    storage: {type: persistent-claim, size: 5Gi, deleteClaim: true}
+    resources:
+      requests: {cpu: 250m, memory: 768Mi}
+      limits: {memory: 1536Mi}
+  spark:
+    driver: {cores: 1, memory: 1g}
+    executor: {instances: 1, cores: 2, memory: 1g}
+  replay:
+    resources:
+      requests: {cpu: 500m, memory: 768Mi}
+      limits: {memory: 2Gi}

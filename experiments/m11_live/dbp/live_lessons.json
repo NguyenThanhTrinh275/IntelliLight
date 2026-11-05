@@ -1,0 +1,23 @@
+{
+  "g2": {
+    "live": 24686,
+    "sim": 160031
+  },
+  "g2_rounds": [
+    "g0-live-000",
+    "g0-live-001"
+  ],
+  "g3": {
+    "sim": 159432
+  },
+  "g3_rounds": [],
+  "ope_compare_g3": {
+    "generation": 3,
+    "candidate_version": "v3",
+    "fqe_value": -0.07567645609378815,
+    "fqe_lessons": 24686,
+    "exam_discounted_return": -0.15458530788705163,
+    "exam_runs": 24,
+    "gap": 0.07890885179326348
+  }
+}

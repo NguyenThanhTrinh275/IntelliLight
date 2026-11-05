@@ -1,0 +1,39 @@
+{
+  "workflow": "final-test-flfg6",
+  "phase": "Succeeded",
+  "started": "2026-11-04T07:15:49Z",
+  "finished": "2026-11-04T07:21:33Z",
+  "seconds": 344.0,
+  "message": null,
+  "steps": [
+    {
+      "step": "plan-test(0)",
+      "template": null,
+      "phase": "Succeeded",
+      "started": "2026-11-04T07:15:49Z",
+      "seconds": 70.0,
+      "outputs": {
+        "count": "48"
+      },
+      "message": null
+    },
+    {
+      "step": "test",
+      "template": null,
+      "phase": "Succeeded",
+      "started": "2026-11-04T07:17:15Z",
+      "seconds": 116.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "report",
+      "template": null,
+      "phase": "Succeeded",
+      "started": "2026-11-04T07:19:20Z",
+      "seconds": 124.0,
+      "outputs": {},
+      "message": null
+    }
+  ]
+}

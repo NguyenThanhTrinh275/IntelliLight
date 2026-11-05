@@ -1,0 +1,46 @@
+{{- /*
+WorkflowTemplate `final-test` (architecture: Kỳ thi, D-050): once, after the last generation g,
+the current model and native on the final test set (seeds 2001-2008 x 3 levels), then the Spark
+job final-test writes the comparison to reports/final_test/generation=<g>/. It runs the very
+templates of `generation` and shares its mutex, so the current model cannot change meanwhile.
+*/ -}}
+{{- $g := "{{workflow.parameters.generation}}" -}}
+{{- $map := "{{workflow.parameters.map}}" -}}
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: final-test
+  namespace: {{ .Values.namespaces.jobs }}
+  labels: {{- include "intellilight.labels" . | nindent 4 }}
+spec:
+  entrypoint: final-test
+  serviceAccountName: workflow
+  synchronization:
+    mutexes:
+      - name: generation
+  arguments:
+    parameters:
+      - name: generation
+      - name: map
+        value: {{ .Values.generation.map | quote }}
+  templates:
+    - name: final-test
+      steps:
+        - - name: plan-test
+            templateRef: {name: generation, template: plan}
+            arguments:
+              parameters:
+                - {name: step, value: plan-test}
+                - name: command
+                  value: final-test --generation {{ $g }} --map {{ $map }}
+        - - name: test
+            templateRef: {name: generation, template: simulate}
+            arguments:
+              parameters:
+                - {name: stage, value: test}
+                - {name: count, value: "{{ "{{steps.plan-test.outputs.parameters.count}}" }}"}
+        - - name: report
+            templateRef: {name: generation, template: spark}
+            arguments:
+              parameters:
+                - {name: job, value: final-test}

@@ -1,20 +1,62 @@
 [project]
 name = "intellilight"
 version = "0.1.0"
-description = "IntelliLight RL algorithms and SUMO scenarios"
+description = "IntelliLight: offline RL traffic-signal pipeline validated on SUMO"
 authors = [
     { name = "NguyenThanhTrinh275", email = "trinh020705@gmail.com" }
 ]
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "intellilight-rl",
+    "intellilight-core",
+    "intellilight-sim-worker",
+    "intellilight-spark-jobs",
+    "intellilight-trainer",
+    "intellilight-policy-service",
+    "intellilight-backend",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28",
+    "matplotlib>=3.9",
+    "pytest>=8.0",
+    "pyyaml>=6.0",
+    "ruff>=0.6",
 ]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/rl"]
+members = ["packages/core", "services/*"]
+exclude = ["services/web"]  # Node, built by its own Dockerfile
 
 [tool.uv.sources]
-intellilight-rl = { workspace = true }
+intellilight-core = { workspace = true }
+intellilight-sim-worker = { workspace = true }
+intellilight-spark-jobs = { workspace = true }
+intellilight-trainer = { workspace = true }
+intellilight-policy-service = { workspace = true }
+intellilight-backend = { workspace = true }
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["docs", "scenarios"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["intellilight_*"]
+
+[tool.pytest.ini_options]
+testpaths = ["packages", "services", "infra", "tests", "experiments"]
+addopts = ["--import-mode=importlib", "-ra", "--strict-markers"]
+markers = ["contract: golden contract files must match the code"]
