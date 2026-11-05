@@ -288,8 +288,8 @@ docs/                 kiến trúc, nhật ký quyết định, từ điển
 
 ## Quy trình làm việc
 
-- Tạo nhánh từ `dev` mới nhất, mở PR vào `dev`. `main` chỉ nhận khi đủ bộ tính năng.
-- Trước khi mở PR: `make lint` và `make test` phải xanh. Nếu đổi hợp đồng trong `packages/core`, chạy `make contracts`, commit các tệp golden và ghi rõ trong mô tả PR.
+- Làm trực tiếp trên `main`, nhánh duy nhất từ 05/11/2026 (bản `v1.0.0`).
+- Trước khi push: `make lint` và `make test` phải xanh. Nếu đổi hợp đồng trong `packages/core`, chạy `make contracts`, commit các tệp golden và ghi rõ trong commit message.
 - Không thêm thư viện mới khi chưa hỏi nhóm. Không đưa khóa, mật khẩu hay token vào code.
 - Code, comment và commit viết bằng tiếng Anh; tài liệu và mô tả PR viết bằng tiếng Việt.
 
