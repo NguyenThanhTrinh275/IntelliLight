@@ -47,6 +47,12 @@ export function GenerationsPage() {
     change: g.vs_native_pct_change === null ? null : 100 * g.vs_native_pct_change,
   }));
 
+  // ticks every 5 % with 0 always in view: the line is read against native
+  const values = curve.flatMap((c) => (c.change === null ? [] : [c.change]));
+  const low = Math.min(0, Math.floor(Math.min(0, ...values) / 5) * 5);
+  const high = Math.max(0, Math.ceil(Math.max(0, ...values) / 5) * 5);
+  const ticks = Array.from({ length: (high - low) / 5 + 1 }, (_, i) => low + 5 * i);
+
   return (
     <div className="generations">
       <section>
@@ -55,12 +61,22 @@ export function GenerationsPage() {
           Thay đổi thời gian chờ của model đang phục vụ so với native sau mỗi thế hệ (âm là tốt
           hơn); trống khi native vẫn phục vụ.
         </p>
-        <ResponsiveContainer width="100%" height={220}>
-          <LineChart data={curve}>
+        <ResponsiveContainer width="100%" height={260}>
+          <LineChart data={curve} margin={{ top: 12, right: 24, bottom: 8, left: 8 }}>
             <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="generation" label={{ value: "thế hệ", position: "insideBottom" }} />
-            <YAxis unit=" %" />
-            <ReferenceLine y={0} stroke="#888" />
+            <XAxis
+              dataKey="generation"
+              padding={{ left: 24, right: 24 }}
+              height={44}
+              label={{ value: "Thế hệ", position: "insideBottom", offset: 0 }}
+            />
+            <YAxis
+              width={64}
+              domain={[ticks[0], ticks[ticks.length - 1]]}
+              ticks={ticks}
+              tickFormatter={(v: number) => `${v} %`}
+            />
+            <ReferenceLine y={0} stroke="#888" label={{ value: "native", position: "insideTopRight", fill: "#888" }} />
             <Tooltip formatter={(v) => `${Number(v).toFixed(1)} %`} />
             <Line dataKey="change" stroke="#2563eb" connectNulls dot />
           </LineChart>
