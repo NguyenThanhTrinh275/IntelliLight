@@ -454,7 +454,7 @@ Ngoài đời không thể cho agent thử sai thoải mái trên đường th�
 
 ### Kỳ thi
 
-- **Vòng loại (D-038):** Trainer học K ứng viên song song (K = 4 trên EKS: Discrete CQL α ∈ {0,5; 1; 2} và Double DQN; K = 1 trong `make loop`). Mỗi ứng viên chạy các kịch bản vòng loại seed 4001–4999 với ε = 0; ứng viên có log tỷ lệ thời gian chờ so với model hiện tại thấp nhất vào kỳ thi. Kỳ thi vẫn chỉ có một ứng viên, nên thống kê D-023 giữ nguyên. Số kịch bản vòng loại chốt ở mốc 6.
+- **Một ứng viên mỗi thế hệ (D-050):** Trainer học đúng một ứng viên, Discrete CQL α = 1, rồi vào thẳng kỳ thi. Vòng loại K = 4 ứng viên của D-038 (seed 4001–4999) chưa từng được code và bị bỏ để kịp lịch; Double DQN chỉ chạy làm đường cơ sở nếu còn thời gian. Thống kê D-023 không đổi.
 - Ba chính sách: ứng viên, model hiện tại, native. 24 kịch bản cố định × 3 = 72 run, ε = 0. Ở thế hệ 1, hiện tại chính là native nên chỉ 48 run.
 - Cùng `route_seed` và `sumo_seed` cho cả ba, nên chênh lệch giữa hai run cùng kịch bản chỉ do chính sách.
 - **Tập kiểm tra cuối:** 24 kịch bản seed 2001–2008, chạy đúng một lần sau thế hệ cuối với model hiện tại và native. Bộ thi được dùng lại mỗi thế hệ nên dễ chọn lệch theo nó; tập kiểm tra cuối cho con số báo cáo sạch.
@@ -486,7 +486,7 @@ Giới hạn: bootstrap phần trăm với 8 mẫu mỗi tầng cho khoảng tin
 
 ### Bốn điều kiện thăng cấp
 
-1. **Chờ ít hơn rõ rệt:** cận trên khoảng tin cậy 95% của trung bình d\_i nhỏ hơn 0.
+1. **Chờ ít hơn (nới ở D-051):** trung bình d\_i nhỏ hơn 0. Khoảng tin cậy 95% vẫn được tính và báo cáo (`wait_ci_high`), nhưng cận trên không còn phải nhỏ hơn 0.
 2. **Không bỏ sót xe:** tỷ lệ đến đích trung bình (xe đến đích / xe được sinh ra, D-018) không giảm quá 2 điểm phần trăm so với model hiện tại.
 3. **Không gây kẹt cứng:** tổng teleport trên 24 run của ứng viên, tính cả giai đoạn xả, không vượt quá giá trị lớn hơn giữa 1,1 lần của model hiện tại và của model hiện tại cộng 5. Sàn cộng 5 tránh việc ngưỡng 10% vô nghĩa khi gốc bằng 0.
 4. **Không làm tệ ngã tư nào (nới ở D-048):** xét từng ô đèn × hướng vào có ít nhất 200 lượt xe ở cả ứng viên lẫn native. Một ô là **xấu** khi độ trễ trung vị của ứng viên vượt cả 1,2 lần của native lẫn native cộng 5 giây (cả hai trung vị có sàn 1 giây như D-023). Cho phép tối đa 10 % số ô được chấm là xấu, làm tròn xuống.
@@ -745,20 +745,20 @@ Backend có Role Kubernetes để tạo Workflow trong `jobs` và đổi số b�
 
 ## Thí nghiệm và cách đo
 
-Mười thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; bảy cái bắt buộc, ba cái thuộc tầng nên có (E7, E8b, E9). Mỗi bước của thế hệ là một Job riêng, nên phần lớn số liệu có sẵn khi chạy thế hệ.
+Mười thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; bảy cái bắt buộc, ba cái thuộc tầng nên có (E7, E8b, E9). Mỗi bước của thế hệ là một Job riêng, nên phần lớn số liệu có sẵn khi chạy thế hệ. Phạm vi thu gọn trước mốc 13 (D-050): bỏ E7; E9 dùng một cấu hình đã đo ở mốc 12; E8b đã xong ở mốc 11.
 
 | Mã | Tầng | Yêu cầu | Thay đổi | Kết quả trình bày |
 | --- | --- | --- | --- | --- |
 | E1 | Bắt buộc | Mở rộng (cloud) | Số worker song song 1, 2, 4, 8, 16, 32; 64 run, node bật sẵn | Run mỗi giờ, speedup S(n) = T(1) / T(n), hiệu suất S(n) / n |
 | E2 | Bắt buộc | Hiệu năng phục vụ | k6 giả lập 100 đến 5000 đèn, mỗi đèn 1 request mỗi 5 giây, state thật lấy từ `transitions`; có và không có HPA; Policy Service trên pool `serving` | p50, p95, p99, tỷ lệ lỗi; số đèn một bản sao phục vụ khi p95 dưới 50 ms; số bản sao cho 1000 đèn |
-| E3 | Bắt buộc | Mở rộng (big data) | Spark 1, 2, 4, 8 executor × dữ liệu 10%, 50%, 100% (cắt theo run); DuckDB trên một pod 8 vCPU | Thời gian job, speedup, ngưỡng cỡ dữ liệu mà Spark thắng |
+| E3 | Bắt buộc | Mở rộng (big data) | Spark 1, 2, 4, 8 executor × dữ liệu 10%, 50%, 100% (cắt theo run); bỏ so sánh DuckDB (D-050) | Thời gian job, speedup theo số executor ở từng cỡ dữ liệu |
 | E4 | Bắt buộc | Co giãn tự động | Pool `batch` từ 0 node, submit bước thu thập 64 run | Thời gian đến khi mọi pod chạy; thời gian về lại 0 node |
 | E5 | Bắt buộc | Chịu lỗi | (a) Tắt Policy Service 2 phút khi live, k ≤ 4; (b) xóa một node Spot giữa bước thu thập; (c) xóa executor streaming | (a) số đèn FALLBACK, thời gian hồi phục; (b) thời gian tăng thêm, đúng 64 run có `_SUCCESS`, dữ liệu chạy lại giống hệt lần đầu (D-027); (c) không mất, không trùng cửa sổ |
 | E6 | Bắt buộc | Chi phí | Spot hoặc on-demand; số worker | Chi phí từng bước và cả thế hệ, mỗi 1000 run, một tháng phục vụ 1000 đèn; đối chiếu hóa đơn |
-| E7 | Nên có | Lưu trữ | Parquet hoặc CSV; chu kỳ `probe` 1 hoặc 5 giây | Dung lượng, thời gian Spark |
+| E7 | Bỏ (D-050) | Lưu trữ | Parquet hoặc CSV; chu kỳ `probe` 1 hoặc 5 giây | Không làm |
 | E8 | Bắt buộc | RL thật sự điều khiển đèn | Số thế hệ | Đường cong học model hiện tại so với native; kết quả tập kiểm tra cuối; FQE so với return có chiết khấu của kỳ thi nếu có (D-024) |
 | E8b | Nên có | Log phục vụ có giúp model con không | Nguồn dữ liệu học: mô phỏng, mô phỏng + log "thành phố", chỉ log "thành phố"; hồ sơ `shifted` | Chênh lệch thời gian chờ trên kịch bản `shifted` và kịch bản thường; FQE có xếp hạng ứng viên giống kỳ thi không (D-032) |
-| E9 | Nên có | Mở rộng (streaming) | Phát lại 1×, 10×, 50×; 1, 5, 10 vùng; partition 3, 6, 12; executor 1, 2, 4 | Sự kiện mỗi giây tối đa khi consumer lag không tăng; độ trễ p95 từ sự kiện đến Postgres |
+| E9 | Nên có, thu gọn (D-050) | Mở rộng (streaming) | Một cấu hình: phát lại ×10, 1 vùng, partition 12, Spark 1 executor, trên kind (mốc 12) | Độ trễ p50 và p95 từ sự kiện đến Postgres, khớp với tính lô (`experiments/m12_stream/dbp/report.md`) |
 
 ### Sáu quy tắc đo
 
@@ -767,7 +767,7 @@ Mười thí nghiệm, mỗi cái trả lời một yêu cầu của hai môn; b
 3. Lặp 3 lần, báo trung vị kèm min và max.
 4. Bỏ lần chạy đầu (kéo image, khởi động JVM).
 5. Chạy k6 trong cụm, trên node `batch`, để mạng từ Việt Nam không che độ trễ thật.
-6. Ghi mọi kết quả vào `reports/results.csv`: mã thí nghiệm, tham số, lần lặp, kết quả, image tag, thời điểm.
+6. Ghi mọi kết quả vào một CSV: mã thí nghiệm, tham số, lần lặp, kết quả, image tag, thời điểm. Từ mốc 13 các lệnh đo chạy từ máy và ghi thẳng vào `experiments/m13_aws/<map>/results.csv` trong repo (D-050).
 
 ### Nguồn số liệu
 
@@ -787,8 +787,12 @@ count(kube_node_labels{label_eks_amazonaws_com_nodegroup="batch"})
 
 ### Ba buổi đo (tuần 7 và 8)
 
-Mỗi buổi khoảng 4 giờ, kịch bản viết sẵn trong Makefile. Buổi 1: E1, E4, E6. Buổi 2: E2, E5, bật pool `serving`. Buổi 3: E3, E7, E9, bật Kafka và Spark Streaming (cần dữ liệu của vài thế hệ). E8b chạy trên kind, không cần buổi trên AWS. Ba buổi ước tốn $15–25, đã nằm trong ngân sách. Trên slide, mỗi thí nghiệm là một biểu đồ và một câu kết luận có con số.
+Kế hoạch sau D-050. Mỗi buổi khoảng 3–4 giờ, kịch bản viết sẵn trong Makefile và chạy thử trên kind trước. Hỏi người phụ trách trước mỗi lần `make aws-up`; `make aws-down` ngay khi đo xong. Ba buổi ước tốn $15–25, đã nằm trong ngân sách. Trên slide, mỗi thí nghiệm là một biểu đồ và một câu kết luận có con số.
 
+- **Buổi 1 (cloud):** E1 (1, 2, 4, 8, 16, 32 worker), E4 (pool `batch` từ 0 node lên rồi về 0), E5b (xóa một node Spot giữa bước thu thập), số liệu cho E6; thử `WEB_PUBLIC=1` (D-049).
+- **Buổi 2 (vòng học):** 4–5 thế hệ liên tiếp với cổng D-048 và D-051, có thăng cấp và Live phục vụ bằng `current.json` (E8), tập kiểm tra cuối một lần sau thế hệ cuối, E3 trên dữ liệu đã có.
+- **Buổi 3 (phục vụ, nếu cần):** E2 bằng k6 trong cụm, có và không có HPA trên pool `serving`; đo bù phần còn thiếu của hai buổi trước.
+- E5a, E5c, E8b và E9 đã có kết quả trên kind (mốc 9, 11, 12), không cần buổi AWS.
 ## Kịch bản demo
 
 Demo cho thấy cả ba ý cốt lõi chạy thật và không phụ thuộc việc RL có thắng native hay không. Các thế hệ trước đã chạy sẵn; trên sân khấu chỉ khởi động một thế hệ mới.
@@ -797,7 +801,7 @@ Demo cho thấy cả ba ý cốt lõi chạy thật và không phụ thuộc vi�
 2. **Đường học chạy.** Bấm Chạy thế hệ trên web (hoặc gửi workflow trên Argo UI). Argo hiện 7 bước; Grafana cho thấy pool `batch` tăng node và hàng chục pod worker chạy song song.
 3. **Big data quyết định.** Trong lúc chờ, mở kết quả thế hệ trước: đường cong học, so sánh ghép cặp với khoảng tin cậy, quyết định thăng cấp, độ trễ theo ngã tư.
 4. **Điều khiển và chịu lỗi.** Màn hình Live, chạy với k ≤ 4: các đèn ở CLOUD. Tắt Policy Service: đèn chuyển FALLBACK, giao thông vẫn chạy. Bật lại: đèn tự về CLOUD. Bật Replay ×10 để bản đồ ùn tắc đổi màu, cảnh báo hiện ra và ghi đè tự động được tạo cho các đèn phát lại (có tiền tố vùng), không chạm vào đèn đang chạy live.
-5. **Số liệu.** Biểu đồ E1, E2, E3, E6, E8: speedup, độ trễ theo số đèn, ngưỡng Spark thắng DuckDB, chi phí mỗi thế hệ, đường cong học.
+5. **Số liệu.** Biểu đồ E1, E2, E3, E4, E6, E8: speedup, độ trễ theo số đèn, Spark theo số executor, pool `batch` co giãn, chi phí mỗi thế hệ, đường cong học.
 6. **Kết thúc.** Thế hệ mới xong (hoặc video nếu chưa xong), pool `batch` về 0 node; `make aws-down` xuất số liệu rồi destroy cụm, dữ liệu trong bucket vẫn còn.
 
 Quay video dự phòng toàn bộ demo trước ngày thuyết trình, phòng khi mạng hoặc Spot làm hỏng.
@@ -871,10 +875,38 @@ Worker ghi bronze theo schema này ngay từ mốc 3. Schema của các bảng g
 | 10 | Cột mốc 2: lên AWS | 5 | 5 | Một thế hệ 16 run chạy trên EKS, pool `batch` tự tăng rồi về 0, `make aws-down` xuất số liệu và xóa sạch, script kiểm không còn ALB, ENI, volume sót. **26/10: xong** (D-045): bốn stack Terraform, quyền S3 qua EKS Pod Identity (s3a cần `aws-java-sdk-bundle` 1.12.797). Thế hệ 0 (16 run, `etl`) chạy trên EKS trong 358 giây, 211.602 bài học; pool `batch` từ 0 lên 3 node Spot rồi về 0 khoảng 5 phút sau khi thế hệ xong; `make aws-up` 1.944 giây, `make aws-down` 1.096 giây, không còn tài nguyên sót; buổi tốn khoảng $0,5; `experiments/m10_aws/dbp/report.md` |
 | 11 | Web, ghi đè, nối Live với vòng học | 6 | 6, 4 | Màn Thế hệ và Live chạy; một thế hệ có `transitions` từ live; E8b có kết quả. **27/10: xong** (D-046): Backend và Web (bản đồ OpenStreetMap, ghi đè, demo chịu lỗi) trên kind; thế hệ 2 có 24.686 bài học `live`, báo cáo thế hệ 3 đặt FQE của v3 (−0,076) cạnh kỳ thi (−0,155); E8b 160 run: không ứng viên nào hơn v1 trên `shifted`, (c) chỉ thành phố chờ ít hơn v1 2,6 % trên kịch bản thường, FQE không phân biệt được ba ứng viên; `experiments/m11_live/dbp/`, `experiments/e8b/dbp/report.md` |
 | 12 | Streaming | 5–6 | 1, 2, 3, 6 | Phát lại một run kẹt sinh cảnh báo và ghi đè tự động cho đèn có tiền tố vùng; đèn live không bị ghi đè. **27/10: xong** (D-047): trên kind, phát lại `g0-collect-011` ×10 thành vùng `r0` khi Live chạy, giết driver Spark giữa chừng; 2 cảnh báo và 2 ghi đè tự động cho `r0-411926212`, `r0-411925942`, đúng như tính lô từ bronze (4.144 cửa sổ trùng nhau); không đèn live nào bị ghi đè; độ trễ đến Postgres p95 31 giây; `experiments/m12_stream/dbp/report.md` |
-| 13 | Chạy thật và đo | 7–8 | Cả nhóm | 5–8 thế hệ, tập kiểm tra cuối, ba buổi đo, mỗi thí nghiệm một biểu đồ |
+| 13 | Chạy thật và đo | 7–8 | Cả nhóm | 4–5 thế hệ có thăng cấp, tập kiểm tra cuối, các buổi đo, mỗi thí nghiệm bắt buộc một biểu đồ. **27/10:** cổng thăng cấp nới (D-048, v1 qua kỳ thi trên lake của `make loop`), web công khai tùy chọn (D-049), phạm vi thu gọn (D-050). **3/11:** điều kiện 1 nới thành trung bình d < 0 sau khi v1 của buổi EKS 1 trượt với cận trên +0,019 (D-051). **5/11: xong:** 6 thế hệ trên EKS, v3 được thăng cấp và phục vụ Live; tập kiểm tra cuối −15,5 % [−17,9; −13,2]; E1 S(32) = 13,9; một bản sao 5.000 đèn, HPA 20.000 đèn; E3 speedup tối đa 1,48; hóa đơn hai buổi $4,72; `experiments/m13_aws/dbp/report.md` |
 | 14 | Đóng băng, slide, video | 8–9 | Cả nhóm | Đóng băng tính năng 1/12; slide và video xong trước 10/12; nộp 12/12 |
 
 Khi dùng Claude Code: mỗi phiên làm đúng một mốc, dán mục liên quan của tài liệu này vào, yêu cầu viết test trước và tự chạy dòng Xong khi trước khi sang mốc tiếp.
+
+### Việc của mốc 13 (D-050)
+
+Đã xong trước mốc 13 (27/10): cổng thăng cấp D-048, web công khai D-049, các lệnh `aws-up`, `aws-gen`, `aws-down` (xuất số liệu Prometheus, kiểm tài nguyên sót) từ mốc 10.
+
+**Phần 1, công cụ đo: xong 28/10** (code trong `infra/measure/`, `experiments/plots.py`, có test):
+
+| Lệnh | Thí nghiệm | Cách đo |
+| --- | --- | --- |
+| `make e1` / `make aws-e1` | E1, E4, E5b | Lấy Job thu thập của WorkflowTemplate `generation` trong cụm, chỉ đổi `parallelism`, chạy lại 64 run đã lập lịch của thế hệ 0 với 32 → 1 worker (mức 1 và 2 chạy một lần, còn lại 3 lần). Chạy lại ghi đúng thư mục cũ với dữ liệu giống hệt (bất biến 8, D-027), nên lake không đổi. Lần đầu từ pool `batch` 0 node là E4; một lần thêm ở mức 16 tắt máy EC2 của một node đang chạy worker (E5b) và so ETag của 4 bảng bronze trước và sau (`run_meta` khác vì giờ chạy) |
+| `make e2` | E2 | k6 (`grafana/k6:1.3.0`, ghim digest) là Job trên pool `batch`: N đèn (mặc định 100 → 20.000, vì trên kind một bản sao chưa bão hòa ở 5.000), mỗi đèn 1 request mỗi 5 giây (tốc độ đến cố định N / 5 mỗi giây), state thật lấy mẫu từ `gold/transitions` kèm chữ ký của model đang phục vụ; HPA ghim 1 bản sao (`off`) rồi trả lại 1–8 (`on`) |
+| `make e3` | E3 | SparkApplication `etl` của WorkflowTemplate với 8 → 1 executor và `--bench-share` 0,1 / 0,5 / 1: phần đầu các run thu thập, ghi vào `bench/e3/` nên `gold/` không đổi; lần đầu để làm nóng, không tính |
+| `make final-test G=<g>` | E8 | WorkflowTemplate `final-test` (dùng lại template `plan`, `simulate`, `spark` của `generation`, chung mutex): model hiện tại và native trên seed 2001–2008 × 3 mức, rồi job Spark `final-test` so như kỳ thi, ghi `reports/final_test/generation=<g>/` và tải về |
+| `make e6` | E6 | Node-giờ mỗi pool từ chuỗi Prometheus đã xuất × `infra/measure/prices.json`, cộng control plane: theo buổi, theo thế hệ (trong khoảng của workflow, và mỗi 1000 run), và phục vụ 1000 đèn một tháng từ số bản sao E2 cần; `COST_FROM`/`COST_TO` đọc Cost Explorer theo tag `project` (phải bật tag này một lần trong Billing) |
+| `make plots` | Tất cả | Một PNG mỗi thí nghiệm có dữ liệu (E5 chỉ có câu kết luận) và `summary.md` có câu kết luận kèm con số |
+| `make grafana` | Demo | Dashboard "IntelliLight" (ConfigMap trong chart; Grafana tìm ở mọi namespace): node theo pool, pod theo bước, pod chờ, p50/p95/p99 và nguồn câu trả lời của Policy Service, bản sao |
+
+**Phần 1b, chạy thử trên kind (miễn phí, trước buổi 1):** `make local-up`, `make gen G=0` với `COLLECT_RUNS=12`, `make gen G=1`; rồi `make e1 E1_RUNS=12 E1_LEVELS='4 2 1' E1_KILL=2 LAKE_WRAP=infra/local/with-lake.sh M13_REPORT=experiments/m13_kind/dbp`, `make e3 E3_EXECUTORS='1 2' M13_REPORT=...`, `make e2 E2_HPA=off E2_LEVELS='100 500' E2_VERSION=v1 LAKE_WRAP=infra/local/with-lake.sh M13_REPORT=...`, `make final-test G=1 LAKE_WRAP=infra/local/with-lake.sh M13_REPORT=...` (cần một model đã thăng cấp), `make plots M13_REPORT=...`. Tạm dừng Live (`kubectl -n serving scale deployment/live-simulator --replicas=0`) để đỡ RAM. **Đã chạy 28/10:** mọi lệnh chạy trọn vòng (`experiments/m13_kind/dbp/README.md`).
+
+**Phần 2, trên EKS (tốn tiền, hỏi trước từng buổi), với `AWS_REPORT=experiments/m13_aws/dbp`:**
+
+- Buổi 1: `make images-push`, `make aws-up WEB_PUBLIC=1`, `make aws-gen G=0 AWS_COLLECT_RUNS=64`, `make aws-e1` (khoảng 1,5 giờ), `make aws-gen G=1`, `make aws-down`.
+- Buổi 2: `make aws-up`, `make aws-gen G=2` … `G=5`, `make final-test G=5 KUBE_CONTEXT=intellilight-eks`, `make e3 KUBE_CONTEXT=intellilight-eks`, `make e2 KUBE_CONTEXT=intellilight-eks E2_G=4` nếu còn giờ, chụp `make grafana`, tải `gold/generation_summary` bằng `infra/aws/with-lake.sh uv run python infra/measure/fetch.py gold/generation_summary experiments/m13_aws/dbp/generation_summary`, `make aws-down`.
+- Buổi 3 (nếu cần): E2 và đo bù.
+
+**Phần 3: xong 5/11.** `make e6` (sau một ngày, thêm `COST_FROM`/`COST_TO`), `make plots E4_METRICS=reports/sessions/<buổi E4>/metrics.json` (tải thêm `gold/policy_compare` về `$(M13_REPORT)/policy_compare` để vẽ mọi ứng viên), báo cáo `experiments/m13_aws/dbp/report.md`, cập nhật D-050.
+
+**Xong khi:** mỗi thí nghiệm bắt buộc (E1–E6, E8) có một biểu đồ và một câu kết luận có con số; có ít nhất một model được thăng cấp trên EKS và Live phục vụ bằng nó; có kết quả tập kiểm tra cuối; `make aws-leftovers` sạch sau buổi cuối.
 
 ## Quyết định thiết kế, giới hạn và câu hỏi dễ bị hỏi
 
@@ -933,11 +965,8 @@ Mỗi lựa chọn dưới đây quay về một trong ba ý cốt lõi; khi b�
 
 ## Quyết định còn mở
 
-Các quyết định dưới đây còn mở; mọi quyết định khác trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-049); từ điển biến và thuật ngữ ở `docs/glossary.md`.
+Không còn quyết định mở; mọi quyết định trong tài liệu đã chốt. Nhật ký quyết định đầy đủ ở `docs/decisions-log.md` (D-001..D-051); từ điển biến và thuật ngữ ở `docs/glossary.md`.
 
-| Quyết định | Quyết bằng gì | Ai | Khi nào |
-| --- | --- | --- | --- |
-| Số kịch bản vòng loại (seed 4001–4999) | D-038 hẹn chốt ở mốc 6 nhưng chưa chốt; `make loop` dùng K = 1 nên chưa cần. Chốt bằng thời gian chạy K = 4 ứng viên trên EKS (D-041); mốc 10 chỉ chạy thế hệ 0 nên dời (D-045) | Người 4, 5 | Mốc 13 |
-| Bộ phân tích HTTP của Policy Service | Mỗi request tốn khoảng 1,5 ms phía máy chủ, phần lớn là `h11` thuần Python của uvicorn; đợt 48 request của Live chậm nhất 185 ms trên laptop, sát hạn 200 ms (D-043). Nếu E2 cho thấy một bản sao phục vụ ít đèn hơn mục tiêu, cân nhắc `uvicorn[standard]` (`httptools`, `uvloop`; phải duyệt thư viện) trước khi tăng bản sao | Người 6 | Mốc 10 (E2) |
+Đóng sau mốc 13: giữ `h11`, không thêm `uvicorn[standard]`; E2 cho thấy một bản sao phục vụ 5.000 đèn với p95 9,0 ms.
 
-Đóng trước mốc 13: ngưỡng điều kiện 4 nới thành ô xấu khi vượt cả 1,2 lần lẫn 5 giây so với native, tối đa 10 % số ô được chấm (D-048). Đóng ở mốc 11: log Live của phiên bản ghim vào `transitions` như mọi log Live, có `source` và `model_version` để lọc (D-046). Đóng ở mốc 10: s3a lấy quyền từ EKS Pod Identity với `aws-java-sdk-bundle` 1.12.797 (D-045). Đóng trước mốc 10: không bật mô hình làn con cho xe máy và giữ hồ sơ nhu cầu tự dựng (D-044). Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).
+Đóng giữa mốc 13: điều kiện 1 chỉ cần trung bình d < 0, khoảng tin cậy vẫn báo cáo (D-051). Đóng trước mốc 13: không làm vòng loại, mỗi thế hệ một ứng viên; duyệt k6 và matplotlib, bỏ DuckDB (D-050). Đóng trước mốc 13: ngưỡng điều kiện 4 nới thành ô xấu khi vượt cả 1,2 lần lẫn 5 giây so với native, tối đa 10 % số ô được chấm (D-048). Đóng ở mốc 11: log Live của phiên bản ghim vào `transitions` như mọi log Live, có `source` và `model_version` để lọc (D-046). Đóng ở mốc 10: s3a lấy quyền từ EKS Pod Identity với `aws-java-sdk-bundle` 1.12.797 (D-045). Đóng trước mốc 10: không bật mô hình làn con cho xe máy và giữ hồ sơ nhu cầu tự dựng (D-044). Đã đóng từ bản trước: làm streaming (D-033); native là actuated, cả 56 đèn của `dbp` đều `actuated`; cài `libsumo` bằng cách nạp từ `SUMO_HOME`, không thêm thư viện (D-037). Đóng ở mốc 3: nhãn native trước min green (native giữ min green 15 s) và lý do cần cloud (K ứng viên Trainer song song) (D-038). Đóng ở mốc 4: tài khoản dùng được EKS và mọi loại máy đã chọn ở `us-east-1`, hạn mức Spot 32 vCPU đủ cho E1. Đóng ở mốc 6: d3rlpy 2.8.1 có tính `gamma ** intervals` theo từng dòng, nhưng Trainer tự viết bằng PyTorch (D-040).

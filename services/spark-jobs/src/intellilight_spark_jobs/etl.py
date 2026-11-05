@@ -18,6 +18,10 @@ gold/live_rounds/generation=<g>/rounds.json; a rerun keeps them and adds rounds 
 so a round feeds exactly one generation and the Trainer, which reads the last generations
 together, never learns it twice. Its fallback and native rows are lessons like any other: the
 action that happened, with prob 1 (D-043). --source picks sim, live or both (E8b, D-032).
+
+E3 (D-050): --bench-share takes the first share of the collection runs in run_id order and
+writes under bench/e3/ instead of gold/, so the measurement of Spark never changes the lessons;
+it prints the seconds of the job body beside the run and row counts.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ import argparse
 import json
 import math
 import sys
+import time
 
 from fsspec.core import url_to_fs
 from pyspark.sql import Column, DataFrame, SparkSession, Window
@@ -147,16 +152,35 @@ def build_transitions(
     )
 
 
+def bench_runs(run_ids: list[str], share: float) -> list[str]:
+    """The first ceil(share x N) runs: E3 cuts the data by run (architecture: Thí nghiệm)."""
+    if not 0 < share <= 1:
+        raise ValueError(f"the bench share must be in (0, 1], got {share}")
+    return run_ids[: math.ceil(share * len(run_ids))]
+
+
+def bench_dir(lake: LakeLayout, generation: int) -> str:
+    return join(lake.root, "bench", "e3", "transitions", f"generation={generation}")
+
+
 def run_etl(
-    spark: SparkSession, lake: LakeLayout, generation: int, source: str = "sim+live"
+    spark: SparkSession,
+    lake: LakeLayout,
+    generation: int,
+    source: str = "sim+live",
+    bench_share: float | None = None,
 ) -> str:
     """Write gold/transitions/generation=<g>/ from the collection runs of g and/or the Live
-    rounds it takes."""
+    rounds it takes; with bench_share, a share of the collection runs to bench/e3/ (E3)."""
     if source not in SOURCES:
         raise ValueError(f"source must be one of {SOURCES}, got {source!r}")
+    if bench_share is not None and source != "sim":
+        raise ValueError("the E3 bench reads collection runs only: it must never claim rounds")
     runs = []
     if source in ("sim", "sim+live"):
-        runs += [RunRef(r, generation) for r in lesson_runs(lake, generation)]
+        ids = lesson_runs(lake, generation)
+        ids = ids if bench_share is None else bench_runs(ids, bench_share)
+        runs += [RunRef(r, generation) for r in ids]
     rounds = live_rounds(lake, generation) if source in ("live", "sim+live") else []
     runs += rounds
     if not runs:
@@ -174,7 +198,8 @@ def run_etl(
         if broken:  # a grid point without lane_obs would shift the reward by a step
             raise ValueError(f"{broken} lessons do not sum exactly n_steps grid points")
         n_rows = lessons.count()
-        out = lake.gold_dir("transitions", generation)
+        out = lake.gold_dir("transitions", generation) if bench_share is None else \
+            bench_dir(lake, generation)  # fmt: skip
         (
             lessons.drop("n_owned")
             .coalesce(max(1, math.ceil(n_rows / ROWS_PER_FILE)))
@@ -195,13 +220,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", choices=SOURCES, default="sim+live",
                         help="lessons from collection runs, Live rounds or both")  # fmt: skip
     parser.add_argument("--cluster", action="store_true", help="submitted by the Spark Operator")
+    parser.add_argument("--bench-share", type=float, help="E3: share of the runs, to bench/e3/")
     args = parser.parse_args(argv)
     lake = LakeLayout(args.lake) if args.lake else lake_root_from_env()
     spark = job_session("intellilight-etl", lake.root, args.cluster)
     try:
-        out = run_etl(spark, lake, args.generation, args.source)
+        start = time.monotonic()
+        out = run_etl(spark, lake, args.generation, args.source, args.bench_share)
+        seconds = time.monotonic() - start
     finally:
         spark.stop()
+    if args.bench_share is not None:  # one JSON line for infra/measure/e3.py to read
+        print(json.dumps({"bench": "e3", "share": args.bench_share, "seconds": seconds,
+                          "runs": len(bench_runs(lesson_runs(lake, args.generation),
+                                                 args.bench_share))}), flush=True)  # fmt: skip
+        return 0
     transitions = read_parquet("transitions", out)
     print(json.dumps({"generation": args.generation, "out": out, "rows": transitions.num_rows,
                       "runs": len(set(transitions["run_id"].to_pylist())),

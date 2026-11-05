@@ -8,7 +8,7 @@ Tài liệu này giải thích **mọi tên biến, tên bảng, tên cột và 
 - Khi gặp một tên lạ: tra ở **mục 17 (Tra nhanh A–Z)**, rồi nhảy tới mục được chỉ.
 - Mục 18 liệt kê những chỗ cả nhóm hay hiểu nhầm. Nên đọc trước khi code.
 
-Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-049 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
+Tài liệu mô tả mọi quyết định **đã chốt** (D-001..D-051 trong `docs/decisions-log.md`). Lần nâng hợp đồng (architecture: mục Bốn hợp đồng) đã đưa các cột và hằng số mới vào `intellilight_core`. Một số biến đã chốt nhưng thuộc các mốc sau (Spark, Trainer, Backend) nên **chưa có trong code**; chúng được ghi "chưa có trong code" ngay tại chỗ, và gom lại ở mục 16.
 
 ---
 
@@ -1202,7 +1202,7 @@ Bucket là nguồn sự thật; hai bảng này theo sau nó và dựng lại đ
 
 | # | Tên | Điều kiện |
 | --- | --- | --- |
-| 1 | Chờ ít hơn rõ rệt | Cận trên khoảng tin cậy 95 % của trung bình d\_i nhỏ hơn 0 |
+| 1 | Chờ ít hơn | Trung bình d\_i nhỏ hơn 0 (D-051); cận trên khoảng tin cậy 95 % vẫn báo cáo, không còn là ngưỡng |
 | 2 | Không bỏ sót xe | Tỷ lệ đến đích không giảm quá 2 điểm phần trăm so với model hiện tại |
 | 3 | Không gây kẹt cứng | Tổng teleport của ứng viên, tính cả giai đoạn xả, ≤ max(1,1 × của hiện tại; của hiện tại + 5) |
 | 4 | Không làm tệ ngã tư nào | Trong các ô đèn × hướng vào có ít nhất 200 lượt xe, tối đa 10 % số ô (làm tròn xuống) có độ trễ trung vị vượt cả 1,2 lần native lẫn native + 5 giây (D-048) |

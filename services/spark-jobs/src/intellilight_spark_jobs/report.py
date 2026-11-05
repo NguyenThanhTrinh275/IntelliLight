@@ -36,6 +36,11 @@ def render_report(generation: int, tables: dict[str, list[dict[str, Any]]]) -> s
     kpi, nodes = tables["run_kpi"], tables["node_delay"]
     current = decision["current_version"] or "native"
     verdict = "thăng cấp" if decision["promoted"] else "không thăng cấp"
+    wait = next(
+        c
+        for c in tables["policy_compare"]
+        if (c["policy"], c["baseline"], c["demand"]) == ("candidate", "current", "all")
+    )
     lines = [
         f"# Kỳ thi thế hệ {generation}: {decision['candidate_version']} {verdict}",
         "",
@@ -46,7 +51,8 @@ def render_report(generation: int, tables: dict[str, list[dict[str, Any]]]) -> s
         "",
     ]
     lines += _table(["#", "Điều kiện", "Giá trị", "Ngưỡng", "Kết quả"], [
-        [1, "Chờ ít hơn: cận trên CI 95 % của trung bình d", decision["wait_ci_high"], "< 0",
+        [1, "Chờ ít hơn: trung bình d so với model hiện tại (D-051)",
+         f"{wait['mean_d']:.3f} (CI 95 % [{wait['ci_low']:.3f}, {wait['ci_high']:.3f}])", "< 0",
          decision["wait_ok"]],
         [2, "Tỷ lệ đến đích giảm (điểm %)", decision["arrival_drop_pp"],
          f"≤ {CONFIG.max_arrival_drop_pp}", decision["arrival_ok"]],

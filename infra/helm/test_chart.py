@@ -79,9 +79,32 @@ def test_generation_order(kind: list[dict]) -> None:
 
 def test_one_generation_or_rollback_at_a_time(kind: list[dict]) -> None:
     """D-025: never two Promoters writing models/current.json."""
-    for name in ("generation", "rollback"):
+    for name in ("generation", "rollback", "final-test"):
         spec = _find(kind, "WorkflowTemplate", name)["spec"]
         assert spec["synchronization"] == {"mutexes": [{"name": "generation"}]}
+
+
+def test_final_test_reuses_the_steps_of_a_generation(kind: list[dict]) -> None:
+    """D-050: plan the final test set, run it as an Indexed Job, then the Spark job final-test,
+    with the very templates of the generation workflow."""
+    spec = _find(kind, "WorkflowTemplate", "final-test")["spec"]
+    assert spec["serviceAccountName"] == "workflow"
+    assert [p["name"] for p in spec["arguments"]["parameters"]] == ["generation", "map"]
+    steps = [step for group in _templates(kind, "final-test")["final-test"]["steps"]
+             for step in group]  # fmt: skip
+    assert [(s["name"], s["templateRef"]) for s in steps] == [
+        ("plan-test", {"name": "generation", "template": "plan"}),
+        ("test", {"name": "generation", "template": "simulate"}),
+        ("report", {"name": "generation", "template": "spark"}),
+    ]  # fmt: skip
+    args = [{p["name"]: p["value"] for p in s["arguments"]["parameters"]} for s in steps]
+    assert args[0]["command"] == ("final-test --generation {{workflow.parameters.generation}} "
+                                  "--map {{workflow.parameters.map}}")  # fmt: skip
+    assert args[1] == {"stage": "test", "count": "{{steps.plan-test.outputs.parameters.count}}"}
+    assert args[2] == {"job": "final-test"}
+    app = _argo(_templates(kind)["spark"]["resource"]["manifest"],
+                **{**PARAMS, "inputs.parameters.job": "final-test"})  # fmt: skip
+    assert app["metadata"]["generateName"] == "g1-final-test-"  # a valid Kubernetes name
 
 
 def test_simulation_jobs_rewrite_exactly_their_runs(kind: list[dict]) -> None:
@@ -478,3 +501,37 @@ def test_streaming_objects(kind: list[dict]) -> None:
     assert _env_values(live)["KAFKA_BOOTSTRAP"] == bootstrap
     text = yaml.safe_dump_all(docs)
     assert "AWS_SECRET_ACCESS_KEY: " not in text and "password: " not in text.lower()
+
+
+def test_grafana_dashboard_is_loaded_by_the_sidecar(kind: list[dict]) -> None:
+    """D-050: kube-prometheus-stack's Grafana loads ConfigMaps labelled grafana_dashboard from
+    every namespace (platform stack); the queries use the metrics that exist: the Policy Service
+    histogram and counters, kube-state-metrics with the pool and step labels."""
+    import json
+
+    cm = _find(kind, "ConfigMap", "grafana-dashboard-intellilight")
+    assert cm["metadata"]["labels"]["grafana_dashboard"] == "1"
+    dashboard = json.loads(cm["data"]["intellilight.json"])
+    assert dashboard["title"] == "IntelliLight" and dashboard["uid"] == "intellilight"
+    exprs = " ".join(t["expr"] for p in dashboard["panels"] for t in p["targets"])
+    for metric in (
+        "label_intellilight_io_pool",
+        "label_step",
+        "act_latency_seconds_bucket",
+        "act_responses_total",
+        "act_errors_total",
+        "kube_pod_status_phase",
+    ):
+        assert metric in exprs, metric
+    assert all(p["datasource"] == {"type": "prometheus", "uid": "${datasource}"}
+               for p in dashboard["panels"])  # fmt: skip
+
+
+def test_the_spark_role_writes_where_its_jobs_write() -> None:
+    """final-test writes reports/final_test/ and etl --bench-share writes bench/ (E3, E8): kind
+    has no IAM, so only this test catches a missing prefix before an EKS session."""
+    text = TERRAFORM_CLUSTER.read_text()
+    line = next(s for s in text.splitlines() if s.strip().startswith("spark "))
+    for prefix in ("silver/", "gold/", "checkpoints/", "reports/final_test/", "bench/"):
+        assert f'"{prefix}"' in line.split("write")[1], prefix
+    assert '"bench/"' in line.split("write")[0], "the s3a committer reads back what it writes"

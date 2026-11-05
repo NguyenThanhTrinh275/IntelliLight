@@ -237,6 +237,35 @@ def exam(
     return _planned_once(generation, Stage.EVAL, manifest, entries)
 
 
+def final_test(
+    generation: int,
+    map_id: str,
+    current: str | None,
+    manifest: Manifest | None = None,
+    mix: str = "hcm",
+) -> Manifest:
+    """The final test set appended to the manifest of the last generation (architecture: Kỳ thi,
+    D-050): the current model and native on 3 levels x seeds 2001-2008, epsilon 0. It runs once,
+    after the last generation, so no model is ever chosen on it."""
+    if current is None:
+        raise ValueError("the final test compares the current model with native: promote one first")
+    entries = [
+        ManifestEntry(
+            run_id=format_run_id(generation, Stage.TEST, 0),  # renumbered when appended
+            stage=Stage.TEST,
+            policy=policy,
+            model_version=version,
+            scenario_id=format_scenario_id(map_id, demand, mix, seed),
+            sumo_seed=seed,
+            epsilon=0.0,
+        )
+        for policy, version in (("model", current), ("native", None))
+        for demand in EXAM_DEMANDS
+        for seed in SEED_RANGES[Stage.TEST]
+    ]
+    return _planned_once(generation, Stage.TEST, manifest, entries)
+
+
 def e8b_exam(
     generation: int,
     map_id: str,

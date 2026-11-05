@@ -51,11 +51,17 @@ def _metas(lake: LakeLayout, generation: int, run_ids: list[str]) -> list[dict[s
 
 
 def e8b_kpi(
-    spark: SparkSession, lake: LakeLayout, generation: int, config: CoreConfig = CONFIG
+    spark: SparkSession,
+    lake: LakeLayout,
+    generation: int,
+    config: CoreConfig = CONFIG,
+    stage: Stage = Stage.EVAL,
 ) -> list[dict[str, Any]]:
-    run_ids = complete_runs(lake, generation, (Stage.EVAL,), BRONZE_TABLES)
+    """run_kpi of every complete run of a stage, with the model version (or native) as role; the
+    final test set (stage test) reuses it."""
+    run_ids = complete_runs(lake, generation, (stage,), BRONZE_TABLES)
     if not run_ids:
-        raise FileNotFoundError(f"generation {generation} has no complete exam run")
+        raise FileNotFoundError(f"generation {generation} has no complete {stage} run")
     metas = _metas(lake, generation, run_ids)
     meta = spark.createDataFrame([tuple(m[c] for c in _META_COLUMNS) for m in metas],
                                  _META_DDL)  # fmt: skip

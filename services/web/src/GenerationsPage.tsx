@@ -77,7 +77,7 @@ export function GenerationsPage() {
               <th>Thăng cấp</th>
               <th>Phục vụ sau đó</th>
               <th>So với native</th>
-              <th>Cận trên CI (điều kiện 1)</th>
+              <th>Cận trên CI 95 %</th>
               <th>Ô trễ (điều kiện 4)</th>
               <th>FQE log Live</th>
               <th>Return kỳ thi</th>

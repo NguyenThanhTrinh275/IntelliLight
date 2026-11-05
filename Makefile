@@ -2,7 +2,7 @@
 	run-measure gen0 etl train exam analytics promote loop aws-check aws-smoke-up aws-smoke-down \
 	images local-up local-down gen rollback live-fault live-logs aws-bootstrap aws-data \
 	images-push aws-up aws-gen export-metrics aws-down aws-leftovers aws-report ui ui-password e8b \
-	m11-live m12-stream
+	m11-live m12-stream e1 aws-e1 final-test e3 e2 e6 plots grafana grafana-password
 
 MAP ?= dbp
 # Local lake unless INTELLILIGHT_LAKE_URL is already set (invariant 7: all storage via fsspec)
@@ -170,8 +170,10 @@ aws-up:
 		WEB_PUBLIC=$(WEB_PUBLIC) WEB_ALLOW=$(WEB_ALLOW) \
 		TIMINGS=$(AWS_REPORT)/timings.json infra/aws/up.sh
 
+AWS_COLLECT_RUNS ?= 16
 aws-gen:
-	$(MAKE) gen KUBE_CONTEXT=$(EKS_CONTEXT) COLLECT_RUNS=16 SUMMARY=$(AWS_REPORT)/g$(G).json
+	$(MAKE) gen KUBE_CONTEXT=$(EKS_CONTEXT) COLLECT_RUNS=$(AWS_COLLECT_RUNS) \
+		SUMMARY=$(AWS_REPORT)/g$(G).json
 
 export-metrics:
 	eval "$$(aws configure export-credentials --format env)" && \
@@ -212,3 +214,92 @@ m11-live:
 m12-stream:
 	infra/local/with-lake.sh uv run python infra/local/m12_stream.py --context $(KUBE_CONTEXT) \
 		--map $(MAP)
+
+# Milestone 13 (D-050). E1, E4 and E5b rerun the planned collection runs of generation 0 with
+# 32 ... 1 workers; on EKS first `make aws-gen G=0 AWS_COLLECT_RUNS=64 AWS_REPORT=$(M13_REPORT)`.
+# On kind: make e1 E1_RUNS=12 E1_LEVELS='4 2 1' E1_KILL=2 LAKE_WRAP=infra/local/with-lake.sh
+M13_REPORT ?= experiments/m13_aws/$(MAP)
+E1_RUNS ?= 64
+E1_LEVELS ?= 32 16 8 4 2 1
+E1_SINGLE ?= 2 1
+E1_KILL ?= 16
+WAIT_ZERO ?= 0
+LAKE_WRAP ?= infra/aws/with-lake.sh
+e1:
+	uv run python infra/measure/e1.py --context $(KUBE_CONTEXT) --runs $(E1_RUNS) \
+		--levels $(E1_LEVELS) --single $(E1_SINGLE) --wait-zero $(WAIT_ZERO) \
+		$(if $(E1_KILL),--kill $(E1_KILL) --digest-cmd "$(LAKE_WRAP) uv run python \
+		infra/measure/digests.py --generation 0 --runs $(E1_RUNS)") \
+		--results $(M13_REPORT)/results.csv
+
+aws-e1:
+	$(MAKE) e1 KUBE_CONTEXT=$(EKS_CONTEXT) WAIT_ZERO=1800
+
+# E8 (D-050): once after the last generation G, the current model and native on the final test
+# set, then its report from the lake into $(M13_REPORT)/final_test/
+final-test:
+	uv run python infra/local/generation.py --context $(KUBE_CONTEXT) final-test \
+		-p generation=$(G) -p map=$(MAP) --summary $(M13_REPORT)/final_test/workflow.json
+	$(LAKE_WRAP) uv run python infra/measure/fetch.py reports/final_test/generation=$(G) \
+		$(M13_REPORT)/final_test
+
+# E3 (D-050): etl of generation E3_G with 8, 4, 2, 1 executors on 10, 50, 100 % of its runs,
+# written under bench/e3/ (gold never changes)
+E3_G ?= 0
+E3_EXECUTORS ?= 1 2 4 8
+E3_SHARES ?= 0.1 0.5 1
+E3_REPEATS ?= 1
+e3:
+	uv run python infra/measure/e3.py --context $(KUBE_CONTEXT) --generation $(E3_G) \
+		--executors $(E3_EXECUTORS) --shares $(E3_SHARES) --repeats $(E3_REPEATS) \
+		--results $(M13_REPORT)/results.csv
+
+# E2 (D-050): k6 on the batch pool, 100 ... 5000 lights against the Policy Service, its HPA
+# pinned to one replica (off) then free (on); states from the lessons of generation E2_G.
+# On kind: make e2 E2_HPA=off E2_LEVELS='100 500' E2_VERSION=v1 LAKE_WRAP=infra/local/with-lake.sh
+E2_G ?= 1
+E2_VERSION ?=
+E2_LEVELS ?= 100 1000 5000 10000 20000
+E2_HPA ?= off on
+E2_DURATION ?= 120
+e2:
+	uv run python infra/measure/e2.py --context $(KUBE_CONTEXT) --levels $(E2_LEVELS) \
+		--hpa $(E2_HPA) --duration $(E2_DURATION) --results $(M13_REPORT)/results.csv \
+		--states-cmd "$(LAKE_WRAP) uv run python infra/measure/e2_states.py \
+		--generation $(E2_G) $(if $(E2_VERSION),--version $(E2_VERSION))"
+
+# E6 (D-050): cost per session, per generation and of serving 1000 lights, from the exported
+# Prometheus series; COST_FROM/COST_TO (dates) also read Cost Explorer by tag project, which
+# must be activated once as a cost allocation tag in the Billing console
+E2_REPLICAS_1000 ?=
+COST_FROM ?=
+COST_TO ?=
+E6_METRICS ?= reports/sessions/*/metrics.json
+e6:
+	uv run python infra/measure/e6.py --metrics $(E6_METRICS) \
+		--generations $(wildcard $(M13_REPORT)/g*.json) --results $(M13_REPORT)/results.csv \
+		$(if $(E2_REPLICAS_1000),--replicas-1000 $(E2_REPLICAS_1000)) \
+		$(if $(COST_FROM),--cost-explorer $(COST_FROM) $(COST_TO))
+
+# Charts and summary of milestone 13 from results.csv; the learning curve, the candidates and
+# the final test come from the lake: $(LAKE_WRAP) uv run python infra/measure/fetch.py \
+#   gold/generation_summary $(M13_REPORT)/generation_summary (and gold/policy_compare).
+# E4_METRICS: reports/sessions/<start>/metrics.json of the session that ran E4
+E4_METRICS ?=
+plots:
+	uv run python experiments/plots.py $(M13_REPORT)/results.csv $(M13_REPORT)/charts \
+		$(if $(wildcard $(M13_REPORT)/generation_summary),--generations-dir \
+		$(M13_REPORT)/generation_summary) \
+		$(if $(wildcard $(M13_REPORT)/final_test/final_test.json),--final-test \
+		$(M13_REPORT)/final_test/final_test.json) \
+		$(if $(wildcard $(M13_REPORT)/policy_compare),--compare $(M13_REPORT)/policy_compare) \
+		$(if $(E4_METRICS),--e4-metrics $(E4_METRICS))
+
+# Grafana of the EKS cluster with the IntelliLight dashboard (D-050), through a port-forward
+grafana:
+	@echo "Grafana on http://localhost:3000, dashboard IntelliLight (user admin, make grafana-password)"
+	kubectl --context $(EKS_CONTEXT) -n observability port-forward svc/kube-prometheus-stack-grafana 3000:80
+
+grafana-password:
+	@kubectl --context $(EKS_CONTEXT) -n observability get secret kube-prometheus-stack-grafana \
+		-o jsonpath='{.data.admin-password}' | base64 -d; echo

@@ -12,14 +12,15 @@ from __future__ import annotations
 import runpy
 import sys
 
-JOBS = ("etl", "analytics", "streaming")
+JOBS = ("etl", "analytics", "streaming", "final-test")  # Kubernetes names: no underscore
 
 
 def main() -> None:
     if len(sys.argv) < 2 or sys.argv[1] not in JOBS:
         raise SystemExit(f"usage: launch.py {{{', '.join(JOBS)}}} [args]")
     job = sys.argv.pop(1)
-    runpy.run_module(f"intellilight_spark_jobs.{job}", run_name="__main__", alter_sys=True)
+    module = f"intellilight_spark_jobs.{job.replace('-', '_')}"
+    runpy.run_module(module, run_name="__main__", alter_sys=True)
 
 
 if __name__ == "__main__":

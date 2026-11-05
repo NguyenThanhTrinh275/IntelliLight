@@ -25,6 +25,7 @@ Tài liệu chính:
 | 10 | Cột mốc 2: cùng vòng lặp trên EKS (Terraform 4 stack, Spot tự co giãn, Pod Identity), `make aws-down` xóa sạch | Xong ([báo cáo](experiments/m10_aws/dbp/report.md), D-045) |
 | 11 | Web (màn Thế hệ, Live), ghi đè tay, log Live vào `transitions`, FQE cạnh kỳ thi, thí nghiệm E8b | Xong ([tóm tắt](experiments/m11_live/dbp/summary.md), [E8b](experiments/e8b/dbp/report.md), D-046) |
 | 12 | Streaming: Kafka (Strimzi), Spark Structured Streaming, Replay Producer, cảnh báo kẹt cứng và ghi đè tự động | Xong ([báo cáo](experiments/m12_stream/dbp/report.md), D-047) |
+| 13 | Chạy thật và đo trên EKS: 6 thế hệ, tập kiểm tra cuối, E1–E6, E8 | Xong ([báo cáo](experiments/m13_aws/dbp/report.md), D-048, D-050, D-051; v3 chờ ít hơn native 15,5 %) |
 
 ## Cài đặt (một lần)
 
@@ -219,6 +220,20 @@ make m12-stream            # khoảng 25 phút: bật Kafka và Spark Streaming,
 ```
 
 Lệnh bật `streaming.enabled` trên chart (Kafka một node, 3 topic, SparkApplication `streaming`, WorkflowTemplate `replay`). Trên màn Live, tab "Ùn tắc (streaming)" tô màu bản đồ theo mức ùn tắc của phút vừa chốt, chọn nguồn Live hoặc vùng phát lại; mỗi cảnh báo kẹt cứng tự tạo ghi đè 10 phút mô phỏng cho đúng đèn của nó.
+
+## Đo đạc trên cloud (mốc 13)
+
+Công cụ đo nằm trong `infra/measure/` và `experiments/plots.py`; mọi kết quả ghi vào `experiments/m13_aws/<map>/results.csv`. Kịch bản lệnh của từng buổi EKS (tốn tiền, hỏi trước) và lần chạy thử trên kind ở `docs/architecture.md`, mục **Việc của mốc 13** (D-050).
+
+```bash
+make aws-e1                # E1, E4, E5b: 64 run thu thập với 32 → 1 worker, xóa một node giữa chừng
+make e2 KUBE_CONTEXT=intellilight-eks          # E2: k6 100 → 5.000 đèn, HPA tắt rồi bật
+make e3 KUBE_CONTEXT=intellilight-eks          # E3: Spark etl 8 → 1 executor × 10/50/100 % dữ liệu
+make final-test G=5 KUBE_CONTEXT=intellilight-eks   # E8: tập kiểm tra cuối, một lần
+make e6                    # E6: chi phí từ node-giờ (COST_FROM/COST_TO thêm Cost Explorer)
+make plots                 # biểu đồ PNG và summary.md
+make grafana               # dashboard IntelliLight của cụm EKS ở http://localhost:3000
+```
 
 ## Chạy trên AWS (mốc 10)
 

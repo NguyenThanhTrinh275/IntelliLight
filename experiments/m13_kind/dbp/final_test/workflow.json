@@ -1,0 +1,39 @@
+{
+  "workflow": "final-test-87rf4",
+  "phase": "Succeeded",
+  "started": "2026-10-28T06:34:54Z",
+  "finished": "2026-10-28T06:38:18Z",
+  "seconds": 204.0,
+  "message": null,
+  "steps": [
+    {
+      "step": "plan-test(0)",
+      "template": null,
+      "phase": "Succeeded",
+      "started": "2026-10-28T06:34:54Z",
+      "seconds": 50.0,
+      "outputs": {
+        "count": "48"
+      },
+      "message": null
+    },
+    {
+      "step": "test",
+      "template": null,
+      "phase": "Succeeded",
+      "started": "2026-10-28T06:35:54Z",
+      "seconds": 88.0,
+      "outputs": {},
+      "message": null
+    },
+    {
+      "step": "report",
+      "template": null,
+      "phase": "Succeeded",
+      "started": "2026-10-28T06:37:31Z",
+      "seconds": 37.0,
+      "outputs": {},
+      "message": null
+    }
+  ]
+}

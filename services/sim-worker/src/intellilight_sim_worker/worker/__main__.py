@@ -65,6 +65,7 @@ from .manifest import (
     collect,
     e8b_exam,
     exam,
+    final_test,
     generation0,
     job_index,
     read_manifest,
@@ -171,6 +172,19 @@ def plan_e8b_exam(
     return manifest
 
 
+def plan_final_test(
+    lake: LakeLayout, generation: int, map_id: str, mix: str, spec, net_path: Path
+) -> Manifest:
+    """Append the final test set to the manifest of the last generation and build its scenarios:
+    the current model (models/current.json) against native, once (architecture: Kỳ thi, D-050)."""
+    pointer = read_current(lake)
+    manifest = final_test(generation, map_id, None if pointer is None else pointer.version,
+                          _existing_manifest(lake, generation), mix)  # fmt: skip
+    _build_scenarios(manifest, Stage.TEST, spec, net_path, lake)
+    write_manifest(lake, generation, manifest)
+    return manifest
+
+
 def plan_collect_runs(
     lake: LakeLayout, generation: int, map_id: str, n_runs: int, mix: str, spec, net_path: Path
 ) -> Manifest:
@@ -263,6 +277,11 @@ def main(argv: list[str] | None = None) -> int:
     plan_e8b.add_argument("--map", required=True)
     plan_e8b.add_argument("--versions", nargs="+", required=True, help="models besides native")
     plan_e8b.add_argument("--mix", default="hcm")
+    plan_final = sub.add_parser("final-test", help="append the final test set to a manifest")
+    plan_final.add_argument("--generation", type=int, required=True, help="the last generation")
+    plan_final.add_argument("--map", required=True)
+    plan_final.add_argument("--mix", default="hcm")
+    plan_final.add_argument("--count-file", type=Path, help="write the number of runs here")
     plan_collect = sub.add_parser("plan-collect", help="append the collection of a generation")
     plan_collect.add_argument("--generation", type=int, required=True)
     plan_collect.add_argument("--map", required=True)
@@ -327,6 +346,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "e8b-exam":
         plan_e8b_exam(lake, args.generation, args.map, args.versions, args.mix, spec, net_path)
         print(lake.manifest(args.generation))
+        return 0
+    if args.command == "final-test":
+        manifest = plan_final_test(lake, args.generation, args.map, args.mix, spec, net_path)
+        print(lake.manifest(args.generation))
+        _write_count(args.count_file, manifest, Stage.TEST)
         return 0
     if args.command == "plan-collect":
         manifest = plan_collect_runs(lake, args.generation, args.map, args.runs, args.mix, spec,

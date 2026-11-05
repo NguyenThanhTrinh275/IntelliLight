@@ -27,6 +27,12 @@ k() { kubectl --context "$EKS_CONTEXT" "$@"; }
 
 "$HERE/tf.sh" cluster apply -input=false -auto-approve -var "name=$CLUSTER"
 aws eks update-kubeconfig --region "$REGION" --name "$CLUSTER" --alias "$EKS_CONTEXT" >/dev/null
+# The system nodes start before their ASG propagates the project tag; tag them for Cost Explorer
+nodes=$(aws ec2 describe-instances --region "$REGION" --output text \
+  --filters "Name=tag:eks:cluster-name,Values=$CLUSTER" "Name=instance-state-name,Values=pending,running" \
+  --query 'Reservations[].Instances[].InstanceId')
+# shellcheck disable=SC2086 # one argument per instance id
+[ -z "$nodes" ] || aws ec2 create-tags --region "$REGION" --resources $nodes --tags Key=project,Value=intellilight
 "$HERE/tf.sh" platform apply -input=false -auto-approve -var "cluster_name=$CLUSTER"
 
 pg_password=$(k -n platform get secret postgres-credentials -o 'jsonpath={.data.password}' \

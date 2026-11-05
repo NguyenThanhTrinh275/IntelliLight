@@ -289,6 +289,18 @@ resource "aws_autoscaling_group_tag" "ca_template" {
   }
 }
 
+# default_tags stop at the node group: without this the instances of every pool, most of the
+# bill, are missing from Cost Explorer by tag project (E6, D-050)
+resource "aws_autoscaling_group_tag" "project" {
+  for_each               = local.node_groups
+  autoscaling_group_name = aws_eks_node_group.pool[each.key].resources[0].autoscaling_groups[0].name
+  tag {
+    key                 = "project"
+    value               = "intellilight"
+    propagate_at_launch = true
+  }
+}
+
 # --- Add-ons ------------------------------------------------------------------------------------
 
 resource "aws_eks_addon" "pod_identity" {
@@ -326,7 +338,7 @@ locals {
   workloads = {
     workflow           = { namespace = "jobs", read = local.read_all, write = ["static/", "scenarios/", "runs/"] }
     sim-worker         = { namespace = "jobs", read = local.read_all, write = ["bronze/"] }
-    spark              = { namespace = "jobs", read = local.read_all, write = ["silver/", "gold/", "checkpoints/"] }
+    spark              = { namespace = "jobs", read = concat(local.read_all, ["bench/"]), write = ["silver/", "gold/", "checkpoints/", "reports/final_test/", "bench/"] }
     trainer            = { namespace = "jobs", read = local.read_all, write = ["models/"] }
     policy-service     = { namespace = "serving", read = ["models/"], write = [] }
     live-simulator     = { namespace = "serving", read = local.read_all, write = ["bronze/live/", "scenarios/"] }

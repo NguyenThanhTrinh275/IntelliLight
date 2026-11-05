@@ -262,3 +262,28 @@ def test_each_live_round_feeds_one_generation(spark, tmp_path: Path) -> None:
     _, g0 = _etl(spark, lake, 0)  # a rerun keeps its rounds and takes none of generation 1
     assert set(g0.filter(pc.equal(g0["source"], "live"))["run_id"].to_pylist()) == {"g0-live-000"}
     assert json.loads(read_bytes(lake.live_rounds(1))) == ["g0-live-001"]
+
+
+def test_bench_takes_a_share_of_the_runs_and_leaves_gold_alone(spark, live_lake) -> None:
+    """E3 (D-050): the first ceil(share x N) collection runs in run_id order, written under
+    bench/; gold/transitions and the Live rounds a generation took are never touched."""
+    from fsspec.core import url_to_fs
+
+    from intellilight_spark_jobs.etl import bench_runs, run_etl
+
+    assert bench_runs([f"r{i}" for i in range(10)], 0.1) == ["r0"]
+    assert bench_runs([f"r{i}" for i in range(10)], 0.5) == [f"r{i}" for i in range(5)]
+    assert bench_runs(["r0", "r1", "r2"], 1.0) == ["r0", "r1", "r2"]
+    with pytest.raises(ValueError, match="share"):
+        bench_runs(["r0"], 0)
+    lake, _, _ = live_lake
+    fs, gold = url_to_fs(lake.gold_dir("transitions", 0))
+    before = sorted(fs.find(gold)) if fs.exists(gold) else []
+    rounds = lake.live_rounds(0)
+    taken = read_bytes(rounds) if url_to_fs(rounds)[0].exists(url_to_fs(rounds)[1]) else None
+    out = run_etl(spark, lake, 0, "sim", bench_share=1.0)
+    assert out.endswith("/bench/e3/transitions/generation=0")
+    assert set(read_parquet("transitions", out)["run_id"].to_pylist()) == {"g0-collect-000"}
+    assert (sorted(fs.find(gold)) if fs.exists(gold) else []) == before
+    after = read_bytes(rounds) if url_to_fs(rounds)[0].exists(url_to_fs(rounds)[1]) else None
+    assert after == taken
