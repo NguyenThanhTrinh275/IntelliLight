@@ -82,3 +82,93 @@ def test_learning_curve_turns_log_ratios_into_percent() -> None:
     ((x, pct, low, high),) = curve_points(curve)
     assert x == 2 and pct == pytest.approx(100 * math.expm1(-0.13))
     assert (low, high) == pytest.approx((100 * math.expm1(-0.17), 100 * math.expm1(-0.08)))
+
+
+def _compare_dir(tmp_path: Path) -> Path:
+    """gold/policy_compare has no generation column: it is in the directory name."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    rows = {
+        1: [("candidate", "native", "all", -0.02, -0.07, 0.02, -0.0198),
+            ("candidate", "native", "low", 0.1, 0.0, 0.2, 0.105)],
+        4: [("candidate", "native", "all", -0.14, -0.18, -0.09, -0.13),
+            ("candidate", "current", "all", 0.03, 0.01, 0.06, 0.03),
+            ("current", "native", "all", -0.17, -0.22, -0.11, -0.16)],
+    }  # fmt: skip
+    names = ["policy", "baseline", "demand", "mean_d", "ci_low", "ci_high", "pct_change"]
+    for generation, values in rows.items():
+        directory = tmp_path / "compare" / f"generation={generation}"
+        directory.mkdir(parents=True)
+        table = pa.table({n: [v[i] for v in values] for i, n in enumerate(names)})
+        pq.write_table(table, directory / "part-00000.parquet")
+    return tmp_path / "compare"
+
+
+def test_candidates_come_from_policy_compare(tmp_path: Path) -> None:
+    import math
+
+    from plots import candidate_scores
+
+    scores = candidate_scores(_compare_dir(tmp_path))
+    assert [s["generation"] for s in scores] == [1, 4]
+    assert scores[1]["vs_native"] == pytest.approx(-13.0)
+    assert scores[1]["vs_current"] == pytest.approx(3.0)
+    assert scores[1]["low"] == pytest.approx(100 * math.expm1(-0.18))
+    assert scores[0]["vs_native"] == pytest.approx(-1.98)  # the row of all levels, not `low`
+
+
+def _write_results(tmp_path: Path, rows: list[dict[str, str]]) -> Path:
+    results = tmp_path / "results.csv"
+    with results.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["experiment", "params", "repeat", "metric",
+                                               "value", "image_tag", "at"])  # fmt: skip
+        writer.writeheader()
+        writer.writerows({**r, "image_tag": "t", "at": "2026-10-30T08:00:00Z"} for r in rows)
+    return results
+
+
+def test_summary_states_a_conclusion_with_numbers(tmp_path: Path) -> None:
+    bill = {"experiment": "E6", "params": "from=2026-11-04;scope=bill;to=2026-11-05",
+            "repeat": "1", "metric": "billed", "value": "2.55"}  # fmt: skip
+    gen = {"experiment": "E6", "params": "scope=generation;workflow=g", "repeat": "1",
+           "metric": "per_1000_runs", "value": "2.5"}  # fmt: skip
+    out = tmp_path / "charts"
+    render_all(_write_results(tmp_path, [*ROWS, bill, gen]), out)
+    summary = (out / "summary.md").read_text()
+    # one replica holds 100 lights (1000 misses 50 ms); with the HPA 1000 lights on 4 replicas
+    assert "Một bản sao: tới 100 đèn" in summary
+    assert "HPA bật: tới 1000 đèn với 4 bản sao" in summary
+    assert "nhanh nhất ở 8 executor, speedup 5.00" in summary
+    assert "Hóa đơn" in summary and "$2.55" in summary
+
+
+def test_an_error_rate_disqualifies_a_level_of_e2(tmp_path: Path) -> None:
+    from plots import e2_conclusion
+
+    rows = [{"hpa": "off", "lights": n, "p95_ms": p95, "error_rate": err, "max_replicas": 1}
+            for n, p95, err in [(100, 2.0, 0.0), (5000, 9.0, 0.0), (10000, 40.0, 0.2)]]  # fmt: skip
+    assert "tới 5000 đèn" in e2_conclusion(rows)
+
+
+def test_candidates_and_batch_nodes_add_to_the_charts(tmp_path: Path) -> None:
+    import json
+
+    metrics = tmp_path / "metrics.json"
+    metrics.write_text(json.dumps({"queries": {"batch_nodes": {"series": [
+        {"values": [[0, "0"], [600, "4"], [1200, "0"]]}]}}}))  # fmt: skip
+    curve_dir = tmp_path / "curve" / "generation=4"
+    curve_dir.mkdir(parents=True)
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    pq.write_table(pa.table({"generation": [4], "candidate_version": ["v4"],
+                             "previous_version": ["v3"], "promoted": [False],
+                             "vs_native_pct_change": [-0.16], "vs_native_ci_low": [-0.22],
+                             "vs_native_ci_high": [-0.11]}), curve_dir / "p.parquet")  # fmt: skip
+    out = tmp_path / "charts"
+    written = render_all(_write_results(tmp_path, ROWS), out, tmp_path / "curve",
+                         compare=_compare_dir(tmp_path), e4_metrics=metrics)  # fmt: skip
+    assert {"e4.png", "e8.png"} <= {p.name for p in written}
+    summary = (out / "summary.md").read_text()
+    assert "Ứng viên so với native" in summary and "-13.0 %" in summary and "+3.0 %" in summary

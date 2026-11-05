@@ -5,8 +5,10 @@
         [--final-test experiments/m13_aws/dbp/final_test/final_test.json]
 
 Reads the rows of results.csv (rule 6) and writes one PNG per experiment that has data, plus
-summary.md: a table and one sentence with numbers per experiment, for the slides. E4 and E5b
-are a few headline numbers, so they are sentences, not charts. Medians over repeats (rule 3).
+summary.md: a table and one sentence with numbers per experiment, for the slides. E5b is a few
+headline numbers, so it is a sentence, not a chart. E4 is the batch pool over a session, from
+--e4-metrics; --compare (gold/policy_compare) adds every candidate to E8, since the current
+model alone hides a candidate that got worse. Medians over repeats (rule 3).
 """
 
 from __future__ import annotations
@@ -26,12 +28,14 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import MaxNLocator  # noqa: E402
 
 # Reference palette of the dataviz method (validated: categorical slots 1-4 on a light surface;
 # slots 3 and 4 sit below 3:1, so every series is labelled directly)
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
 SURFACE, INK, INK_2, MUTED, GRID, AXIS = ("#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#e1e0d9",
                                           "#c3c2b7")  # fmt: skip
+E2_P95_LIMIT_MS = 50  # architecture, E2: lights one replica serves with p95 under this
 
 
 def _params(text: str) -> dict[str, str]:
@@ -83,6 +87,28 @@ def e3_table(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
         table.append({"share": share, "executors": n, "median_s": median,
                       "speedup": statistics.median(base) / median if base else None})  # fmt: skip
     return table
+
+
+def e2_conclusion(table: list[dict[str, Any]]) -> str:
+    """The most lights each mode served under the p95 limit of E2 without errors."""
+    parts = []
+    for hpa, name in (("off", "Một bản sao"), ("on", "HPA bật")):
+        served = [r for r in table if r["hpa"] == hpa and not r.get("error_rate")
+                  and r.get("p95_ms", math.inf) < E2_P95_LIMIT_MS]  # fmt: skip
+        if not served:
+            continue
+        best = max(served, key=lambda r: r["lights"])
+        replicas = f" với {best['max_replicas']:.0f} bản sao" if hpa == "on" else ""
+        parts.append(f"{name}: tới {best['lights']} đèn{replicas} (p95 {best['p95_ms']:.1f} ms)")
+    return "; ".join(parts) + f", p95 dưới {E2_P95_LIMIT_MS} ms và không lỗi." if parts else ""
+
+
+def e3_conclusion(table: list[dict[str, Any]]) -> str:
+    """The fastest executor count on the largest share of the data."""
+    share = max(r["share"] for r in table)
+    best = min((r for r in table if r["share"] == share), key=lambda r: r["median_s"])
+    return (f"Với {round(100 * share)} % số run, nhanh nhất ở {best['executors']} executor, "
+            f"speedup {_fmt(best['speedup'], 2)} so với 1 executor.")  # fmt: skip
 
 
 def _metric(rows: list[dict[str, str]], experiment: str, metric: str) -> float | None:
@@ -202,17 +228,66 @@ def curve_points(curve: list[dict[str, Any]]) -> list[tuple[int, float, float, f
             for r in curve if r.get("vs_native_pct_change") is not None]  # fmt: skip
 
 
-def chart_e8(curve: list[dict[str, Any]], path: Path) -> Path | None:
+def candidate_scores(directory: Path) -> list[dict[str, Any]]:
+    """Every candidate against native and current, over all levels, in percent.
+
+    Rows of gold/policy_compare fetched from the lake; the generation is the directory name.
+    """
+    import pyarrow.parquet as pq
+
+    scores = []
+    for path in sorted(directory.rglob("*.parquet")):
+        rows = pq.read_table(io.BytesIO(path.read_bytes())).to_pylist()
+        pick = {r["baseline"]: r for r in rows
+                if r["policy"] == "candidate" and r["demand"] == "all"}  # fmt: skip
+        native = pick["native"]
+        current = pick.get("current")
+        scores.append({"generation": int(path.parent.name.split("=")[1]),
+                       "vs_native": 100 * native["pct_change"],
+                       "low": 100 * math.expm1(native["ci_low"]),
+                       "high": 100 * math.expm1(native["ci_high"]),
+                       "vs_current": 100 * current["pct_change"] if current else None})  # fmt: skip
+    return sorted(scores, key=lambda s: s["generation"])
+
+
+def chart_e8(
+    curve: list[dict[str, Any]], path: Path, candidates: list[dict[str, Any]] | None = None
+) -> Path | None:
     points = curve_points(curve)
-    if not points:
+    if not points and not candidates:
         return None
-    fig, ax = _axes("E8: model hiện tại so với native", "Thế hệ",
-                    "Thời gian chờ so với native (%)")  # fmt: skip
-    xs, ys, low, high = (list(column) for column in zip(*points, strict=True))
-    ax.fill_between(xs, low, high, color=SERIES[0], alpha=0.15, linewidth=0)
+    title = "E8: ứng viên và model hiện tại so với native" if candidates else \
+        "E8: model hiện tại so với native"  # fmt: skip
+    fig, ax = _axes(title, "Thế hệ", "Thời gian chờ so với native (%)")
     ax.axhline(0, color=AXIS, linewidth=1)
-    _line(ax, xs, ys, 0, "model hiện tại")
-    ax.set_xticks(xs)
+    ticks: set[int] = set()
+    if points:
+        xs, ys, low, high = (list(column) for column in zip(*points, strict=True))
+        ax.fill_between(xs, low, high, color=SERIES[0], alpha=0.15, linewidth=0)
+        _line(ax, xs, ys, 0, "model hiện tại")
+        ticks.update(xs)
+    if candidates:
+        xs = [c["generation"] for c in candidates]
+        ax.fill_between(xs, [c["low"] for c in candidates], [c["high"] for c in candidates],
+                        color=SERIES[1], alpha=0.15, linewidth=0)  # fmt: skip
+        _line(ax, xs, [c["vs_native"] for c in candidates], 1, "ứng viên")
+        ticks.update(xs)
+    ax.set_xticks(sorted(ticks))
+    return _save(fig, path)
+
+
+def chart_e4(metrics: dict[str, Any], path: Path) -> Path | None:
+    """The batch pool over one session: up from 0 nodes for each step, back to 0 after it."""
+    series = metrics["queries"]["batch_nodes"]["series"]
+    if not series:
+        return None
+    values = series[0]["values"]
+    start = float(values[0][0])
+    minutes = [(float(t) - start) / 60 for t, _ in values]
+    fig, ax = _axes("E4: số node pool batch theo thời gian", "Phút từ đầu buổi", "Số node")
+    ax.step(minutes, [float(n) for _, n in values], where="post", color=SERIES[0], linewidth=2)
+    ax.set_ylim(bottom=0)
+    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
     return _save(fig, path)
 
 
@@ -220,7 +295,16 @@ def _fmt(value: float | None, digits: int = 1) -> str:
     return "–" if value is None else f"{value:.{digits}f}"
 
 
-def summary(rows: list[dict[str, str]], curve: list[dict[str, Any]], final: dict | None) -> str:
+def _pct(value: float | None) -> str:
+    return "–" if value is None else f"{value:+.1f} %"
+
+
+def summary(
+    rows: list[dict[str, str]],
+    curve: list[dict[str, Any]],
+    final: dict | None,
+    candidates: list[dict[str, Any]] | None = None,
+) -> str:
     lines = ["# Mốc 13: kết quả đo", "", "Sinh bởi `experiments/plots.py` từ `results.csv`; "
              "trung vị qua các lần lặp (quy tắc 3).", ""]  # fmt: skip
     e1 = e1_table(rows)
@@ -238,7 +322,7 @@ def summary(rows: list[dict[str, str]], curve: list[dict[str, Any]], final: dict
         lines.append("")
     e2 = e2_table(rows)
     if e2:
-        lines += ["## E2: hiệu năng phục vụ", "",
+        lines += ["## E2: hiệu năng phục vụ", "", e2_conclusion(e2), "",
                   "| HPA | Đèn | p50 (ms) | p95 (ms) | p99 (ms) | Lỗi | Bản sao |",
                   "| --- | --- | --- | --- | --- | --- | --- |"]  # fmt: skip
         lines += [f"| {r['hpa']} | {r['lights']} | {_fmt(r.get('p50_ms'))} | "
@@ -248,7 +332,8 @@ def summary(rows: list[dict[str, str]], curve: list[dict[str, Any]], final: dict
         lines.append("")
     e3 = e3_table(rows)
     if e3:
-        lines += ["## E3: mở rộng Spark", "", "| Dữ liệu | Executor | Trung vị (s) | Speedup |",
+        lines += ["## E3: mở rộng Spark", "", e3_conclusion(e3), "",
+                  "| Dữ liệu | Executor | Trung vị (s) | Speedup |",
                   "| --- | --- | --- | --- |"]  # fmt: skip
         lines += [f"| {round(100 * r['share'])} % | {r['executors']} | {r['median_s']:.0f} | "
                   f"{_fmt(r['speedup'], 2)} |" for r in e3]  # fmt: skip
@@ -274,13 +359,27 @@ def summary(rows: list[dict[str, str]], curve: list[dict[str, Any]], final: dict
         lines += ["## E6: chi phí", "",
                   f"Trung vị ${statistics.median(per):.2f} mỗi 1000 run; phục vụ 1000 đèn một "
                   f"tháng khoảng ${_fmt(month, 0)}.", ""]  # fmt: skip
+        for r in _rows(rows, "E6"):
+            if r.get("scope") == "bill":
+                lines += [f"Hóa đơn Cost Explorer theo tag `project` từ {r['from']} đến trước "
+                          f"{r['to']}: ${r['value']:.2f}.", ""]  # fmt: skip
     if curve:
-        lines += ["## E8: đường cong học", "", "| Thế hệ | Ứng viên | Thăng cấp | So với native |",
-                  "| --- | --- | --- | --- |"]  # fmt: skip
-        lines += [f"| {r['generation']} | {r['candidate_version']} | "
-                  f"{'có' if r['promoted'] else 'không'} | "
-                  f"{_fmt(100 * r['vs_native_pct_change'] if r.get('vs_native_pct_change') is not None else None)} % |"  # noqa: E501
-                  for r in curve]  # fmt: skip
+        scores = {c["generation"]: c for c in candidates or []}
+        extra = "Ứng viên so với native | Ứng viên so với model hiện tại | " if scores else ""
+        rule = "--- | --- | " if scores else ""
+        lines += ["## E8: đường cong học", "",
+                  f"| Thế hệ | Ứng viên | Thăng cấp | {extra}Model hiện tại so với native |",
+                  f"| --- | --- | --- | {rule}--- |"]  # fmt: skip
+        for r in curve:
+            score = scores.get(r["generation"])
+            cells = ""
+            if scores:
+                against = score["vs_current"] if score and r.get("previous_version") else None
+                cells = f"{_pct(score['vs_native'] if score else None)} | {_pct(against)} | "
+            current = r.get("vs_native_pct_change")
+            lines.append(f"| {r['generation']} | {r['candidate_version']} | "
+                         f"{'có' if r['promoted'] else 'không'} | {cells}"
+                         f"{_pct(100 * current if current is not None else None)} |")  # fmt: skip
         lines.append("")
     if final:
         overall = next(c for c in final["compare"] if c["demand"] == "all")
@@ -292,7 +391,12 @@ def summary(rows: list[dict[str, str]], curve: list[dict[str, Any]], final: dict
 
 
 def render_all(
-    results: Path, out: Path, generations: Path | None = None, final_test: Path | None = None
+    results: Path,
+    out: Path,
+    generations: Path | None = None,
+    final_test: Path | None = None,
+    compare: Path | None = None,
+    e4_metrics: Path | None = None,
 ) -> list[Path]:
     with results.open(newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -306,11 +410,14 @@ def render_all(
         written.append(chart_e3(table, out / "e3.png"))
     if path := chart_e6(rows, out / "e6.png"):
         written.append(path)
+    if e4_metrics and (path := chart_e4(json.loads(e4_metrics.read_text()), out / "e4.png")):
+        written.append(path)
     curve = generation_curve(generations) if generations else []
-    if curve and (path := chart_e8(curve, out / "e8.png")):
+    candidates = candidate_scores(compare) if compare else None
+    if curve and (path := chart_e8(curve, out / "e8.png", candidates)):
         written.append(path)
     final = json.loads(final_test.read_text()) if final_test else None
-    (out / "summary.md").write_text(summary(rows, curve, final), encoding="utf-8")
+    (out / "summary.md").write_text(summary(rows, curve, final, candidates), encoding="utf-8")
     written.append(out / "summary.md")
     return written
 
@@ -321,8 +428,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("out", type=Path)
     parser.add_argument("--generations-dir", type=Path, help="fetched gold/generation_summary")
     parser.add_argument("--final-test", type=Path, help="final_test.json")
+    parser.add_argument("--compare", type=Path, help="fetched gold/policy_compare")
+    parser.add_argument("--e4-metrics", type=Path, help="metrics.json of the session of E4")
     args = parser.parse_args(argv)
-    for path in render_all(args.results, args.out, args.generations_dir, args.final_test):
+    for path in render_all(
+        args.results, args.out, args.generations_dir, args.final_test, args.compare, args.e4_metrics
+    ):
         print(path)
     return 0
 

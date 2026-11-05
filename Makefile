@@ -281,15 +281,19 @@ e6:
 		$(if $(E2_REPLICAS_1000),--replicas-1000 $(E2_REPLICAS_1000)) \
 		$(if $(COST_FROM),--cost-explorer $(COST_FROM) $(COST_TO))
 
-# Charts and summary of milestone 13 from results.csv; the learning curve and the final test
-# come from the lake: $(LAKE_WRAP) uv run python infra/measure/fetch.py gold/generation_summary \
-#   $(M13_REPORT)/generation_summary
+# Charts and summary of milestone 13 from results.csv; the learning curve, the candidates and
+# the final test come from the lake: $(LAKE_WRAP) uv run python infra/measure/fetch.py \
+#   gold/generation_summary $(M13_REPORT)/generation_summary (and gold/policy_compare).
+# E4_METRICS: reports/sessions/<start>/metrics.json of the session that ran E4
+E4_METRICS ?=
 plots:
 	uv run python experiments/plots.py $(M13_REPORT)/results.csv $(M13_REPORT)/charts \
 		$(if $(wildcard $(M13_REPORT)/generation_summary),--generations-dir \
 		$(M13_REPORT)/generation_summary) \
 		$(if $(wildcard $(M13_REPORT)/final_test/final_test.json),--final-test \
-		$(M13_REPORT)/final_test/final_test.json)
+		$(M13_REPORT)/final_test/final_test.json) \
+		$(if $(wildcard $(M13_REPORT)/policy_compare),--compare $(M13_REPORT)/policy_compare) \
+		$(if $(E4_METRICS),--e4-metrics $(E4_METRICS))
 
 # Grafana of the EKS cluster with the IntelliLight dashboard (D-050), through a port-forward
 grafana:
