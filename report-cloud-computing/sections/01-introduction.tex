@@ -1,0 +1,47 @@
+\section{Giới thiệu}\label{sec:intro}
+
+\subsection{Bài toán}
+
+Ở các nút giao trung tâm TP.HCM, ùn tắc tập trung vào giờ cao điểm, khi chương trình đèn có sẵn không theo kịp lưu lượng thay đổi từng phút. Học tăng cường cho phép một model quan sát hàng chờ ở các làn và quyết định giữ hay đổi đèn. Tuy nhiên, để model đó dùng được trong thực tế, cần cả một hệ thống phía sau:
+
+\begin{itemize}
+  \item chạy hàng trăm lần mô phỏng để thu dữ liệu và chấm điểm model, đủ nhanh và đủ rẻ;
+  \item phục vụ quyết định cho từng đèn trong vài mili giây, và đèn vẫn chạy bình thường khi máy chủ hỏng;
+  \item thay model mới mà không dừng dịch vụ, và chỉ thay khi chắc model mới tốt hơn;
+  \item dựng lại được toàn bộ hệ thống từ mã nguồn và gỡ sạch khi không dùng để không tốn tiền.
+\end{itemize}
+
+IntelliLight xây hệ thống đó trên đám mây AWS. Dữ liệu giao thông là dữ liệu mô phỏng, nên đây là một hệ thống được thiết kế theo ràng buộc của triển khai thật và được kiểm chứng trong mô phỏng, chưa phải sản phẩm ra đường.
+
+\subsection{Mục tiêu}
+
+\begin{enumerate}
+  \item Xây kiến trúc tách biệt phần \textbf{học} (chạy theo lô, vài phút), phần \textbf{điều khiển} (mili giây) và phần \textbf{giám sát} (vài chục giây), để mỗi phần co giãn và hỏng độc lập.
+  \item Triển khai trên \textbf{Amazon EKS}, với máy Spot giá rẻ tự tăng giảm theo khối lượng việc.
+  \item Dựng và gỡ toàn bộ hạ tầng \textbf{bằng mã}, chạy được trên cả laptop lẫn AWS.
+  \item Đo được \textbf{thời gian, khả năng mở rộng, khả năng chịu lỗi và chi phí} trên cụm thật, với chi phí thấp nhất có thể.
+\end{enumerate}
+
+\subsection{Kết quả chính}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả chính đo trên Amazon EKS}\label{tab:headline}
+\begin{tabularx}{\textwidth}{@{}L{3.7cm}Y@{}}
+\toprule
+\textbf{Hạng mục} & \textbf{Kết quả} \\
+\midrule
+Thời gian một thế hệ & 9,5 phút (thế hệ đầu) và 14,4–16,7 phút (thế hệ 1–5) \\
+Mở rộng mô phỏng & 32 mô phỏng song song nhanh gấp 13,9 lần chạy tuần tự (2.114 so với 152 run mỗi giờ) \\
+Hiệu năng phục vụ & 1 bản sao: 5.000 đèn, p95 9 ms; tự co giãn lên 8 bản sao: 20.000 đèn, p95 48,7 ms, 0\,\% lỗi \\
+Tự co giãn máy & Từ 0 máy đến lúc mô phỏng đầu tiên chạy: 6,4 phút; hết việc thì về 0 máy sau 5,3 phút \\
+Chịu lỗi & Tắt dịch vụ: 48/48 đèn tự về chương trình gốc sau 7,1 giây, tự quay lại sau 24,1 giây; mất một máy giữa chừng: chậm thêm 59 giây, dữ liệu không sai \\
+Chi phí & 0,11–0,20 USD mỗi thế hệ; tổng hai buổi chạy thật 4,72 USD \\
+Chất lượng model & Giảm thời gian chờ 15,5\,\% so với đèn gốc; giảm 44,3\,\% ở giờ cao điểm \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Bố cục}
+
+\Cref{sec:overview} giới thiệu tổng quan hệ thống. \Cref{sec:aws} trình bày kiến trúc triển khai trên AWS, \cref{sec:ops} cách dựng và vận hành hạ tầng. \Cref{sec:learning} và \cref{sec:serving} mô tả hai phần chạy trên cụm: đường học và đường phục vụ. \Cref{sec:monitoring} nói về giám sát. \Cref{sec:results} là kết quả: thời gian, mở rộng, chịu lỗi, chi phí và chất lượng model. \Cref{sec:evaluation} đánh giá và \cref{sec:conclusion} kết luận.

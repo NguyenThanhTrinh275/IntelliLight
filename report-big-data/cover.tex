@@ -1,0 +1,43 @@
+% Trang bìa; mọi chữ lấy từ info.tex.
+\begin{titlepage}
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[ilblue, line width=2pt] ($(current page.north west)+(1.6cm,-1.4cm)$) rectangle ($(current page.south east)+(-1.4cm,1.4cm)$);
+  \draw[ilblue, line width=0.6pt] ($(current page.north west)+(1.75cm,-1.55cm)$) rectangle ($(current page.south east)+(-1.55cm,1.55cm)$);
+\end{tikzpicture}
+\centering
+\vspace*{-0.4cm}
+{\large\bfseries \reportuniversity\par}
+\vspace{2pt}
+{\large\bfseries \reportfaculty\par}
+\vspace{6pt}
+{\color{ilblue}\rule{0.55\textwidth}{0.8pt}\par}
+\vspace{1.3cm}
+{\Large\bfseries BÁO CÁO ĐỒ ÁN MÔN HỌC\par}
+\vspace{6pt}
+{\large \reportcourse\par}
+\vspace{1.0cm}
+{\fontsize{40}{44}\selectfont\bfseries\color{ilblue} \reporttitle\par}
+\vspace{0.6cm}
+{\Large\bfseries\color{ilgrey} \reportsubtitle\par}
+\vspace{1.2cm}
+\begin{tabular}{@{}ll@{}}
+  \textbf{Mã môn học:} & \reportcoursecode \\
+  \textbf{Lớp:} & \reportclass \\
+  \textbf{Giảng viên hướng dẫn:} & \reportlecturer \\
+\end{tabular}
+\par\vspace{0.7cm}
+{\bfseries Nhóm sinh viên thực hiện\par}
+\vspace{4pt}
+\small
+\renewcommand{\arraystretch}{1.05}\begin{tabular}{@{}c L{4.0cm} L{1.9cm} L{7.2cm}@{}}
+  \toprule
+  \textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Phụ trách chính} \\
+  \midrule
+  \reportmembers
+  \bottomrule
+\end{tabular}
+\normalsize
+\vfill
+{\reportdate\par}
+\vspace*{0.4cm}
+\end{titlepage}

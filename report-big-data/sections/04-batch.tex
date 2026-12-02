@@ -1,0 +1,142 @@
+\section{Xử lý theo lô với Spark}\label{sec:batch}
+
+Mỗi vòng học chạy hai job Spark trên cụm. Job thứ nhất biến log của các lần mô phỏng thu thập thành \textbf{bảng bài học} để học model. Job thứ hai đọc log của kỳ thi và \textbf{chấm điểm} các model.
+
+\subsection{Từ log đến bài học}
+
+\subsubsection{Một bài học là gì}
+
+Cứ 5 giây, mỗi đèn đang xanh ghi một dòng quyết định. Nhưng không phải lúc nào model cũng được hỏi: trong 10 giây đầu của đèn xanh, đèn bắt buộc phải giữ; khi đèn đã xanh 120 giây, đèn bắt buộc phải chuyển. Chỉ những thời điểm mà cả hai lựa chọn đều an toàn mới là \textbf{điểm quyết định}. Một \textbf{bài học} nối một điểm quyết định với điểm quyết định kế tiếp của cùng đèn:
+
+\begin{center}
+(tình trạng lúc quyết định, hành động đã áp dụng, điểm thưởng tích lũy, tình trạng ở lần quyết định kế, số bước 5 giây giữa hai lần)
+\end{center}
+
+Sau khi chuyển pha, đèn qua vàng, đỏ, rồi phải xanh ít nhất 10 giây, nên hai lần quyết định có thể cách nhau từ 5 giây đến vài chục giây. Mọi khoảng 5 giây ở giữa đều phải được tính vào điểm thưởng của bài học --- đây là chỗ dễ sai nhất: lệch một bước 5 giây thì chương trình vẫn chạy, chỉ có điểm thưởng sai.
+
+\subsubsection{Điểm thưởng}\label{sec:reward}
+
+Tại mỗi mốc 5 giây, điểm thưởng của một đèn là \emph{trừ} trung bình, trên các pha xanh, của tỷ lệ hàng chờ lớn nhất trong các làn mà pha đó cho đi:
+\begin{equation}\label{eq:step-reward}
+r(\tau) = -\frac{1}{|P|} \sum_{p \in P} \max_{l \in \text{làn}(p)} q_l(\tau) \;\in\; [-1, 0],
+\end{equation}
+với $q_l$ là tỷ lệ hàng chờ của làn $l$ (chiều dài hàng chờ chia chiều dài cảm biến). Hàng chờ càng ngắn, điểm thưởng càng gần 0. Đo theo mét nên tự đúng với xe máy. Điểm thưởng của một bài học dài $k$ bước là tổng có chiết khấu của $k$ mốc, với hệ số $\gamma = 0{,}9$ mỗi 5 giây:
+\begin{equation}\label{eq:lesson-reward}
+R = \sum_{j=1}^{k} \gamma^{\,j-1}\, r(t + 5j).
+\end{equation}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.62cm, y=1cm, font=\small]
+\fill[ilorange!35] (0,0) rectangle (3,0.45);
+\fill[red!45] (3,0) rectangle (4,0.45);
+\fill[ilgreen!55] (4,0) rectangle (20,0.45);
+\fill[ilgreen!25] (-4,0) rectangle (0,0.45);
+\node[font=\scriptsize] at (1.5,0.22) {vàng};
+\node[font=\scriptsize] at (3.5,0.72) {đỏ};
+\node[font=\scriptsize] at (12,0.22) {pha xanh mới};
+\node[font=\scriptsize] at (-2,0.22) {xanh cũ};
+\draw[-{Stealth}] (-4.5,-0.15) -- (21,-0.15) node[right]{giây};
+\foreach \t/\lab in {0/600,5/605,10/610,15/615,20/620} {\draw (\t,-0.25) -- (\t,-0.05); \node[below] at (\t,-0.25) {\lab};}
+\node[draw=ilblue, fill=illight, rounded corners=2pt, align=center, font=\scriptsize] (d0) at (0,1.75) {quyết định\\NEXT};
+\node[draw=ilgrey, fill=black!5, rounded corners=2pt, align=center, font=\scriptsize] (f1) at (5,1.75) {bắt buộc giữ\\(xanh 1 s)};
+\node[draw=ilgrey, fill=black!5, rounded corners=2pt, align=center, font=\scriptsize] (f2) at (10,1.75) {bắt buộc giữ\\(xanh 6 s)};
+\node[draw=ilblue, fill=illight, rounded corners=2pt, align=center, font=\scriptsize] (d1) at (15,1.75) {quyết định kế\\(xanh 11 s)};
+\foreach \n in {d0,f1,f2,d1} \draw[densely dotted, ilgrey] (\n.south) -- ++(0,-0.75);
+\node[ilorange!85!black, font=\scriptsize] at (5,-1.05) {$r = -0{,}267$};
+\node[ilorange!85!black, font=\scriptsize] at (10,-1.05) {$r = -0{,}25$};
+\node[ilorange!85!black, font=\scriptsize] at (15,-1.05) {$r = -0{,}23$};
+\draw[decorate, decoration={brace, amplitude=5pt, mirror}, thick, ilblue] (0.2,-1.4) -- (15,-1.4)
+  node[midway, below=6pt, font=\scriptsize, text=ilblue] {$R = -0{,}267 + 0{,}9 \times (-0{,}25) + 0{,}81 \times (-0{,}23) \approx -0{,}68$ \quad ($k = 3$ bước)};
+\end{tikzpicture}
+\caption{Ví dụ một bài học: chuyển pha lúc 600, hai mốc bắt buộc giữ lúc 605 và 610, quyết định kế lúc 615}\label{fig:lesson}
+\end{figure}
+
+\paragraph{Ví dụ (\cref{fig:lesson}).} Lúc 600 giây, đèn A chọn NEXT. Đèn vàng 3 giây, đỏ 1 giây, pha xanh mới bắt đầu lúc 604. Lúc 605 và 610, pha mới chưa đủ 10 giây xanh nên bắt buộc giữ, không hỏi model. Lúc 615 là điểm quyết định kế. Hàng chờ lớn nhất của ba pha lúc 605 là 0,25; 0,35; 0,20 nên $r(605) = -0{,}267$; tương tự $r(610) = -0{,}25$ và $r(615) = -0{,}23$. Bài học: (tình trạng lúc 600, NEXT, $R \approx -0{,}68$, tình trạng lúc 615, $k = 3$). Ba mốc đều được tính, nên model không thể ``ăn gian'' bằng cách chuyển pha liên tục để né hàng chờ trong lúc chuyển.
+
+\subsubsection{Các bước xử lý}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  st/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, text width=3.1cm, minimum height=1.6cm, fill=illight, draw=ilblue},
+  inp/.style={st, fill=black!4, draw=ilgrey, text width=2.6cm},
+  arr/.style={-{Stealth[length=2.3mm]}, thick, ilgrey}]
+\node[inp] (dec) at (0,1.2) {Quyết định đèn\\(log thô)};
+\node[inp] (obs) at (0,-1.2) {Quan sát làn\\(log thô)\\+ danh sách làn};
+\node[st] (s1) at (3.6,1.2) {\textbf{1.} Giữ điểm quyết định; mỗi điểm lấy điểm quyết định \emph{kế tiếp} của cùng đèn};
+\node[st] (s2) at (3.6,-1.2) {\textbf{2.} Tính điểm thưởng $r$ của từng đèn tại từng mốc 5 giây};
+\node[st] (s3) at (7.3,0) {\textbf{3.} Gán mỗi mốc 5 giây cho điểm quyết định gần nhất \emph{trước} nó; cộng có chiết khấu};
+\node[st, fill=ilgreen!10, draw=ilgreen, text width=2.6cm] (out) at (10.7,0) {\textbf{Bảng bài học}\\(vùng tổng hợp)};
+\draw[arr] (dec) -- (s1); \draw[arr] (obs) -- (s2);
+\draw[arr] (s1) -- (s3); \draw[arr] (s2) -- (s3); \draw[arr] (s3) -- (out);
+\end{tikzpicture}
+\caption{Các bước của job tạo bài học}\label{fig:etl-steps}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Ghép quyết định kế tiếp.} Dữ liệu được chia nhóm theo (lần mô phỏng, đèn) và sắp theo thời gian; với mỗi điểm quyết định, Spark lấy dòng đứng ngay sau nó trong nhóm (phép \emph{window}). Chỉ giữ bài học có thời điểm quyết định trong 60 phút đo, nhưng việc lọc này làm \emph{sau} khi đã ghép, để quyết định cuối khoảng đo vẫn tìm được quyết định kế tiếp nằm trong giai đoạn xả.
+  \item \textbf{Điểm thưởng từng mốc.} Ghép quan sát làn với danh sách làn theo cặp (làn, đèn), chỉ lấy làn vào; lấy giá trị lớn nhất theo từng pha rồi trung bình theo đèn, đúng \cref{eq:step-reward}. Danh sách làn chỉ vài trăm dòng nên được gửi nguyên tới mọi máy (\emph{broadcast}), tránh phải xáo trộn bảng lớn qua mạng.
+  \item \textbf{Gán mốc cho quyết định.} Cách ngây thơ là ghép mỗi mốc 5 giây với \emph{mọi} quyết định cùng đèn rồi lọc: khoảng 970 mốc × 290 quyết định mỗi đèn mỗi lần chạy, tức gần 900 triệu cặp cho 64 lần mô phỏng, để rồi bỏ đi hơn 99\,\%. Thay vào đó, Spark sắp các mốc theo thời gian và với mỗi mốc lấy điểm quyết định gần nhất trước nó --- chỉ cần một lần sắp xếp. Sau đó cộng có chiết khấu theo \cref{eq:lesson-reward}.
+\end{enumerate}
+
+Job còn tự kiểm tra: nếu bài học nào có số mốc được cộng khác số bước $k$ (dấu hiệu thiếu dữ liệu làm lệch một bước), job dừng với lỗi thay vì ghi ra dữ liệu sai. Kết quả được gom thành tệp khoảng 128 MB để phần huấn luyện đọc nhanh.
+
+\subsubsection{Kiểm tra độ chính xác}
+
+\begin{itemize}
+  \item Một bộ ca kiểm thử cố định (bài học dài 1, 2, 3 và 5 bước, gồm cả ví dụ $-0{,}68$ ở trên) được tính bằng cách tham chiếu viết bằng Python; job Spark phải cho đúng mọi ca.
+  \item Trên dữ liệu thật: 12 lần mô phỏng cho \textbf{159.170 bài học}. Tính lại độc lập bằng cách tham chiếu trên 27.331 bài học của 2 lần mô phỏng cho sai số tối đa $4 \cdot 10^{-16}$ --- chỉ là sai số làm tròn số thực, không lệch bước nào.
+  \item Cùng dữ liệu chạy trên laptop và trên cụm Kubernetes cho đúng cùng số bài học và cùng model.
+\end{itemize}
+
+\subsubsection{Dữ liệu vận hành vào bài học}
+
+Log của hệ thống 48 đèn đang vận hành có cùng định dạng với log mô phỏng. Mỗi vòng học, job tạo bài học lấy thêm những vòng vận hành đã chạy xong mà chưa vòng học nào lấy, đánh dấu nguồn ``vận hành'', và ghi lại danh sách đã lấy để không vòng nào bị học hai lần. Trong một lần chạy thử, một vòng học có 24.686 bài học từ vận hành bên cạnh 160.031 bài học từ mô phỏng.
+
+\subsection{Chấm điểm model}\label{sec:analytics}
+
+Trong kỳ thi, model ứng viên, model đang dùng và đèn gốc cùng chạy 24 kịch bản cố định (8 kịch bản × 3 mức lưu lượng), tổng 48–72 lần mô phỏng. Job chấm điểm tạo các bảng sau:
+
+\begin{table}[H]
+\centering
+\caption{Các bảng do job chấm điểm tạo}\label{tab:analytics}
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}Y@{}}
+\toprule
+\textbf{Bảng} & \textbf{Nội dung} \\
+\midrule
+Chỉ số mỗi lần chạy & Thời gian đi trung bình và p95, thời gian chờ, tỷ lệ xe đến đích, số xe bị kẹt cứng, hàng chờ trung bình \\
+Độ trễ từng ngã tư & Độ trễ của xe trên từng hướng vào của từng ngã tư, theo từng model \\
+So sánh ghép cặp & Mức thay đổi thời gian chờ của ứng viên so với model đang dùng và đèn gốc, kèm khoảng tin cậy \\
+Quyết định thăng cấp & Kết quả bốn điều kiện \\
+Bản đồ nhiệt & Hàng chờ trung bình theo ngã tư và khung 5 phút \\
+Tóm tắt vòng học & Mỗi vòng một dòng, cho đường cong học \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Thời gian chờ.} Chỉ tính xe có giờ xuất phát dự kiến trong 60 phút đo. Thời gian chờ gồm cả thời gian xe phải đứng chờ để vào được mạng đường: khi đường kẹt, xe xếp hàng ở đầu vào không biến mất khỏi thống kê.
+
+\paragraph{Độ trễ từng ngã tư từ quỹ đạo xe.} Thời gian chờ trung bình có thể giảm trong khi một vài ngã tư bị làm tệ đi nhiều. Job tính độ trễ của \emph{từng xe} trên \emph{từng hướng vào} của từng ngã tư từ bảng vị trí xe (bảng lớn nhất, mỗi xe mỗi giây):
+\begin{enumerate}
+  \item Bỏ xe bị kẹt cứng: xe ở trong mạng thì có một dòng mỗi giây, nên xe bị đưa ra khỏi đường để lại ``lỗ hổng'' trong quỹ đạo.
+  \item Cắt quỹ đạo của mỗi xe theo hướng vào và đếm số giây xe ở trên đó.
+  \item Thời gian thông thoáng của mỗi hướng vào và loại xe là phân vị 10\,\% trong các lần chạy đèn gốc ở lưu lượng thấp; cách này đúng cho cả xe máy lẫn xe tải.
+  \item Độ trễ = thời gian qua hướng vào trừ thời gian thông thoáng; gộp theo ngã tư, hướng vào và model, lấy trung vị.
+\end{enumerate}
+
+\paragraph{So sánh ghép cặp.} Với mỗi kịch bản $i$, so ứng viên với model đang dùng bằng tỷ lệ thời gian chờ, lấy logarit:
+\begin{equation}
+d_i = \ln \frac{W_i^{\text{ứng viên}}}{W_i^{\text{đang dùng}}}, \qquad \text{thay đổi} = e^{\bar d} - 1,
+\end{equation}
+với $\bar d$ là trung bình trên 24 kịch bản. Logarit của tỷ lệ đối xứng (chậm gấp đôi và nhanh gấp đôi có cùng độ lớn) và không để giờ cao điểm, nơi thời gian chờ lớn, lấn át các mức khác. \textbf{Khoảng tin cậy 95\,\%} được ước lượng bằng bootstrap: lấy lại ngẫu nhiên có hoàn lại 8 kịch bản trong từng mức lưu lượng, 10.000 lần, rồi lấy phân vị 2,5\,\% và 97,5\,\% của các trung bình.
+
+\paragraph{Bốn điều kiện thăng cấp.} Ứng viên chỉ thay model đang dùng khi đạt cả bốn:
+\begin{enumerate}
+  \item \textbf{Chờ ít hơn}: thời gian chờ trung bình giảm so với model đang dùng.
+  \item \textbf{Không bỏ sót xe}: tỷ lệ xe đến đích không giảm quá 2 điểm phần trăm.
+  \item \textbf{Không gây kẹt cứng}: số xe bị kẹt không vượt quá 1,1 lần (hoặc thêm 5 xe) so với model đang dùng.
+  \item \textbf{Không làm tệ ngã tư nào}: tối đa 10\,\% số hướng vào (có ít nhất 200 xe) có độ trễ vượt cả 1,2 lần lẫn 5 giây so với đèn gốc.
+\end{enumerate}
+
+Vì kỳ thi dùng lại cùng 24 kịch bản qua các vòng học, con số báo cáo cuối cùng được đo trên 24 kịch bản \emph{mới}, chạy đúng một lần sau vòng học cuối --- vai trò giống tập kiểm tra trong học máy.

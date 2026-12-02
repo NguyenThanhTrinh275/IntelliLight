@@ -1,0 +1,31 @@
+% Báo cáo môn Điện toán đám mây – IntelliLight. Biên dịch: make (latexmk -xelatex).
+\documentclass[12pt,a4paper]{article}
+\usepackage{intellilight-report}
+\input{info.tex}
+
+\hypersetup{pdftitle={IntelliLight – Báo cáo Điện toán đám mây},
+  pdfsubject={Cloud Computing}, pdfkeywords={Kubernetes, Amazon EKS, Spot, autoscaling, chi phí}}
+
+\begin{document}
+\input{cover.tex}
+
+\pagenumbering{roman}
+\input{sections/00-abstract.tex}
+\tableofcontents
+\clearpage
+\input{sections/00-glossary.tex}
+\clearpage
+
+\pagenumbering{arabic}
+\input{sections/01-introduction.tex}
+\input{sections/02-overview.tex}
+\input{sections/03-aws.tex}
+\input{sections/04-operations.tex}
+\input{sections/05-learning-path.tex}
+\input{sections/06-serving.tex}
+\input{sections/07-monitoring.tex}
+\input{sections/08-results.tex}
+\input{sections/09-evaluation.tex}
+\input{sections/10-conclusion.tex}
+\input{sections/references.tex}
+\end{document}

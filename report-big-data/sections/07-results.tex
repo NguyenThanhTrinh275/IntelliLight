@@ -1,0 +1,205 @@
+\section{Kết quả}\label{sec:results}
+
+\subsection{Thiết lập}
+
+Hệ thống chạy 6 vòng học trên Amazon EKS trong hai buổi (28/10 và 04/11/2026). Vòng 0 thu thập 64 lần mô phỏng (nửa đèn gốc, nửa ngẫu nhiên); các vòng 1–5 mỗi vòng có một kỳ thi 48–72 lần mô phỏng và thu thập 16 lần mô phỏng mới. Các job Spark chạy với 1 tiến trình điều phối và 2 tiến trình tính toán, mỗi tiến trình tính toán 2 lõi CPU và 3 GB bộ nhớ. Thí nghiệm học từ dữ liệu vận hành và thí nghiệm streaming chạy trên cụm Kubernetes của laptop.
+
+\subsection{Thời gian xử lý của các job Spark}
+
+\begin{table}[H]
+\centering
+\caption{Thời gian hai job Spark qua các vòng học trên EKS (tính cả khởi động các tiến trình Spark)}\label{tab:spark-time}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+\textbf{Vòng học} & \textbf{Lần mô phỏng thu thập} & \textbf{Job tạo bài học} & \textbf{Lần mô phỏng thi} & \textbf{Job chấm điểm} \\
+\midrule
+0 & 64 & 148 s & -- & -- \\
+1 & 16 & 83 s & 48 & 199 s \\
+2 & 16 & 73 s & 48 & 218 s \\
+3 & 16 & 75 s & 48 & 174 s \\
+4 & 16 & 74 s & 72 & 224 s \\
+5 & 16 & 73 s & 72 & 234 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, area legend, width=0.86\textwidth, height=6cm, bar width=12pt, ymin=0, ymax=270,
+  xtick={0,1,2,3,4,5}, xlabel={Vòng học}, ylabel={Giây}, legend pos=north west,
+  nodes near coords, nodes near coords style={font=\scriptsize}]
+\addplot[fill=ilaccent!60, draw=none] coordinates {(0,148) (1,83) (2,73) (3,75) (4,74) (5,73)};
+\addplot[fill=ilblue, draw=none] coordinates {(1,199) (2,218) (3,174) (4,224) (5,234)};
+\legend{job tạo bài học, job chấm điểm}
+\end{axis}
+\end{tikzpicture}
+\caption{Thời gian hai job Spark qua các vòng học}\label{fig:spark-time}
+\end{figure}
+
+Job chấm điểm nặng hơn vì phải đọc bảng vị trí xe (bảng lớn nhất) của 48–72 lần mô phỏng để tính độ trễ từng ngã tư; thời gian tăng khi kỳ thi tăng từ 48 lên 72 lần mô phỏng. Job tạo bài học chỉ đọc quyết định đèn và quan sát làn; với 16 lần mô phỏng nó mất khoảng 75 giây, với 64 lần mô phỏng là 148 giây. Trong một vòng học 14–17 phút, hai job Spark chiếm khoảng 4,5–5 phút.
+
+\subsection{Mở rộng Spark theo số tiến trình tính toán}\label{sec:e3}
+
+Job tạo bài học được chạy lại trên 10\,\%, 50\,\% và 100\,\% của 64 lần mô phỏng thu thập (7, 32 và 64 lần; 100\,\% là khoảng 33 triệu dòng đầu vào), với 1, 2, 4 và 8 tiến trình tính toán. Thời gian đo là phần xử lý của job, không gồm lần chạy đầu để làm nóng.
+
+\begin{table}[H]
+\centering
+\caption{Thời gian job tạo bài học (giây) và mức tăng tốc so với 1 tiến trình}\label{tab:e3}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Dữ liệu} & \textbf{1 tiến trình} & \textbf{2} & \textbf{4} & \textbf{8} \\
+\midrule
+10\,\% (7 lần mô phỏng) & 36 & 34 (×1,04) & 41 (×0,88) & 38 (×0,93) \\
+50\,\% (32 lần mô phỏng) & 57 & 48 (×1,18) & 50 (×1,12) & 52 (×1,10) \\
+100\,\% (64 lần mô phỏng) & 82 & 62 (×1,32) & \textbf{55 (×1,48)} & 59 (×1,39) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.8cm},
+  width=0.5\textwidth, height=6cm, xmode=log, log basis x=2,
+  xtick={1,2,4,8}, xticklabels={1,2,4,8}, xlabel={Số tiến trình tính toán}]
+\nextgroupplot[ylabel={Thời gian (giây)}, ymin=0, ymax=90, legend pos=south west, legend style={font=\scriptsize}]
+\addplot[ilblue, very thick, mark=*] coordinates {(1,82) (2,62) (4,55) (8,59)};
+\addplot[ilaccent!60, very thick, mark=square*] coordinates {(1,57) (2,48) (4,50) (8,52)};
+\addplot[ilgrey, very thick, mark=triangle*] coordinates {(1,36) (2,34) (4,41) (8,38)};
+\addplot[ilorange, dashed, domain=1:8, samples=20] {46+36/x};
+\legend{100\,\%, 50\,\%, 10\,\%, mô hình $46 + 36/n$}
+\nextgroupplot[ylabel={Tăng tốc}, ymin=0, ymax=8.5, legend pos=north west, legend style={font=\scriptsize}]
+\addplot[ilgrey, dashed, domain=1:8, samples=2] {x};
+\addplot[ilblue, very thick, mark=*] coordinates {(1,1) (2,1.32) (4,1.48) (8,1.39)};
+\addplot[ilaccent!60, very thick, mark=square*] coordinates {(1,1) (2,1.18) (4,1.12) (8,1.10)};
+\addplot[ilgrey, very thick, mark=triangle*] coordinates {(1,1) (2,1.04) (4,0.88) (8,0.93)};
+\legend{lý tưởng, 100\,\%, 50\,\%, 10\,\%}
+\end{groupplot}
+\end{tikzpicture}
+\caption{Thời gian và mức tăng tốc của job tạo bài học theo số tiến trình tính toán}\label{fig:e3}
+\end{figure}
+
+\paragraph{Kết quả.} Với toàn bộ dữ liệu, job nhanh nhất ở 4 tiến trình, chỉ \textbf{1,48 lần} so với 1 tiến trình; 8 tiến trình không nhanh hơn 4. Với 10\,\% dữ liệu, thêm tiến trình còn chậm đi.
+
+\paragraph{Vì sao.} Thời gian của job gồm hai phần: phần \emph{cố định} không chia được (liệt kê và kiểm tra các lần mô phỏng trên S3, đọc bảng tĩnh, lập kế hoạch xử lý, ghi kết quả, điều phối) và phần \emph{chia được} cho các tiến trình. Khớp mô hình $T(n) = a + b/n$ với số đo ở 100\,\% cho $a \approx 46$ giây cố định và $b \approx 36$ giây chia được: \textbf{hơn một nửa thời gian là phần cố định}. Ở 8 tiến trình, chi phí điều phối và trao đổi dữ liệu giữa nhiều tiến trình hơn còn lớn hơn phần tính được chia nhỏ. Phần chia được tăng theo cỡ dữ liệu (gần 0 ở 7 lần mô phỏng, khoảng 36 giây ở 64 lần); ngoại suy (chưa đo), với dữ liệu gấp 10 lần --- ví dụ 10 khu vực bản đồ hoặc gộp nhiều vòng học --- phần chia được lên khoảng 6 phút trên 1 tiến trình và 8 tiến trình mới thực sự có lợi.
+
+\subsection{Chất lượng model qua các vòng học}\label{sec:e8}
+
+\begin{table}[H]
+\centering
+\caption{Model ứng viên qua các vòng học (thời gian chờ so với đèn gốc trong kỳ thi, khoảng tin cậy 95\,\%)}\label{tab:e8}
+\begin{tabularx}{\textwidth}{@{}c c L{3.6cm} c c Y@{}}
+\toprule
+\textbf{Vòng} & \textbf{Ứng viên} & \textbf{So với đèn gốc} & \textbf{So với v3} & \textbf{Thăng cấp} & \textbf{Lý do} \\
+\midrule
+1 & v1 & −2,4\,\% [−7,3; +1,9] & & không & Chưa chắc chắn tốt hơn \\
+2 & v2 & +0,5\,\% [−3,8; +5,1] & & không & Chờ nhiều hơn đèn gốc \\
+3 & v3 & \textbf{−16,1\,\% [−20,4; −11,1]} & & \textbf{có} & Đạt cả bốn điều kiện \\
+4 & v4 & −13,2\,\% [−17,0; −9,2] & +3,4\,\% & không & Kém v3 đang dùng \\
+5 & v5 & −9,8\,\% [−14,1; −4,1] & +7,5\,\% & không & Kém v3 đang dùng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.82\textwidth, height=6.3cm, xlabel={Vòng học}, ylabel={Thời gian chờ so với đèn gốc (\%)},
+  xtick={1,2,3,4,5}, xmin=0.6, xmax=5.4, ymin=-22, ymax=7, legend pos=south west, legend style={font=\scriptsize}]
+\addplot[ilgrey, thin, forget plot] coordinates {(0.6,0) (5.4,0)};
+\addplot[ilorange, very thick, mark=*, error bars/.cd, y dir=both, y explicit]
+  coordinates {(1,-2.4) += (0,4.3) -= (0,4.9) (2,0.5) += (0,4.6) -= (0,4.3) (3,-16.1) += (0,5.0) -= (0,4.3) (4,-13.2) += (0,4.0) -= (0,3.8) (5,-9.8) += (0,5.7) -= (0,4.3)};
+\addplot[ilblue, very thick, mark=square*, const plot] coordinates {(1,0) (2,0) (3,-16.1) (4,-16.1) (5,-16.1)};
+\legend{ứng viên (khoảng tin cậy 95\,\%), model đang phục vụ}
+\end{axis}
+\end{tikzpicture}
+\caption{Đường cong học: ứng viên và model đang phục vụ (0\,\% là đèn gốc)}\label{fig:e8}
+\end{figure}
+
+Model không tốt lên đều qua các vòng: v3 tốt nhất; v4, v5 vẫn tốt hơn đèn gốc nhưng kém v3, và kỳ thi giữ v3 lại. Đây chính là vai trò của bước chấm điểm bằng dữ liệu: hệ thống không bao giờ thay một model tốt bằng một model kém hơn.
+
+\paragraph{Bộ kiểm tra cuối.} v3 và đèn gốc chạy trên 24 kịch bản mới, chưa từng dùng để chọn model.
+
+\begin{table}[H]
+\centering
+\caption{Bộ kiểm tra cuối: v3 so với đèn gốc theo mức lưu lượng}\label{tab:final}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Lưu lượng} & \makecell{\textbf{Thay đổi}\\\textbf{thời gian chờ}} & \makecell{\textbf{Chờ (s)}\\\textbf{v3 / gốc}} & \makecell{\textbf{Thời gian đi (s)}\\\textbf{v3 / gốc}} & \makecell{\textbf{Xe bị kẹt}\\\textbf{v3 / gốc}} & \makecell{\textbf{Xe}\\\textbf{đến đích}} \\
+\midrule
+\textbf{Tất cả} & \textbf{−15,5\,\%} [−17,9; −13,2] & 51,0 / 68,4 & 177,1 / 200,1 & 2 / 15 & 100\,\% \\
+Thấp & +16,7\,\% [+13,6; +20,2] & 40,4 / 34,6 & 158,5 / 150,0 & 0 / 0 & 100\,\% \\
+Trung bình & −7,3\,\% [−10,8; −4,3] & 43,0 / 46,5 & 165,2 / 169,9 & 0 / 0 & 100\,\% \\
+Cao & \textbf{−44,3\,\%} [−48,1; −40,5] & 69,6 / 124,0 & 207,5 / 280,6 & 2 / 15 & 100\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, area legend, width=0.62\textwidth, height=6cm, bar width=16pt, ymin=0, ymax=140,
+  symbolic x coords={Thấp,Trung bình,Cao}, xtick=data, ylabel={Thời gian chờ trung bình (giây)},
+  enlarge x limits=0.25, legend style={at={(0.03,0.97)}, anchor=north west},
+  nodes near coords, nodes near coords style={font=\scriptsize}]
+\addplot[fill=ilgrey!55, draw=none] coordinates {(Thấp,34.6) (Trung bình,46.5) (Cao,124.0)};
+\addplot[fill=ilblue, draw=none] coordinates {(Thấp,40.4) (Trung bình,43.0) (Cao,69.6)};
+\legend{đèn gốc, v3}
+\end{axis}
+\end{tikzpicture}
+\caption{Bộ kiểm tra cuối: thời gian chờ trung bình theo mức lưu lượng}\label{fig:final}
+\end{figure}
+
+Kết quả khớp kỳ thi (−15,5\,\% so với −16,1\,\%). Lợi ích đến từ giờ cao điểm: thời gian chờ gần như giảm một nửa và số xe bị kẹt giảm từ 15 xuống 2. Ở giờ vắng, v3 chờ lâu hơn đèn gốc 16,7\,\%: đèn cảm ứng rất giỏi khi đường vắng, còn v3 chủ yếu học từ dữ liệu có hàng chờ. v3 vì vậy nên chỉ được bật ở giờ đông.
+
+\subsection{Ước lượng chất lượng từ log vận hành}\label{sec:fqe}
+
+Ước lượng giá trị của v3 chỉ từ 24.686 bài học vận hành cho $-0{,}076$ (đơn vị điểm thưởng), trong khi giá trị thực đo trong kỳ thi là $-0{,}155$: ước lượng \textbf{lạc quan hơn thực tế} khoảng 0,08. Lượng log vận hành còn ít và chỉ phủ một phần các mức lưu lượng, nên con số này chỉ để tham khảo; kỳ thi vẫn là căn cứ quyết định.
+
+\subsection{Học từ dữ liệu vận hành khi giao thông thay đổi}\label{sec:e8b}
+
+Ngoài đời, dữ liệu vận hành là nguồn học duy nhất. Thí nghiệm này tạo một ``thành phố'' có giao thông khác lúc thu thập (giờ cao điểm lệch 30 phút, một hướng chính tăng 50\,\%), cho model v1 vận hành trên đó 8 vòng, rồi học ba model từ ba nguồn: (a) chỉ dữ liệu mô phỏng, (b) mô phỏng + log vận hành, (c) chỉ log vận hành.
+
+\begin{table}[H]
+\centering
+\caption{Thời gian chờ của ba model so với v1 và đèn gốc (160 lần mô phỏng thi)}\label{tab:e8b}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}YYYY@{}}
+\toprule
+\textbf{Model} & \textbf{so với v1, giao thông mới} & \textbf{so với v1, giao thông cũ} & \textbf{so với đèn gốc, giao thông mới} & \textbf{so với đèn gốc, giao thông cũ} \\
+\midrule
+(a) chỉ mô phỏng & −0,6\,\% & +10,9\,\% & −5,1\,\% & −2,1\,\% \\
+(b) mô phỏng + vận hành & +2,6\,\% & +9,9\,\% & −2,0\,\% & −3,0\,\% \\
+(c) chỉ vận hành & +0,1\,\% & −2,6\,\% & −4,5\,\% & −14,0\,\% \\
+v1 (đang vận hành) & -- & -- & −4,5\,\% & −11,7\,\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trên giao thông mới, \emph{không model nào tốt hơn v1}: log vận hành do chính v1 sinh ra với rất ít khám phá, nên không chứa thông tin mới về những lựa chọn v1 không chọn. Model (c), học chỉ từ log vận hành, lại tốt hơn v1 2,6\,\% trên giao thông cũ --- log vận hành có giá trị, nhưng chưa đủ để thích nghi khi giao thông thay đổi. Cách ước lượng chất lượng từ log cũng không phân biệt được ba model (ba giá trị chênh nhau dưới 0,005). Kết luận cho thực tế: cần khám phá nhiều hơn trong giới hạn an toàn, hoặc cần mô phỏng được hiệu chỉnh bằng số đếm xe thật.
+
+\subsection{Xử lý luồng so với tính lô}\label{sec:e9}
+
+Khi hệ thống đèn đang vận hành, một lần mô phỏng bị kẹt được phát lại nhanh 10 lần thành một vùng riêng; giữa chừng, tiến trình điều phối của Spark Streaming bị xóa cố ý. Kết quả của luồng được đối chiếu với kết quả tính lô từ dữ liệu thô bằng cùng công thức.
+
+\begin{table}[H]
+\centering
+\caption{Kết quả đường xử lý luồng}\label{tab:e9}
+\begin{tabularx}{\textwidth}{@{}L{6cm}Y@{}}
+\toprule
+\textbf{Đại lượng} & \textbf{Kết quả} \\
+\midrule
+Số cửa sổ 1 phút: luồng / tính lô / trùng nhau & 4.144 / 4.144 / 4.144 \\
+Chênh lệch mức ùn tắc lớn nhất & $2{,}8 \cdot 10^{-17}$ \\
+Phân bố màu & xanh 3.737, vàng 372, đỏ 35 \\
+Cảnh báo kẹt: luồng / tính lô & 2 / 2, trùng khớp \\
+Tự rút đèn về đèn gốc & Đúng 2 đèn có cảnh báo; không đèn vận hành thật nào bị ảnh hưởng \\
+Độ trễ từ sự kiện đến khi vào PostgreSQL & p50 21,2 giây, p95 30,6 giây \\
+Mất tiến trình giữa chừng & Tự chạy lại sau 30,1 giây, tiếp tục đúng chỗ dừng; không mất, không trùng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Độ trễ khoảng 30 giây gồm thời gian chờ sự kiện đến trễ, chờ lô 10 giây kế tiếp và thời gian xử lý. Màu trên bản đồ chốt theo từng phút, đủ cho mục đích giám sát.

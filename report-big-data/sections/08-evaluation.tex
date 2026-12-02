@@ -1,0 +1,47 @@
+\section{Đánh giá}\label{sec:evaluation}
+
+\subsection{Dữ liệu đã đủ lớn chưa?}\label{sec:is-big}
+
+Trả lời thẳng: \textbf{ở quy mô một khu vực và một vòng học, chưa}. Một vòng học đầy đủ có khoảng 132 triệu dòng, 1,06 GB; thí nghiệm mở rộng cho thấy Spark chỉ nhanh hơn tối đa 1,48 lần khi thêm tài nguyên vì phần chi phí cố định chiếm hơn một nửa thời gian. Spark vẫn là lựa chọn phù hợp vì:
+\begin{enumerate}
+  \item \textbf{Dữ liệu tăng theo nhiều chiều}: số vòng học (khoảng 1 tỷ dòng, 8 GB sau 8 vòng), số khu vực (một thành phố có hàng nghìn ngã tư, không phải 56), và tần suất ghi vị trí xe. Với dữ liệu gấp 10 lần, phần xử lý chia được chiếm phần lớn thời gian và thêm tài nguyên bắt đầu có lợi rõ.
+  \item \textbf{Một công cụ cho cả lô và luồng}, với cùng công thức: bản đồ ùn tắc thời gian thực khớp tính lô tới $10^{-17}$.
+  \item \textbf{Đọc ghi thẳng S3, chạy trên máy Spot giá rẻ}, cùng một chương trình chạy trên laptop và trên cụm.
+\end{enumerate}
+
+\subsection{Mức độ đạt mục tiêu}
+
+\begin{table}[H]
+\centering
+\caption{Đối chiếu mục tiêu và kết quả}\label{tab:goals}
+\begin{tabularx}{\textwidth}{@{}L{5cm}Y@{}}
+\toprule
+\textbf{Mục tiêu} & \textbf{Kết quả} \\
+\midrule
+Data lake cho ba nguồn, ghi an toàn, tái tạo được & Đạt: chạy lại sau sự cố cho dữ liệu giống hệt từng byte \\
+Tạo bài học chính xác & Đạt: khớp cách tính tham chiếu tới sai số làm tròn \\
+Chấm điểm và chọn model bằng thống kê & Đạt: chọn v3 (−15,5\,\%), chặn 2 model kém hơn \\
+Xử lý luồng đúng và đủ nhanh & Đạt: khớp tính lô 100\,\%, p95 khoảng 31 giây \\
+Đo thời gian và khả năng mở rộng & Đạt; mở rộng Spark còn hạn chế ở quy mô hiện tại \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Hạn chế}
+
+\begin{itemize}
+  \item \textbf{Dữ liệu là mô phỏng}: lưu lượng tự dựng, chưa hiệu chỉnh bằng số đếm xe thật; xe máy được mô phỏng đi theo làn như ô tô.
+  \item \textbf{Model chưa thắng đèn gốc ở giờ vắng} và không tốt lên đều qua các vòng học.
+  \item \textbf{Thí nghiệm mở rộng Spark} mỗi cấu hình đo một lần và chưa so với xử lý trên một máy; thí nghiệm streaming chỉ đo một cấu hình trên laptop.
+  \item \textbf{Khoảng tin cậy} với 8 kịch bản mỗi mức lưu lượng có thể hơi hẹp hơn thực tế.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+
+\begin{enumerate}
+  \item Mở rộng dữ liệu (nhiều khu vực, nhiều vòng học) và đo lại khả năng mở rộng của Spark, so với xử lý trên một máy để tìm ngưỡng thật.
+  \item Hiệu chỉnh lưu lượng mô phỏng bằng số đếm xe thật để dữ liệu gần thực tế hơn.
+  \item Dùng định dạng bảng có giao dịch (Delta Lake, Apache Iceberg) khi cần cập nhật từng phần hoặc truy vết lịch sử dữ liệu.
+  \item Thêm đặc trưng theo giờ trong ngày và khám phá có kiểm soát nhiều hơn để model thích nghi tốt hơn.
+  \item Đo thông lượng tối đa của nhánh streaming với 10 vùng phát lại.
+\end{enumerate}

@@ -1,0 +1,75 @@
+\section{Đường phục vụ}\label{sec:serving}
+
+\subsection{Luồng một quyết định}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, thick, align=center, font=\small, minimum height=1.3cm, text width=3.1cm},
+  arr/.style={-{Stealth[length=2.6mm]}, thick},
+  lbl/.style={font=\scriptsize, align=center}]
+\node[box, draw=ilorange, fill=ilorange!10] (live) {\textbf{Bộ điều khiển đèn}\\(Live Simulator,\\48 đèn)};
+\node[box, draw=ilblue, fill=illight, right=3.2cm of live] (ps) {\textbf{Policy Service}\\1–8 bản sao};
+\node[box, draw=ilgreen, fill=ilgreen!10, right=1.8cm of ps, text width=2.6cm] (s3) {\textbf{S3}\\model đang dùng};
+\node[box, draw=ilgrey, fill=black!5, below=1.0cm of ps, text width=3.1cm] (pg) {\textbf{PostgreSQL}\\danh sách đèn bị ghi đè};
+\draw[arr, ilblue] ([yshift=0.3cm]live.east) -- node[above, lbl]{trạng thái hàng chờ của đèn} ([yshift=0.3cm]ps.west);
+\draw[arr, ilblue] ([yshift=-0.3cm]ps.west) -- node[below, lbl]{KEEP / NEXT / chạy đèn gốc\\(hạn 200 ms)} ([yshift=-0.3cm]live.east);
+\draw[arr, ilgreen!70!black] (s3) -- node[above, lbl]{đọc lại\\mỗi 10 s} (ps);
+\draw[arr, ilgrey] (pg) -- node[right, lbl]{đọc lại mỗi 2 s} (ps);
+\end{tikzpicture}
+\caption{Luồng một quyết định của đường phục vụ}\label{fig:serving}
+\end{figure}
+
+Cứ 5 giây, bộ điều khiển gửi trạng thái của mọi đèn đang ở điểm quyết định lên \textbf{Policy Service} cùng lúc và chờ tối đa 200 ms. Với mỗi yêu cầu, dịch vụ lần lượt: kiểm tra trạng thái gửi lên có đúng định dạng model đang dùng không; kiểm tra đèn có đang bị người vận hành rút về chương trình gốc không; tính quyết định bằng model; và với xác suất nhỏ (5\,\%) chọn hành động còn lại để thu thêm dữ liệu đa dạng cho việc học, chỉ khi cả hai hành động đều an toàn. Model rất nhỏ (khoảng 19.200 tham số), nên mỗi quyết định chỉ mất vài phần nghìn giây.
+
+\subsection{Thiết kế để co giãn và không gián đoạn}
+
+\begin{itemize}
+  \item \textbf{Không giữ trạng thái}: mọi bản sao giống nhau, nên Kubernetes thêm hoặc bớt bản sao tự do. Bộ tự co giãn (HPA) giữ CPU trung bình quanh 70\,\%, từ 1 đến 8 bản sao.
+  \item \textbf{Đổi model không cần khởi động lại}: mỗi 10 giây dịch vụ đọc con trỏ model trên S3; khi có model mới, nó tải vào bộ nhớ và dùng ngay. Mọi bản sao chuyển sang model mới trong vòng 10 giây.
+  \item \textbf{Không phụ thuộc cứng vào cơ sở dữ liệu}: danh sách đèn bị ghi đè được giữ trong bộ nhớ; nếu PostgreSQL lỗi, dịch vụ dùng tiếp bản gần nhất thay vì từ chối yêu cầu.
+  \item \textbf{Chưa có model thì an toàn}: khi chưa có model nào thắng kỳ thi, dịch vụ trả ``chạy đèn gốc'' cho mọi đèn.
+  \item \textbf{Image nhỏ}: dịch vụ tính model bằng thư viện numpy, không cần thư viện học sâu, nên image nhỏ và pod mới khởi động nhanh.
+\end{itemize}
+
+\subsection{Cơ chế dự phòng: đèn không bao giờ chờ cloud}
+
+Ngoài đời, tủ điều khiển cạnh ngã tư tự chạy chương trình cục bộ khi mất kết nối với trung tâm. Bộ điều khiển đèn của hệ thống làm đúng như vậy, với một máy trạng thái cho từng đèn (\cref{fig:fallback}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  st/.style={draw, rounded corners=6pt, minimum width=3.6cm, minimum height=1.35cm, align=center, font=\small, thick},
+  arr/.style={-{Stealth[length=2.8mm]}, thick},
+  lab/.style={font=\scriptsize, align=center}]
+\node[st, draw=ilaccent, fill=illight] (cloud) {\textbf{CLOUD}\\model quyết định};
+\node[st, draw=ilorange, fill=ilwarn, right=4.8cm of cloud] (fb) {\textbf{FALLBACK}\\đèn chạy chương trình gốc,\\vẫn thử hỏi dịch vụ};
+\draw[arr, ilorange] (cloud.north east) to[bend left=22] node[above, lab]{3 lần liên tiếp không trả lời trong 200 ms} (fb.north west);
+\draw[arr, ilaccent] (fb.south west) to[bend left=22] node[below, lab]{5 lần liên tiếp trả lời kịp} (cloud.south east);
+\draw[arr, ilgrey] (cloud.west) to[out=200, in=160, looseness=5] node[left, lab]{1 lần quá hạn:\\làm như đèn gốc\\ở bước đó} (cloud.west);
+\end{tikzpicture}
+\caption{Máy trạng thái của mỗi đèn}\label{fig:fallback}
+\end{figure}
+
+Việc chuyển giữa model và chương trình gốc chỉ diễn ra ở cuối pha vàng hoặc đỏ, ngay trước một pha xanh, để không bao giờ cắt ngang đèn vàng --- yêu cầu an toàn của tín hiệu giao thông. Bộ điều khiển cũng luôn giữ luật xanh tối thiểu 10 giây và tối đa 120 giây, bất kể model trả lời gì.
+
+\subsection{Giao diện vận hành}
+
+Giao diện Web (\cref{fig:web}) có hai màn hình. Màn \textbf{Live} hiển thị bản đồ 56 đèn theo trạng thái (do model điều khiển, đang dự phòng, đang bị ghi đè, đèn gốc), lớp ùn tắc và cảnh báo; người vận hành có thể rút một ngã tư về chương trình gốc trong một khoảng thời gian, hoặc tắt/bật Policy Service để trình diễn cơ chế dự phòng. Màn \textbf{Thế hệ} hiển thị kết quả các kỳ thi và có nút chạy một thế hệ mới. Các thao tác thay đổi cần mật khẩu. Ghi đè chỉ có một chiều: rút đèn về chương trình gốc, không ai gửi được lệnh đèn tùy ý.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}
+\includegraphics[width=\textwidth]{figures/live-zoomed.jpg}
+\caption{Màn Live: các đèn do model điều khiển}
+\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}
+\includegraphics[width=\textwidth]{figures/live-override.jpg}
+\caption{Rút một ngã tư về chương trình gốc}
+\end{subfigure}
+\caption{Giao diện Web của hệ thống}\label{fig:web}
+\end{figure}
+
+\subsection{Đường giám sát}
+
+Khi cần giám sát, cụm bật thêm \textbf{Kafka} (một broker, giữ sự kiện 24 giờ) và một ứng dụng \textbf{Spark Streaming} chạy liên tục. Bộ điều khiển đèn gửi sự kiện hàng chờ vào Kafka; Spark Streaming tính mức ùn tắc của từng ngã tư mỗi phút và ghi vào PostgreSQL để Web tô màu bản đồ. Ngã tư đỏ 3 phút liên tiếp sinh cảnh báo và tự động được rút về chương trình gốc 10 phút. Kafka giữ sự kiện khi Spark chậm hay chết, và Spark lưu tiến độ lên S3 để chạy tiếp đúng chỗ dừng. Phần xử lý dữ liệu của nhánh này được trình bày trong báo cáo môn Dữ liệu lớn.

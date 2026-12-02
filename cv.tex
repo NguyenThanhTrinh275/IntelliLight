@@ -1,0 +1,339 @@
+\documentclass[10pt, letterpaper]{article}
+
+% Packages:
+\usepackage[
+    ignoreheadfoot, % set margins without considering header and footer
+    top=2 cm, % seperation between body and page edge from the top
+    bottom=2 cm, % seperation between body and page edge from the bottom
+    left=2 cm, % seperation between body and page edge from the left
+    right=2 cm, % seperation between body and page edge from the right
+    footskip=1.0 cm, % seperation between body and footer
+    % showframe % for debugging 
+]{geometry} % for adjusting page geometry
+\usepackage{titlesec} % for customizing section titles
+\usepackage{tabularx} % for making tables with fixed width columns
+\usepackage{array} % tabularx requires this
+\usepackage[dvipsnames]{xcolor} % for coloring text
+\definecolor{primaryColor}{RGB}{0, 79, 144} % define primary color
+\usepackage{enumitem} % for customizing lists
+\usepackage{fontawesome5} % for using icons
+\usepackage{amsmath} % for math
+\usepackage[
+    pdftitle={Nguyen Thanh Trinh's CV},
+    pdfauthor={Nguyen Thanh Trinh},
+    pdfcreator={LaTeX with RenderCV},
+    colorlinks=true,
+    urlcolor=primaryColor
+]{hyperref} % for links, metadata and bookmarks
+\usepackage[pscoord]{eso-pic} % for floating text on the page
+\usepackage{calc} % for calculating lengths
+\usepackage{bookmark} % for bookmarks
+\usepackage{lastpage} % for getting the total number of pages
+\usepackage{changepage} % for one column entries (adjustwidth environment)
+\usepackage{paracol} % for two and three column entries
+\usepackage{ifthen} % for conditional statements
+\usepackage{needspace} % for avoiding page brake right after the section title
+\usepackage{iftex} % check if engine is pdflatex, xetex or luatex
+
+% Ensure that generate pdf is machine readable/ATS parsable:
+\ifPDFTeX
+    \input{glyphtounicode}
+    \pdfgentounicode=1
+    % \usepackage[T1]{fontenc} % this breaks sb2nov
+    \usepackage[utf8]{inputenc}
+    \usepackage{lmodern}
+\fi
+
+% Some settings:
+\AtBeginEnvironment{adjustwidth}{\partopsep0pt} % remove space before adjustwidth environment
+\pagestyle{empty} % no header or footer
+\setcounter{secnumdepth}{0} % no section numbering
+\setlength{\parindent}{0pt} % no indentation
+\setlength{\topskip}{0pt} % no top skip
+\setlength{\columnsep}{0cm} % set column seperation
+\makeatletter
+
+\makeatother
+
+
+\titleformat{\section}{\needspace{4\baselineskip}\bfseries\large}{}{0pt}{}[\vspace{1pt}\titlerule]
+
+\titlespacing{\section}{
+    % left space:
+    -1pt
+}{
+    % top space:
+    0.3 cm
+}{
+    % bottom space:
+    0.2 cm
+} % section title spacing
+
+\renewcommand\labelitemi{$\circ$} % custom bullet points
+\newenvironment{highlights}{
+    \begin{itemize}[
+        topsep=0.10 cm,
+        parsep=0.10 cm,
+        partopsep=0pt,
+        itemsep=0pt,
+        leftmargin=0.4 cm + 10pt
+    ]
+}{
+    \end{itemize}
+} % new environment for highlights
+
+\newenvironment{highlightsforbulletentries}{
+    \begin{itemize}[
+        topsep=0.10 cm,
+        parsep=0.10 cm,
+        partopsep=0pt,
+        itemsep=0pt,
+        leftmargin=10pt
+    ]
+}{
+    \end{itemize}
+} % new environment for highlights for bullet entries
+
+
+\newenvironment{onecolentry}{
+    \begin{adjustwidth}{
+        0.2 cm + 0.00001 cm
+    }{
+        0.2 cm + 0.00001 cm
+    }
+}{
+    \end{adjustwidth}
+} % new environment for one column entries
+
+\newenvironment{twocolentry}[2][]{
+    \onecolentry
+    \def\secondColumn{#2}
+    \setcolumnwidth{\fill, 4.5 cm}
+    \begin{paracol}{2}
+}{
+    \switchcolumn \raggedleft \secondColumn
+    \end{paracol}
+    \endonecolentry
+} % new environment for two column entries
+
+\newenvironment{header}{
+    \setlength{\topsep}{0pt}\par\kern\topsep\centering\linespread{1.5}
+}{
+    \par\kern\topsep
+} % new environment for the header
+
+
+
+% save the original href command in a new command:
+\let\hrefWithoutArrow\href
+
+% new command for external links:
+\renewcommand{\href}[2]{\hrefWithoutArrow{#1}{\ifthenelse{\equal{#2}{}}{ }{#2 }\raisebox{.15ex}{\footnotesize \faExternalLink*}}}
+
+
+\begin{document}
+\newcommand{\AND}{\unskip
+    \cleaders\copy\ANDbox\hskip\wd\ANDbox
+    \ignorespaces
+}
+\newsavebox\ANDbox
+\sbox\ANDbox{}
+
+\begin{header}
+    \textbf{\fontsize{24 pt}{24 pt}\selectfont Nguyen Thanh Trinh}
+
+    \vspace{0.3 cm}
+
+    \normalsize
+
+    \mbox{{\footnotesize\faMapMarker*}\hspace*{0.13cm}HCMC, Vietnam}%
+    \kern 0.15 cm%
+    \AND%
+    \kern 0.15 cm%
+    \mbox{\hrefWithoutArrow{mailto:trinh020705@gmail.com}{\color{black}{\footnotesize\faEnvelope[regular]}\hspace*{0.13cm}trinh020705@gmail.com}}%
+    \kern 0.15 cm%
+    \AND%
+    \kern 0.15 cm%
+    \mbox{\hrefWithoutArrow{tel:+84934889287}{\color{black}{\footnotesize\faPhone*}\hspace*{0.13cm}(+84) 934 889287}}%
+    \kern 0.15 cm%
+    \AND%
+    \kern 0.15 cm%
+    \mbox{\hrefWithoutArrow{https://www.linkedin.com/in/nguyenthanhtrinh/}{\color{black}{\footnotesize\faLinkedinIn}\hspace*{0.13cm}in/nguyenthanhtrinh}}%
+    \kern 0.15 cm%
+    \AND%
+    \kern 0.15 cm%
+    \mbox{\hrefWithoutArrow{https://github.com/NguyenThanhTrinh275}{\color{black}{\footnotesize\faGithub}\hspace*{0.13cm}NguyenThanhTrinh275}}%
+\end{header}
+
+
+
+\section{Profile Summary}
+Final-year Computer Science (Artificial Intelligence) student at HCMUT seeking an \textbf{AI Engineer Intern / Fresher} role. Builds ML systems end-to-end, from modeling to cloud deployment: an \textbf{offline RL} traffic-control system on \textbf{AWS EKS} (15.5\% less waiting time), a \textbf{multimodal retrieval} engine (\textbf{AIC 2026 Finalist}), and thesis research on \textbf{LLM agent security} (indirect prompt injection).
+
+
+\section{Education}
+\begin{twocolentry}{
+\textit{Sept 2023 – Expected 2027}}
+    \textbf{Ho Chi Minh City University of Technology (HCMUT), VNU-HCM}
+
+    \textit{Bachelor of Science in Computer Science -- Artificial Intelligence specialization}
+\end{twocolentry}
+
+\vspace{0.10 cm}
+\begin{onecolentry}
+    \begin{highlights}
+        \item \textbf{GPA:} 3.4/4.0 \quad | \quad \textbf{English:} TOEIC Listening \& Reading 860/990
+    \end{highlights}
+\end{onecolentry}
+
+\section{Projects}
+
+\begin{twocolentry}{
+\textit{Sept 2026 – Nov 2026}}
+    \textbf{IntelliLight: RL Traffic Signal Control on Kubernetes}
+    \href{https://github.com/NguyenThanhTrinh275/IntelliLight}{GitHub}
+\end{twocolentry}
+
+\vspace{0.10 cm}
+\begin{onecolentry}
+    \begin{highlights}
+        \item Architected a closed-loop RL platform for a \textbf{56-intersection} SUMO city: each generation collects simulation data, retrains offline, and must pass a statistical exam before promotion; live traffic logs feed the next generation.
+        \item Data path: SUMO workers $\rightarrow$ bronze/gold lakehouse on S3 $\rightarrow$ Spark ETL into RL transitions $\rightarrow$ offline \textbf{Discrete CQL / Double DQN} $\rightarrow$ stratified-bootstrap promotion gate and versioned model registry.
+        \item Real-time serving: FastAPI policy service with fail-safe fallback to native signals, \textbf{Kafka + Spark Structured Streaming} gridlock detection with automatic overrides, and a web dashboard for monitoring and rollback.
+        \item Orchestrated the loop with \textbf{Argo Workflows} on Kubernetes (kind locally, \textbf{AWS EKS} via Terraform + Helm); the promoted model cut waiting time by \textbf{15.5\%} vs.\ SUMO's actuated controller (\textbf{44\%} in heavy traffic).
+        \item Tech Stack: Python, SUMO, PyTorch, Spark, Kafka, FastAPI, PostgreSQL, Kubernetes, Argo, Terraform.
+    \end{highlights}
+\end{onecolentry}
+
+\vspace{0.15 cm}
+
+\begin{twocolentry}{
+\textit{2026}}
+    \textbf{Multimodal Video Event Retrieval (AIC 2026 Finalist)}
+    \href{https://github.com/NT-Loi/TK22-LQDBD-AIC2026}{GitHub}
+\end{twocolentry}
+
+\vspace{0.10 cm}
+\begin{onecolentry}
+    \begin{highlights}
+        \item Co-engineered a multimodal search engine over \textbf{$\sim$1,400 videos} that answers Vietnamese natural-language queries for 3 live-judged tasks: known-item search, visual Q\&A, and temporal event retrieval.
+    
+        \item \textbf{6-source hybrid retrieval:} fused SigLIP2/Qwen3-VL vectors in Qdrant with BM25 over Gemini shot captions, OCR, and Whisper ASR in Elasticsearch, plus YOLOE object filters and DFS event chaining.
+        
+        \item \textbf{Owned the submission layer:} built the live DRES evaluation-server pipeline and a React + TypeScript search console on FastAPI, turning ranked frames into one-click submissions with instant verdict feedback.
+
+        \item Tech Stack: Python, PyTorch, FastAPI, Qdrant, Elasticsearch, React, TypeScript, Docker.
+    \end{highlights}
+\end{onecolentry}
+
+\section{Research}
+\begin{twocolentry}{
+\textit{Sept 2026 – Present}}
+    \textbf{SourceGate: Prompt-Injection Defense for LLM Agents} \textit{(Thesis)}
+\end{twocolentry}
+
+\vspace{0.10 cm}
+\begin{onecolentry}
+    \begin{highlights}
+        % TODO: add your headline numbers here, e.g. "cuts attack success rate from X% to Y% on AgentDojo while keeping Z% task utility"
+        \item Designing \textbf{SourceGate}, a source-grounded gating defense for tool-using \textbf{LLM agents} on \textbf{AgentDojo}.
+        \item Building a self-improving \textbf{multi-agent} red-teaming loop of attacker, defender, and LLM-judge agents.
+        \item Stress-testing it with adaptive IPI attacks (Zhan et al., NAACL 2025).
+    \end{highlights}
+\end{onecolentry}
+
+% \vspace{0.15 cm}
+
+% \textbf{Image Clustering via Community Detection \href{https://github.com/NguyenThanhTrinh275/DADN_AI.git}{}}
+% \vspace{0.10 cm}
+% \begin{onecolentry}
+%     \begin{highlights}
+%         \item Clustered ImageNet-Hard images using DINOv2 ViT-L/14 embeddings and a weighted mutual k-NN graph.
+%         \item Benchmarked Infomap, Leiden, Louvain, and Label Propagation on NMI, Accuracy, Purity, ARI, and Modularity.
+%         \item Tech Stack: Python, PyTorch, scikit-learn, igraph, Leidenalg, Infomap, Pandas, NumPy.
+%     \end{highlights}
+% \end{onecolentry}
+
+
+% \textbf{WeApRous: Custom Web Framework \& Network Infrastructure \href{https://github.com/nvdson2005/WeApRous}{}}
+
+% \vspace{0.10 cm}
+% \begin{onecolentry}
+%     \begin{highlights}
+%         \item Backend Architecture: Engineered a lightweight web framework from scratch using raw Python TCP sockets, implementing decorator-based REST routing and custom HTTP request/response parsing.
+%         \item Infrastructure \& Scaling: Developed a built-in Reverse Proxy supporting Virtual Hosts and Round-Robin Load Balancing to optimize traffic distribution and system availability.
+%         \item Security \& Auth: Integrated session management via cookie-based authentication and a structured CSV-based storage system for user credentials.
+%         \item P2P Networking: Designed and implemented a decentralized P2P Chat module utilizing a Tracker/Peer architecture to facilitate direct communication between network nodes.
+%         \item Tech Stack: Python, TCP/IP Sockets, Multithreading, HTTP Protocol, HTML/CSS.
+%     \end{highlights}
+% \end{onecolentry}
+
+
+% \textbf{Using Minimax algorithm and CNN to play Othello game \href{https://github.com/NguyenThanhTrinh275/Othello}{}}
+
+% \vspace{0.10 cm}
+% \begin{onecolentry}
+%     \begin{highlights}
+%         \item Developed an Othello game engine featuring a Minimax algorithm optimized with Alpha-Beta Pruning for efficient state-space searching.
+%         \item Built an end-to-end pipeline to generate training datasets from an "expert" Minimax agent to train a Convolutional Neural Network (CNN) for move prediction.
+%         \item Tech Stack: Python, TensorFlow, NumPy, scikit-learn
+%     \end{highlights}
+% \end{onecolentry}
+
+% \textbf{Cutting Stock Optimization System \href{https://github.com/NguyenThanhTrinh275/MM241-Assignment}{}}
+
+% \vspace{0.10 cm}
+% \begin{onecolentry}
+%     \begin{highlights}
+%         \item Addressed the NP-hard Cutting Stock Problem within a Gymnasium simulation environment to minimize material waste.
+%         \item Compared Simulated Annealing and Column Generation against Greedy baselines to achieve near-optimal packing patterns.
+%         \item Tech Stack: Python, NumPy, Gymnasium, Heuristic/Metaheuristic algorithms.
+%     \end{highlights}
+% \end{onecolentry}
+
+% \textbf{Flask-based E-commerce Platform \href{https://github.com/NguyenThanhTrinh275/BTL_DB}{}}
+
+% \vspace{0.10 cm}
+% \begin{onecolentry}
+%     \begin{highlights}
+%         \item Developed a full-stack e-commerce website using Flask, supporting end-to-end user journeys from secure authentication to a complete shopping-to-checkout workflow.
+%         \item Engineered a comprehensive seller dashboard for shop and product management, alongside personalized user account control panels.
+%         \item Designed functional, responsive front-end components using HTML/CSS and Jinja2 templates, integrated within a structured Flask backend.
+%         \item Tech Stack: Python, Flask, SQLAlchemy, HTML, CSS, Jinja2
+%     \end{highlights}
+% \end{onecolentry}
+
+
+
+
+% Awards: AIC 2026 Finalist is already shown in the summary and the project title.
+% TODO (after UniHack result): add a section back, e.g.
+% \section{Awards}
+% \begin{onecolentry}
+%     \begin{highlights}
+%         \item \textbf{<Prize>} -- Team1 Vietnam UniHack 2026 (Avalanche Hackathon), KILOMeet.
+%     \end{highlights}
+% \end{onecolentry}
+
+\section{Technical Skills}
+\begin{onecolentry}
+    \textbf{Languages:} Python, C/C++, JavaScript, TypeScript, SQL
+\end{onecolentry}
+
+\begin{onecolentry}
+    \textbf{Machine Learning:} PyTorch, TensorFlow, scikit-learn, NumPy, Pandas, offline RL (CQL)
+\end{onecolentry}
+
+\begin{onecolentry}
+    \textbf{LLM \& Agents:} LangChain, LangGraph, AgentDojo, LLM-as-judge evaluation, prompt-injection defense
+\end{onecolentry}
+
+\begin{onecolentry}
+    \textbf{Multimodal \& Retrieval:} SigLIP2, Qwen3-VL, Whisper, YOLOE, Qdrant, Elasticsearch, hybrid search
+\end{onecolentry}
+
+\begin{onecolentry}
+    \textbf{MLOps \& Data:} Docker, Kubernetes (EKS), Helm, Argo, Terraform, AWS, Spark, Kafka, PostgreSQL, Git
+\end{onecolentry}
+
+\end{document}

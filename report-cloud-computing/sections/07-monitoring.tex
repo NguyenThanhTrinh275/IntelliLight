@@ -1,0 +1,24 @@
+\section{Giám sát và đo đạc}\label{sec:monitoring}
+
+Cụm cài \textbf{Prometheus} để thu số đo mỗi 15 giây và \textbf{Grafana} để hiển thị. Dashboard của hệ thống có 7 biểu đồ: số máy theo nhóm, số pod theo bước của thế hệ, số pod đang chờ chỗ chạy, độ trễ của Policy Service (p50, p95, p99), số câu trả lời mỗi giây theo loại, số yêu cầu bị từ chối và số bản sao của dịch vụ.
+
+\begin{table}[H]
+\centering
+\caption{Nguồn số liệu của các kết quả}\label{tab:metric-sources}
+\begin{tabularx}{\textwidth}{@{}L{4cm}Y@{}}
+\toprule
+\textbf{Nguồn} & \textbf{Đo gì} \\
+\midrule
+Argo Workflows & Thời gian từng bước và cả thế hệ \\
+Mỗi lần mô phỏng tự ghi & Thời gian chạy thật, máy chạy nó \\
+Prometheus & Số máy theo nhóm theo thời gian, pod theo bước, số bản sao dịch vụ \\
+Policy Service tự xuất & Phân bố độ trễ của từng quyết định \\
+Công cụ thử tải k6 & Độ trễ và tỷ lệ lỗi phía người gửi yêu cầu \\
+Cost Explorer & Hóa đơn theo ngày, lọc theo nhãn dự án \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Chi phí được tính theo hai cách để đối chiếu: (1) \textbf{ước tính}: lấy số giờ máy của từng nhóm (cộng dồn số máy theo thời gian từ Prometheus) nhân đơn giá, cộng phí phần điều khiển của EKS; (2) \textbf{hóa đơn thật} trên Cost Explorer. Mọi máy và tài nguyên đều được gắn nhãn dự án để tách chi phí.
+
+Mọi thí nghiệm tuân theo cùng quy tắc: mỗi lần chỉ thay đổi một yếu tố; bật sẵn máy trước khi đo tốc độ (thời gian chờ máy được đo riêng); lặp 3 lần và lấy trung vị khi thời gian cho phép; bỏ lần chạy đầu (lần kéo image); công cụ thử tải chạy ngay trong cụm để mạng từ Việt Nam không làm sai độ trễ.

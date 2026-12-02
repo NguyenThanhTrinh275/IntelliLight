@@ -1,0 +1,70 @@
+\section{Kiến trúc dữ liệu tổng thể}\label{sec:arch}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, minimum height=1.15cm, text width=2.3cm, fill=white},
+  src/.style={box, draw=ilgrey, fill=black!4},
+  lake/.style={box, draw=ilgreen!60!black, fill=ilgreen!8, minimum height=3.3cm},
+  spk/.style={box, draw=ilblue, fill=illight},
+  use/.style={box, draw=ilgreen, fill=ilgreen!10},
+  stm/.style={box, draw=ilorange, fill=ilorange!10},
+  arr/.style={-{Stealth[length=2.3mm]}, thick, ilgrey},
+  lbl/.style={font=\scriptsize, align=center, text=ilgrey}]
+\node[src] (sim) at (0,1) {Mô phỏng\\(thu thập, kỳ thi)};
+\node[src] (live) at (0,-1) {48 đèn\\đang vận hành};
+\node[lake] (raw) at (3.1,0) {\textbf{S3 -- vùng thô}\\[6pt]log gốc\\Parquet\\phân theo\\vòng học và\\lần mô phỏng};
+\node[spk] (etl) at (6.2,1) {\textbf{Spark}\\tạo bài học};
+\node[spk] (ana) at (6.2,-1) {\textbf{Spark}\\chấm điểm model};
+\node[lake, draw=ilblue, fill=illight!60] (gold) at (9.3,0) {\textbf{S3 -- vùng}\\\textbf{tổng hợp}\\[6pt]bài học\\chỉ số giao thông\\kết quả so sánh};
+\node[use] (train) at (12.4,1) {Huấn luyện\\model mới};
+\node[use] (prom) at (12.4,-1) {Quyết định\\thăng cấp};
+\draw[arr] (sim) -- (sim -| raw.west);
+\draw[arr] (live) -- (live -| raw.west);
+\draw[arr] (etl -| raw.east) -- (etl);
+\draw[arr] (ana -| raw.east) -- (ana);
+\draw[arr, ilblue] (etl) -- (etl -| gold.west);
+\draw[arr, ilblue] (ana) -- (ana -| gold.west);
+\draw[arr] (train -| gold.east) -- (train);
+\draw[arr] (prom -| gold.east) -- (prom);
+\node[stm] (kafka) at (3.1,-3.3) {\textbf{Kafka}\\hàng đợi sự kiện};
+\node[stm] (stream) at (6.2,-3.3) {\textbf{Spark Streaming}\\ùn tắc mỗi phút};
+\node[stm] (pg) at (9.3,-3.3) {\textbf{PostgreSQL}\\mức ùn tắc, cảnh báo};
+\node[stm] (web) at (12.4,-3.3) {Bản đồ ùn tắc\\trên Web};
+\draw[arr, ilorange] (live.south) |- node[pos=0.3, left, lbl]{sự kiện} (kafka.west);
+\draw[arr, ilorange] (kafka) -- (stream);
+\draw[arr, ilorange] (stream) -- (pg);
+\draw[arr, ilorange] (pg) -- (web);
+\node[font=\scriptsize\bfseries, text=ilblue] at (6.2,2.05) {Xử lý theo lô (mỗi vòng học)};
+\node[font=\scriptsize\bfseries, text=ilorange!80!black] at (6.2,-4.55) {Xử lý luồng (vài chục giây)};
+\end{tikzpicture}
+\caption{Kiến trúc dữ liệu: nguồn, data lake, xử lý theo lô, xử lý luồng}\label{fig:arch}
+\end{figure}
+
+\Cref{fig:arch} cho thấy đường đi của dữ liệu:
+
+\begin{enumerate}
+  \item \textbf{Nguồn.} Mỗi lần mô phỏng (hàng chục lần chạy song song mỗi vòng học) và hệ thống 48 đèn đang vận hành ghi log vào \textbf{vùng thô} của data lake trên S3, định dạng Parquet.
+  \item \textbf{Xử lý theo lô.} Mỗi vòng học chạy hai job Spark: một job biến log của các lần mô phỏng thu thập thành \textbf{bảng bài học}; một job đọc log của kỳ thi, tính các chỉ số giao thông và so sánh các model. Kết quả ghi vào \textbf{vùng tổng hợp}.
+  \item \textbf{Sử dụng.} Phần huấn luyện đọc bảng bài học để học model mới; phần thăng cấp đọc kết quả so sánh để quyết định có thay model hay không. Model mới được ghi lên S3 và dịch vụ điều khiển đèn tự nạp.
+  \item \textbf{Xử lý luồng.} Song song, hệ thống đèn gửi sự kiện hàng chờ vào Kafka; Spark Streaming tính mức ùn tắc của từng ngã tư mỗi phút và ghi vào PostgreSQL để giao diện tô màu bản đồ và báo kẹt.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Hai kiểu xử lý và lý do dùng}\label{tab:batch-stream}
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}YY@{}}
+\toprule
+ & \textbf{Xử lý theo lô (Spark)} & \textbf{Xử lý luồng (Kafka + Spark Streaming)} \\
+\midrule
+Câu hỏi & Model nào tốt hơn? Học từ đâu? & Ngã tư nào đang kẹt phút này? \\
+Dữ liệu mỗi lần & Toàn bộ log của một vòng học (hàng chục triệu dòng) & Sự kiện của 1 phút gần nhất \\
+Độ trễ & Vài phút & Vài chục giây \\
+Vì sao kiểu này & Model chỉ đổi mỗi vòng học và phải được so trên cùng bộ kịch bản; xử lý lô rẻ và tính lại được & Người vận hành cần biết ngay; Kafka giữ sự kiện khi bên xử lý chậm hay hỏng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Hai nhánh dùng \textbf{chung một định nghĩa} cho mức ùn tắc (dựa trên tỷ lệ hàng chờ, \cref{sec:reward}): điểm thưởng của model và màu trên bản đồ được tính bằng cùng một công thức, nên luôn nhất quán với nhau.
+
+\paragraph{Công cụ.} Apache Spark 3.5 (PySpark) chạy trên Kubernetes (Amazon EKS), các tiến trình tính toán chạy trên máy Spot giá rẻ; Kafka một broker; Amazon S3 làm kho dữ liệu duy nhất cần giữ. Cùng một chương trình Spark chạy được trên laptop (với thư mục cục bộ) và trên cụm (với S3).

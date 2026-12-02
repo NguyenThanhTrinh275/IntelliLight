@@ -1,0 +1,40 @@
+\section{Đánh giá}\label{sec:evaluation}
+
+\subsection{Mức độ đạt mục tiêu}
+
+\begin{table}[H]
+\centering
+\caption{Đối chiếu mục tiêu và kết quả}\label{tab:goals}
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}Y@{}}
+\toprule
+\textbf{Mục tiêu} & \textbf{Kết quả} \\
+\midrule
+Tách học, điều khiển, giám sát & Đạt: đường học chạy, dừng, hỏng mà đèn không bị ảnh hưởng; đèn tự dự phòng khi mất dịch vụ \\
+Triển khai trên EKS với máy Spot tự co giãn & Đạt: nhóm Spot tự lên từ 0 và tự về 0; mất máy không làm sai dữ liệu \\
+Hạ tầng bằng mã, chạy được cả laptop lẫn AWS & Đạt: dựng khoảng 20 phút, gỡ khoảng 20 phút, không còn tài nguyên sót; cùng bộ mã chạy trên laptop \\
+Đo thời gian, mở rộng, chịu lỗi, chi phí & Đạt: mọi thí nghiệm có số đo và biểu đồ \\
+Chi phí thấp & Đạt: 4,72 USD cho hai buổi chạy thật, dưới 0,20 USD mỗi thế hệ \\
+Model tốt hơn đèn gốc & Đạt một phần: −15,5\,\% tổng thể, −44,3\,\% giờ cao điểm, nhưng kém hơn ở giờ vắng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Hạn chế}
+
+\begin{itemize}
+  \item \textbf{Dữ liệu là mô phỏng.} Lưu lượng xe được tự dựng, chưa hiệu chỉnh bằng số đếm xe thật; kết quả của model chưa được chứng minh ngoài đời.
+  \item \textbf{Quy mô phục vụ đo bằng tải giả lập}, trên loại máy t3.large dùng chung với các dịch vụ khác, mỗi mức đo một lần.
+  \item \textbf{Mở rộng mô phỏng bị chặn ở 32 vCPU Spot} do giới hạn tài khoản.
+  \item \textbf{Chưa có quy trình build và triển khai tự động (CI/CD)}: image được build trên laptop.
+  \item \textbf{Bảo mật mức demo}: máy nằm ở subnet công khai (có tường lửa chặn kết nối vào); giao diện Web khi mở công khai chưa có HTTPS, chỉ giới hạn theo IP.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+
+\begin{enumerate}
+  \item Thêm CI/CD: tự chạy kiểm thử, build và đẩy image khi mã thay đổi.
+  \item Đưa máy vào subnet riêng, thêm HTTPS cho giao diện, giới hạn truy cập vào cụm theo IP quản trị.
+  \item Đặt Policy Service ở region gần Việt Nam, hoặc chạy model ngay trong tủ điều khiển đèn (model chỉ khoảng 19.200 tham số); khi đó đám mây chỉ còn việc huấn luyện, đưa model xuống và gom dữ liệu lên.
+  \item Rút ngắn thời gian lên máy mới bằng image nhỏ hơn hoặc tải sẵn image.
+  \item Khi vận hành lâu dài, cân nhắc dịch vụ có sẵn của AWS (Amazon MSK cho Kafka, Amazon RDS cho PostgreSQL) thay cho bản tự cài trong cụm, đổi lại chi phí cố định cao hơn.
+\end{enumerate}

@@ -1,0 +1,369 @@
+\section{Kết quả}\label{sec:results}
+
+\subsection{Thiết lập}
+
+Hệ thống được chạy thật trên Amazon EKS trong hai buổi:
+
+\begin{table}[H]
+\centering
+\caption{Hai buổi chạy trên EKS}\label{tab:sessions}
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}L{2.2cm}Y@{}}
+\toprule
+\textbf{Buổi} & \textbf{Thời lượng} & \textbf{Nội dung} \\
+\midrule
+1 (28/10/2026) & khoảng 2,9 giờ & Thế hệ 0 và 1; thí nghiệm mở rộng mô phỏng, co giãn máy, mất máy giữa chừng \\
+2 (04/11/2026) & khoảng 4,5 giờ & Thế hệ 2–5; bộ kiểm tra cuối; thử tải dịch vụ; thử mở rộng Spark \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Thí nghiệm tắt dịch vụ phục vụ được chạy trên cụm Kubernetes của laptop với cùng cấu hình, vì nó không phụ thuộc vào phần cứng.
+
+\subsection{Thời gian chạy}\label{sec:time}
+
+\begin{table}[H]
+\centering
+\caption{Thời gian một thế hệ trên EKS}\label{tab:gen-time}
+\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+\textbf{Thế hệ} & \textbf{Mô phỏng thi} & \textbf{Mô phỏng thu thập} & \textbf{Tổng thời gian} & \textbf{Model ứng viên} & \textbf{Thăng cấp} \\
+\midrule
+0 & -- & 64 & 571 s (9,5 phút) & -- & -- \\
+1 & 48 & 16 & 963 s (16,1 phút) & v1 & không \\
+2 & 48 & 16 & 1.000 s (16,7 phút) & v2 & không \\
+3 & 48 & 16 & 865 s (14,4 phút) & v3 & \textbf{có} \\
+4 & 72 & 16 & 917 s (15,3 phút) & v4 & không \\
+5 & 72 & 16 & 921 s (15,4 phút) & v5 & không \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, area legend, width=\textwidth, height=6.2cm, bar width=9pt,
+  xlabel={Giây}, ytick={1,2,3,4,5}, yticklabels={Thế hệ 1,Thế hệ 2,Thế hệ 3,Thế hệ 4,Thế hệ 5},
+  y dir=reverse, xmin=0, xmax=1050, enlarge y limits=0.14,
+  legend style={at={(0.5,1.02)}, anchor=south, legend columns=4, font=\scriptsize}]
+\addplot[fill=ilgrey!50, draw=none] coordinates {(73,1) (63,2) (4,3) (5,4) (5,5)};
+\addplot[fill=ilgreen!70, draw=none] coordinates {(149,1) (249,2) (238,3) (232,4) (224,5)};
+\addplot[fill=ilorange, draw=none] coordinates {(177,1) (129,2) (119,3) (149,4) (145,5)};
+\addplot[fill=ilblue, draw=none] coordinates {(199,1) (218,2) (174,3) (224,4) (234,5)};
+\addplot[fill=black!25, draw=none] coordinates {(42,1) (48,2) (19,3) (15,4) (15,5)};
+\addplot[fill=ilorange!45, draw=none] coordinates {(128,1) (119,2) (138,3) (138,4) (135,5)};
+\addplot[fill=ilaccent!45, draw=none] coordinates {(83,1) (73,2) (75,3) (74,4) (73,5)};
+\legend{chuẩn bị, huấn luyện + ước lượng, kỳ thi, chấm điểm (Spark), thăng cấp + đồng bộ, thu thập, xử lý dữ liệu (Spark)}
+\end{axis}
+\end{tikzpicture}
+\caption{Thời gian từng bước của các thế hệ 1–5. Phần còn lại đến tổng thời gian là lúc chờ pod khởi động giữa các bước}\label{fig:steps}
+\end{figure}
+
+\paragraph{Nhận xét.} Một thế hệ đầy đủ mất 14–17 phút. Không có bước nào áp đảo: chấm điểm bằng Spark (3–4 phút) và huấn luyện cộng ước lượng (khoảng 4 phút) là dài nhất. Nhờ chạy song song, kỳ thi 48–72 mô phỏng chỉ mất khoảng 2 phút, và thời gian của nó gần như do mô phỏng chậm nhất quyết định chứ không do số mô phỏng. Bước chuẩn bị của thế hệ đầu tiên trong mỗi buổi mất hơn 1 phút vì máy mới phải tải image về; các thế hệ sau chỉ mất vài giây. Trong buổi 2 (4,5 giờ), bốn thế hệ 2–5 chiếm khoảng 1 giờ, dựng và gỡ cụm khoảng 45 phút, phần còn lại là bộ kiểm tra cuối và các thí nghiệm.
+
+\subsection{Mở rộng mô phỏng theo số pod song song}\label{sec:e1}
+
+Cùng 64 mô phỏng được chạy lại với 1, 2, 4, 8, 16 và 32 pod song song, máy được bật sẵn. Vì dữ liệu được ghi đúng một lần và có hạt giống cố định, mỗi lần chạy lại cho đúng dữ liệu cũ.
+
+\begin{table}[H]
+\centering
+\caption{Thời gian chạy 64 mô phỏng theo số pod song song}\label{tab:e1}
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+\textbf{Số pod $n$} & \textbf{Thời gian (s)} & \textbf{Số lần đo} & \textbf{Run mỗi giờ} & \textbf{Tăng tốc $S(n)$} & \textbf{Hiệu suất $S(n)/n$} \\
+\midrule
+1 & 1.519 & 1 & 152 & 1,00 & 100\,\% \\
+2 & 749 & 1 & 308 & 2,03 & 101\,\% \\
+4 & 396 & 3 & 582 & 3,84 & 96\,\% \\
+8 & 223 & 3 & 1.033 & 6,81 & 85\,\% \\
+16 & 137 & 3 & 1.682 & 11,09 & 69\,\% \\
+32 & 109 & 3 & 2.114 & 13,94 & 44\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.8cm},
+  width=0.5\textwidth, height=6cm, xmode=log, log basis x=2,
+  xtick={1,2,4,8,16,32}, xticklabels={1,2,4,8,16,32}, xlabel={Số pod song song}]
+\nextgroupplot[ylabel={Thời gian 64 mô phỏng (s)}, ymode=log, ytick={100,200,400,800,1600}, yticklabels={100,200,400,800,1.600}]
+\addplot[ilblue, very thick, mark=*] coordinates {(1,1519) (2,749) (4,396) (8,223) (16,137) (32,109)};
+\addplot[ilgrey, dashed] coordinates {(1,1519) (32,47.5)};
+\legend{đo được, lý tưởng}
+\nextgroupplot[ylabel={Tăng tốc so với 1 pod}, ymin=0, ymax=34, legend pos=north west]
+\addplot[ilgrey, dashed, domain=1:32, samples=2] {x};
+\addplot[ilorange, very thick, mark=*] coordinates {(1,1) (2,2.03) (4,3.84) (8,6.81) (16,11.09) (32,13.94)};
+\legend{lý tưởng, đo được}
+\end{groupplot}
+\end{tikzpicture}
+\caption{Thời gian và mức tăng tốc theo số pod song song}\label{fig:e1}
+\end{figure}
+
+\paragraph{Kết quả.} 32 pod nhanh gấp \textbf{13,9 lần} 1 pod: \textbf{2.114 run mỗi giờ} so với 152. Đến 4 pod, tăng tốc gần như tuyến tính; từ 8 pod hiệu suất giảm dần.
+
+\paragraph{Vì sao hiệu suất giảm.} Các mô phỏng không giao tiếp với nhau, nên giảm hiệu suất đến từ phần cứng chứ không từ đồng bộ:
+\begin{enumerate}
+  \item \textbf{Không đủ chỗ cho 32 pod cùng lúc.} 4 máy × 8 vCPU = 32 vCPU, nhưng mỗi máy phải chừa một phần CPU cho các tiến trình hệ thống của Kubernetes, nên chỉ chạy được 7 mô phỏng mỗi máy, tức tối đa \textbf{28 pod} cùng lúc. 64 mô phỏng phải chạy thành 3 đợt (28 + 28 + 8) thay vì 2.
+  \item \textbf{Mỗi mô phỏng chậm đi khi máy đầy.} Thời gian mỗi đợt tăng từ khoảng 24 giây (máy gần trống) lên khoảng 34–36 giây khi 7 mô phỏng cùng chia một máy, vì chúng tranh nhau bộ nhớ đệm và băng thông bộ nhớ.
+  \item \textbf{Đợt chậm nhất quyết định.} Mô phỏng giờ cao điểm dài gấp khoảng 2 lần giờ vắng; khi mỗi pod chỉ còn 2–3 mô phỏng, phần dư không chia đều được.
+\end{enumerate}
+Muốn mở rộng tiếp cần nâng giới hạn vCPU Spot của tài khoản hoặc dùng máy lớn hơn.
+
+\subsection{Hiệu năng của Policy Service}\label{sec:e2}
+
+Công cụ thử tải k6 chạy trong cụm, giả lập $N$ đèn, mỗi đèn gửi 1 yêu cầu mỗi 5 giây với trạng thái lấy từ dữ liệu thật; mỗi mức chạy 2 phút. Lượt đầu giữ cố định 1 bản sao, lượt sau bật tự co giãn 1–8 bản sao.
+
+\begin{table}[H]
+\centering
+\caption{Độ trễ và tỷ lệ lỗi của Policy Service theo số đèn}\label{tab:e2}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Co giãn} & \textbf{Đèn (yêu cầu/s)} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{p99 (ms)} & \textbf{Lỗi} & \textbf{Bản sao} \\
+\midrule
+tắt & 100 (20) & 1,6 & 2,0 & 2,8 & 0\,\% & 1 \\
+tắt & 1.000 (200) & 1,5 & 2,0 & 3,3 & 0\,\% & 1 \\
+tắt & \textbf{5.000 (1.000)} & 1,3 & \textbf{9,0} & 27,4 & 0\,\% & 1 \\
+tắt & 10.000 (2.000) & 1.260 & 1.804 & 2.000 & 23,4\,\% & 1 \\
+tắt & 20.000 (4.000) & -- & 2.000 & 2.001 & 81,1\,\% & 1 \\
+\midrule
+bật & 100 (20) & 1,6 & 2,3 & 4,6 & 39,2\,\%$^{*}$ & 6 \\
+bật & 1.000 (200) & 1,5 & 2,3 & 3,9 & 0\,\% & 6 \\
+bật & 5.000 (1.000) & 1,4 & 2,6 & 6,0 & 0\,\% & 6 \\
+bật & 10.000 (2.000) & 1,5 & 12,7 & 38,2 & 0\,\% & 8 \\
+bật & \textbf{20.000 (4.000)} & 4,5 & \textbf{48,7} & 87,7 & 0\,\% & 8 \\
+\bottomrule
+\multicolumn{7}{@{}p{0.95\textwidth}@{}}{\footnotesize $^{*}$ Mức này chạy ngay sau mức quá tải 20.000 đèn khi dịch vụ chưa kịp hồi phục; các mức sau đều 0\,\% lỗi.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.86\textwidth, height=6.4cm, xmode=log, ymode=log,
+  xtick={100,1000,5000,10000,20000}, xticklabels={100,1.000,5.000,10.000,20.000},
+  ytick={1,10,100,1000}, yticklabels={1,10,100,1.000},
+  xlabel={Số đèn (mỗi đèn 1 yêu cầu / 5 giây)}, ylabel={Độ trễ p95 (ms)},
+  ymin=1, ymax=4000, legend pos=north west]
+\addplot[ilblue, very thick, mark=*] coordinates {(100,2.0) (1000,2.0) (5000,9.0) (10000,1804) (20000,2000)};
+\addplot[ilorange, very thick, mark=square*] coordinates {(100,2.3) (1000,2.3) (5000,2.6) (10000,12.7) (20000,48.7)};
+\addplot[ilgreen, dashed, thick, domain=100:20000, samples=2] {50};
+\legend{1 bản sao cố định, tự co giãn (tối đa 8), ngưỡng 50 ms}
+\end{axis}
+\end{tikzpicture}
+\caption{Độ trễ p95 của Policy Service theo số đèn (trục log)}\label{fig:e2}
+\end{figure}
+
+\paragraph{Kết quả.} Một bản sao phục vụ \textbf{5.000 đèn} (1.000 yêu cầu/giây) với p95 9 ms, không lỗi, và quá tải ở 10.000 đèn. Khi bật tự co giãn, dịch vụ lên 8 bản sao và phục vụ \textbf{20.000 đèn} (4.000 yêu cầu/giây) với p95 48,7 ms, dưới ngưỡng 50 ms, không lỗi. Để so sánh, 48 đèn của bản đồ chỉ tạo khoảng 40 yêu cầu/giây, nên quy mô cả thành phố chỉ thử được bằng tải giả lập. Thí nghiệm cũng cho thấy khi quá tải nặng mà không co giãn, dịch vụ ngừng trả lời hẳn thay vì chỉ chậm đi --- đúng tình huống mà cơ chế dự phòng của đèn (\cref{sec:e5}) được thiết kế để đỡ.
+
+\subsection{Tự co giãn máy}\label{sec:e4}
+
+Nhóm máy Spot bắt đầu từ 0 máy; hệ thống nhận một bước thu thập 64 mô phỏng.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=1 by 2, vertical sep=1.6cm},
+  width=\textwidth, height=4.3cm, ymin=0, ymax=4.6, ytick={0,1,2,3,4}, ylabel={Số máy Spot}, xmin=0]
+\nextgroupplot[xmax=180, title={\small Buổi 1 (28/10): thí nghiệm mở rộng chạy lặp nhiều lượt}]
+\addplot[ilorange, very thick, const plot] table[x=min, y=nodes] {figures/batch-nodes-s1.dat};
+\nextgroupplot[xmax=272, xlabel={Phút kể từ đầu buổi}, title={\small Buổi 2 (04/11): thế hệ 2--5, bộ kiểm tra cuối, thử tải, thử Spark}]
+\addplot[ilorange, very thick, const plot] table[x=min, y=nodes] {figures/batch-nodes-s2.dat};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Số máy Spot của nhóm \texttt{batch} theo thời gian trong hai buổi (từ số đo Prometheus): máy tự lên khi có việc và tự về 0 khi hết việc}\label{fig:e4}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Tự co giãn của nhóm máy Spot}\label{tab:e4}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Đại lượng} & \textbf{Giá trị} \\
+\midrule
+Từ lúc có việc đến khi mô phỏng đầu tiên chạy (từ 0 máy) & 385 s (6,4 phút) \\
+Số máy lớn nhất / số pod chạy cùng lúc lớn nhất & 4 máy / 28 pod \\
+Thời gian cả bước 64 mô phỏng (tính cả chờ máy) & 486 s \\
+Từ lúc hết việc đến khi về 0 máy & 320 s (5,3 phút) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+6,4 phút gồm thời gian Cluster Autoscaler nhận ra có pod chờ, AWS cấp máy Spot và khởi động, máy gia nhập cụm, và tải image mô phỏng về máy mới. Thời gian chờ này chỉ xảy ra ở bước đầu tiên của một đợt việc; các bước sau dùng lại máy đang có (\cref{fig:e4} cho thấy số máy lên xuống nhiều lần theo từng đợt thí nghiệm). Đổi lại, khi rảnh, nhóm này không tốn đồng nào.
+
+\subsection{Chịu lỗi}\label{sec:e5}
+
+\begin{table}[H]
+\centering
+\caption{Ba phép thử chịu lỗi}\label{tab:e5}
+\begin{tabularx}{\textwidth}{@{}L{3.2cm}L{4.2cm}Y@{}}
+\toprule
+\textbf{Phép thử} & \textbf{Cách gây lỗi} & \textbf{Kết quả} \\
+\midrule
+Mất dịch vụ phục vụ & Tắt hẳn Policy Service trong 2 phút khi 48 đèn đang chạy & Đèn đầu tiên chuyển về chương trình gốc sau 3,4 s, \textbf{cả 48 đèn sau 7,1 s}. Bật lại dịch vụ: mọi đèn tự về model sau \textbf{24,1 s}. Giao thông không lúc nào dừng \\
+Mất một máy Spot & Tắt hẳn một máy đang chạy mô phỏng (16 pod song song) & Chậm thêm \textbf{59 s} (196 s so với 137 s); \textbf{64/64} mô phỏng hoàn tất, dữ liệu giống hệt lần chạy trước \\
+Mất tiến trình streaming & Xóa tiến trình điều phối của Spark Streaming giữa chừng & Tự chạy lại sau \textbf{30,1 s}, tiếp tục đúng chỗ dừng; không mất, không trùng kết quả nào \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.6cm},
+  width=0.5\textwidth, height=5.4cm, ymin=0, ymax=50, ylabel={Số đèn (trên 48)}]
+\nextgroupplot[xlabel={Giây kể từ lúc tắt dịch vụ}, xmin=0, xmax=10, title={\small Chuyển về chương trình gốc}]
+\addplot[ilorange, very thick, const plot] coordinates {(0,0) (3.4,17) (4.6,34) (5.9,45) (7.1,48) (10,48)};
+\nextgroupplot[xlabel={Giây kể từ lúc dịch vụ chạy lại}, xmin=0, xmax=26, title={\small Quay lại dùng model}]
+\addplot[ilaccent, very thick, const plot] coordinates {(0,0) (9.2,1) (10.4,2) (11.6,4) (15.4,8) (16.6,15) (17.8,17) (19.1,22) (20.4,37) (21.6,43) (22.8,45) (24.1,48) (26,48)};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Số đèn đã chuyển về chương trình gốc sau khi tắt dịch vụ, và số đèn đã quay lại dùng model sau khi bật lại}\label{fig:e5a}
+\end{figure}
+
+Ba phép thử ứng với ba cơ chế khác nhau: máy trạng thái ở phía đèn (không cần cloud); ghi dữ liệu đúng một lần với hạt giống cố định; và lưu tiến độ của streaming lên S3. Trong cả ba trường hợp hệ thống tự phục hồi, không cần người can thiệp.
+
+\subsection{Chi phí}\label{sec:cost}
+
+\begin{table}[H]
+\centering
+\caption{Chi phí hai buổi trên EKS (USD)}\label{tab:cost-session}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Buổi} & \textbf{Máy \texttt{system}} & \textbf{Máy Spot} & \textbf{Phí EKS} & \textbf{Ước tính} & \textbf{Hóa đơn thật} \\
+\midrule
+1 (28/10, 2,9 giờ) & 0,67 & 0,72 & 0,29 & 1,68 & 2,04 \\
+2 (04/11, 4,5 giờ) & 1,04 & 0,87 & 0,45 & 2,36 & 2,68 \\
+\midrule
+\textbf{Tổng} & 1,71 & 1,59 & 0,74 & 4,04 & \textbf{4,72} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Số giờ máy theo nhóm}\label{tab:node-hours}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Buổi} & \textbf{Máy \texttt{system} (giờ máy)} & \textbf{Máy Spot (giờ máy)} & \textbf{Số máy Spot lớn nhất} \\
+\midrule
+1 & 8,0 & 4,5 & 4 \\
+2 & 12,5 & 5,4 & 4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.42\textwidth}
+\begin{tikzpicture}
+\begin{axis}[ybar stacked, area legend, width=\textwidth, height=6.2cm, bar width=22pt, ymin=0, ymax=2.8,
+  symbolic x coords={Buổi 1,Buổi 2}, xtick=data, ylabel={USD}, enlarge x limits=0.5,
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=1, font=\scriptsize}]
+\addplot[fill=ilblue, draw=none] coordinates {(Buổi 1,0.665) (Buổi 2,1.043)};
+\addplot[fill=ilorange, draw=none] coordinates {(Buổi 1,0.721) (Buổi 2,0.866)};
+\addplot[fill=ilgrey!60, draw=none] coordinates {(Buổi 1,0.293) (Buổi 2,0.449)};
+\legend{máy \texttt{system} (chạy suốt buổi), máy Spot (tính toán), phí EKS}
+\end{axis}
+\end{tikzpicture}
+\caption{Theo buổi và theo nhóm}
+\end{subfigure}\hfill
+\begin{subfigure}{0.55\textwidth}
+\begin{tikzpicture}
+\begin{axis}[ybar, width=\textwidth, height=6.2cm, bar width=14pt, ymin=0, ymax=0.25,
+  xtick={0,1,2,3,4,5}, xlabel={Thế hệ}, ylabel={USD}, nodes near coords,
+  nodes near coords style={font=\scriptsize, /pgf/number format/fixed, /pgf/number format/precision=2},
+  yticklabel style={/pgf/number format/fixed, /pgf/number format/precision=2}]
+\addplot[fill=ilblue, draw=none] coordinates {(0,0.114) (1,0.178) (2,0.199) (3,0.177) (4,0.191) (5,0.199)};
+\end{axis}
+\end{tikzpicture}
+\caption{Theo thế hệ}
+\end{subfigure}
+\caption{Cơ cấu chi phí}\label{fig:cost}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Chi phí ước tính mỗi thế hệ}\label{tab:cost-gen}
+\begin{tabular}{@{}crrrr@{}}
+\toprule
+\textbf{Thế hệ} & \textbf{Thời gian} & \textbf{Số mô phỏng} & \textbf{Chi phí (USD)} & \textbf{Mỗi 1.000 mô phỏng (USD)} \\
+\midrule
+0 & 9,5 phút & 64 & 0,11 & 1,78 \\
+1 & 16,1 phút & 64 & 0,18 & 2,78 \\
+2 & 16,7 phút & 64 & 0,20 & 3,10 \\
+3 & 14,4 phút & 64 & 0,18 & 2,76 \\
+4 & 15,3 phút & 88 & 0,19 & 2,17 \\
+5 & 15,4 phút & 88 & 0,20 & 2,26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Nhận xét.}
+\begin{itemize}
+  \item \textbf{Ước tính khớp hóa đơn.} Ngày 04/11, chi phí máy và phí EKS ước tính là 2,36 USD, hóa đơn EC2 + EKS là 2,35 USD. Phần chênh còn lại của hóa đơn là S3 (0,12), ổ đĩa và IP công khai (0,11), mạng (0,09), ECR (0,01).
+  \item \textbf{Phần chạy suốt buổi chiếm đa số.} Máy \texttt{system} và phí EKS chiếm 57–63\,\% chi phí mỗi buổi, còn máy Spot làm toàn bộ việc tính toán chỉ chiếm 37–43\,\%. Như vậy chi phí do \emph{số giờ cụm bật} quyết định, không do khối lượng tính toán --- đây là lý do mỗi buổi dựng cụm khi cần và gỡ ngay khi xong.
+  \item \textbf{Máy Spot giảm một nửa phần tính toán.} Nếu nhóm \texttt{batch} dùng máy thường cùng cấu hình (khoảng 0,34 USD/giờ thay vì 0,16 USD/giờ), phần chi phí này đắt gấp khoảng 2,1 lần.
+  \item \textbf{Một thế hệ dưới 0,20 USD}, trung vị 2,51 USD cho 1.000 lần mô phỏng.
+  \item \textbf{Tổng chi phí} hai buổi đo là 4,72 USD (lần lên AWS đầu tiên để thử tốn thêm khoảng 0,5 USD).
+  \item \textbf{Ước tính phục vụ thật 1.000 đèn trong một tháng}: khoảng 135 USD (phí EKS 73 USD + một máy c6i.large 62 USD cho một bản sao). Đây là phép tính, chưa gồm lưu trữ, cơ sở dữ liệu và giám sát.
+\end{itemize}
+
+\subsection{Chất lượng model}\label{sec:e8}
+
+Thước đo chính là \textbf{thời gian chờ} trung bình của xe, so với đèn gốc trên cùng kịch bản. Con số được báo cáo là phần trăm thay đổi (âm là chờ ít hơn) kèm khoảng tin cậy 95\,\%.
+
+\begin{table}[H]
+\centering
+\caption{Model ứng viên qua các thế hệ (thời gian chờ so với đèn gốc trong kỳ thi)}\label{tab:e8}
+\begin{tabularx}{\textwidth}{@{}c c L{3.6cm} c c Y@{}}
+\toprule
+\textbf{Thế hệ} & \textbf{Ứng viên} & \textbf{So với đèn gốc} & \textbf{So với v3} & \textbf{Thăng cấp} & \textbf{Lý do} \\
+\midrule
+1 & v1 & −2,4\,\% [−7,3; +1,9] & & không & Chưa chắc chắn tốt hơn \\
+2 & v2 & +0,5\,\% [−3,8; +5,1] & & không & Chờ nhiều hơn đèn gốc \\
+3 & v3 & \textbf{−16,1\,\% [−20,4; −11,1]} & & \textbf{có} & Đạt cả bốn điều kiện \\
+4 & v4 & −13,2\,\% [−17,0; −9,2] & +3,4\,\% & không & Kém v3 đang dùng \\
+5 & v5 & −9,8\,\% [−14,1; −4,1] & +7,5\,\% & không & Kém v3 đang dùng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.82\textwidth, height=6.3cm, xlabel={Thế hệ}, ylabel={Thời gian chờ so với đèn gốc (\%)},
+  xtick={1,2,3,4,5}, xmin=0.6, xmax=5.4, ymin=-22, ymax=7, legend pos=south west, legend style={font=\scriptsize}]
+\addplot[ilgrey, thin, forget plot] coordinates {(0.6,0) (5.4,0)};
+\addplot[ilorange, very thick, mark=*, error bars/.cd, y dir=both, y explicit]
+  coordinates {(1,-2.4) += (0,4.3) -= (0,4.9) (2,0.5) += (0,4.6) -= (0,4.3) (3,-16.1) += (0,5.0) -= (0,4.3) (4,-13.2) += (0,4.0) -= (0,3.8) (5,-9.8) += (0,5.7) -= (0,4.3)};
+\addplot[ilblue, very thick, mark=square*, const plot] coordinates {(1,0) (2,0) (3,-16.1) (4,-16.1) (5,-16.1)};
+\legend{ứng viên (khoảng tin cậy 95\,\%), model đang phục vụ}
+\end{axis}
+\end{tikzpicture}
+\caption{Ứng viên và model đang phục vụ qua các thế hệ (0\,\% là đèn gốc)}\label{fig:e8}
+\end{figure}
+
+Model v3 được thăng cấp ở thế hệ 3 và Policy Service tự chuyển sang v3 mà không khởi động lại pod nào; một vòng chạy sau đó có 21.341 quyết định do v3 đưa ra. v4 và v5 vẫn tốt hơn đèn gốc nhưng kém v3, nên bị kỳ thi giữ lại: hệ thống không bao giờ thay một model tốt bằng một model kém hơn.
+
+\paragraph{Bộ kiểm tra cuối.} Vì kỳ thi dùng lại cùng 24 kịch bản qua các thế hệ, kết quả cuối cùng được đo trên 24 kịch bản \emph{mới}, chưa từng dùng để chọn model, và chỉ chạy một lần.
+
+\begin{table}[H]
+\centering
+\caption{Bộ kiểm tra cuối: v3 so với đèn gốc}\label{tab:final}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Lưu lượng} & \makecell{\textbf{Thay đổi}\\\textbf{thời gian chờ}} & \makecell{\textbf{Chờ (s)}\\\textbf{v3 / gốc}} & \makecell{\textbf{Thời gian đi (s)}\\\textbf{v3 / gốc}} & \makecell{\textbf{Xe bị kẹt}\\\textbf{v3 / gốc}} & \makecell{\textbf{Xe}\\\textbf{đến đích}} \\
+\midrule
+\textbf{Tất cả} & \textbf{−15,5\,\%} [−17,9; −13,2] & 51,0 / 68,4 & 177,1 / 200,1 & 2 / 15 & 100\,\% \\
+Thấp & +16,7\,\% [+13,6; +20,2] & 40,4 / 34,6 & 158,5 / 150,0 & 0 / 0 & 100\,\% \\
+Trung bình & −7,3\,\% [−10,8; −4,3] & 43,0 / 46,5 & 165,2 / 169,9 & 0 / 0 & 100\,\% \\
+Cao & \textbf{−44,3\,\%} [−48,1; −40,5] & 69,6 / 124,0 & 207,5 / 280,6 & 2 / 15 & 100\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+v3 giảm thời gian chờ \textbf{15,5\,\%} trên bộ kiểm tra cuối, khớp với kỳ thi (−16,1\,\%). Lợi ích đến từ giờ cao điểm: thời gian chờ giảm gần một nửa và số xe bị kẹt giảm từ 15 xuống 2. Ở giờ vắng, v3 chờ lâu hơn đèn gốc 16,7\,\%, vì đèn cảm ứng rất giỏi khi đường vắng; v3 vì vậy nên chỉ được bật ở giờ đông.

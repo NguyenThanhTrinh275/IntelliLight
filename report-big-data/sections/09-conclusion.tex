@@ -1,0 +1,12 @@
+\section{Kết luận}\label{sec:conclusion}
+
+IntelliLight xây một pipeline dữ liệu hoàn chỉnh cho học tăng cường điều khiển đèn giao thông, trong đó dữ liệu là nguyên liệu của việc học:
+
+\begin{itemize}
+  \item \textbf{Dữ liệu}: ba nguồn giống thành phố thật, khoảng 1 triệu dòng mỗi lần mô phỏng và 132 triệu dòng mỗi vòng học, lưu trên S3 dạng Parquet, ghi an toàn và tái tạo được.
+  \item \textbf{Xử lý theo lô}: Spark tạo bài học chính xác tới sai số làm tròn trong khoảng 1–2,5 phút, và chấm điểm model trong khoảng 3–4 phút mỗi vòng học.
+  \item \textbf{Chọn model bằng dữ liệu}: qua 6 vòng học, hệ thống chọn v3 giảm thời gian chờ 15,5\,\% so với đèn gốc (44,3\,\% giờ cao điểm) và chặn hai model kém hơn.
+  \item \textbf{Xử lý luồng}: Kafka và Spark Streaming cho bản đồ ùn tắc mỗi phút khớp tính lô 4.144/4.144 cửa sổ, độ trễ khoảng 30 giây, không mất và không trùng khi gặp sự cố.
+\end{itemize}
+
+Báo cáo cũng nêu những điều dữ liệu chưa cho thấy: ở quy mô hiện tại, Spark chưa phát huy hết; log vận hành với ít khám phá chưa đủ để thích nghi khi giao thông thay đổi; model chưa thắng đèn gốc ở giờ vắng. Bước tiếp theo vì vậy là thêm dữ liệu đa dạng và gần thực tế hơn.

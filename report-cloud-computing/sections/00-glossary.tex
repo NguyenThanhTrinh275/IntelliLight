@@ -1,0 +1,25 @@
+\section*{Thuật ngữ}
+\addcontentsline{toc}{section}{Thuật ngữ}
+
+\begin{table}[H]
+\centering
+\caption{Thuật ngữ dùng trong báo cáo}\label{tab:glossary}
+\begin{tabularx}{\textwidth}{@{}L{3.2cm}Y@{}}
+\toprule
+\textbf{Thuật ngữ} & \textbf{Nghĩa} \\
+\midrule
+Run & Một lần mô phỏng giao thông hoàn chỉnh: 15 phút khởi động, 60 phút đo, tối đa 15 phút xả hết xe \\
+Thế hệ & Một vòng học: huấn luyện model mới, cho model đó thi, quyết định có dùng hay không, thu thập dữ liệu mới \\
+KEEP / NEXT & Hai lựa chọn của model mỗi 5 giây: giữ đèn xanh hiện tại thêm 5 giây, hoặc chuyển sang pha xanh kế \\
+Đèn gốc (native) & Chương trình đèn có sẵn của bản đồ; ở đây là đèn cảm ứng, tự kéo dài đèn xanh khi còn xe \\
+Kỳ thi & 24 kịch bản giao thông cố định; model mới, model đang dùng và đèn gốc cùng chạy trên đúng các kịch bản đó \\
+Thăng cấp & Model mới thắng kỳ thi thì thay model đang phục vụ \\
+Pod, node & Pod là đơn vị chạy một container trên Kubernetes; node là một máy chủ trong cụm \\
+Máy Spot & Máy EC2 dùng công suất dư của AWS, rẻ hơn khoảng 2 lần trở lên nhưng có thể bị thu hồi bất cứ lúc nào \\
+HPA & Bộ tự co giãn của Kubernetes: thêm hoặc bớt bản sao của dịch vụ theo mức dùng CPU \\
+Cluster Autoscaler & Bộ tự co giãn máy: thêm máy khi có việc chờ chạy, bớt máy khi rảnh \\
+FALLBACK & Trạng thái của một đèn khi không nhận được quyết định kịp: đèn tự chạy chương trình gốc \\
+p50 / p95 & Độ trễ mà 50\,\% / 95\,\% số yêu cầu nhanh hơn \\
+\bottomrule
+\end{tabularx}
+\end{table}

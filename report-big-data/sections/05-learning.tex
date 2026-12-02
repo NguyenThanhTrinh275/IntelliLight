@@ -1,0 +1,29 @@
+\section{Học máy trên dữ liệu}\label{sec:learning}
+
+\subsection{Tình trạng của một ngã tư}
+
+Model nhìn mỗi ngã tư qua \textbf{18 con số}: với mỗi pha xanh (tối đa 3 pha) có 5 số --- pha có tồn tại không, tỷ lệ hàng chờ lớn nhất, mức chiếm dụng trung bình, tốc độ so với tốc độ cho phép, mức chiếm dụng ở các làn ra phía sau --- cộng 3 số chung: thời gian đèn đã xanh, đã qua 10 giây tối thiểu chưa, và số pha. Pha đang xanh luôn được đặt lên đầu, nên cùng một vị trí mang cùng ý nghĩa ở mọi ngã tư, và \textbf{một model dùng chung cho cả 48 đèn}. Các con số này được tính từ quan sát làn và ghi nguyên vào log, nên bài học phản ánh đúng thứ model đã thấy.
+
+\subsection{Model và cách học}
+
+Model là một mạng nơ-ron nhỏ (18 → 128 → 128 → 2, khoảng 19.200 tham số), cho ra ``giá trị'' của KEEP và của NEXT; model chọn hành động có giá trị cao hơn. Model học bằng \textbf{Conservative Q-Learning (CQL)}, một thuật toán học tăng cường offline:
+
+\begin{itemize}
+  \item Như Q-learning, giá trị của một hành động được kéo về điểm thưởng nhận được cộng giá trị (có chiết khấu $\gamma^k$) ở lần quyết định kế tiếp.
+  \item CQL thêm một khoản phạt khiến model \emph{không tin} vào hành động hiếm khi xuất hiện trong dữ liệu. Điều này cần thiết khi học từ log: dữ liệu chỉ cho biết kết quả của hành động đã xảy ra, và model không được ``đoán bừa'' rằng hành động chưa thử là tốt.
+\end{itemize}
+
+Mỗi vòng học huấn luyện một model mới từ bài học của ba vòng học gần nhất (50.000 bước, mỗi bước 512 bài học, khoảng 2 phút trên CPU). Bài học của kỳ thi và bộ kiểm tra cuối không bao giờ được dùng để học.
+
+\subsection{Dữ liệu phải có đủ cả hai lựa chọn}
+
+Model học so sánh KEEP và NEXT qua rất nhiều tình huống tương tự, trong đó lúc chọn KEEP, lúc chọn NEXT. Vì vậy dữ liệu được thu có chủ đích:
+\begin{itemize}
+  \item \textbf{Vòng học đầu tiên}: một nửa lần mô phỏng chạy đèn gốc, một nửa chọn ngẫu nhiên.
+  \item \textbf{Các vòng sau}: model đang dùng điều khiển, nhưng thỉnh thoảng chọn ngẫu nhiên để khám phá (20\,\% ở vòng 3, giảm dần còn 10\,\% ở vòng 5). Khi chưa có model nào được thăng cấp, dữ liệu được thu như vòng đầu tiên.
+  \item \textbf{Vận hành}: chỉ khám phá 5\,\% và chỉ khi cả hai lựa chọn đều an toàn; xác suất chọn được ghi vào log.
+\end{itemize}
+
+\subsection{Ước lượng chất lượng không cần thi}
+
+Ngoài đời không thể cho hai model chạy trên cùng một ngày giao thông để so. Hệ thống vì vậy thử thêm một cách ước lượng chất lượng model chỉ từ log vận hành (Fitted Q Evaluation), rồi đặt con số đó cạnh kết quả kỳ thi để xem nó có đáng tin không (\cref{sec:fqe}).

@@ -1,6 +1,5 @@
-# IntelliLight – Kiến trúc triển khai (bản hoàn chỉnh)
+# IntelliLight – Kiến trúc triển khai
 
-Oct 13, 2026 · @Trinh · cập nhật 26/10/2026 theo D-014..D-042
 
 ## Tổng quan
 

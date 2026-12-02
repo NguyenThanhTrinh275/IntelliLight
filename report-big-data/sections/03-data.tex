@@ -1,0 +1,108 @@
+\section{Dữ liệu}\label{sec:data}
+
+\subsection{Nguồn sinh dữ liệu}
+
+Dữ liệu được sinh bởi trình mô phỏng giao thông vi mô SUMO: mỗi xe được mô phỏng riêng với tuyến đường, tốc độ và hành vi chuyển làn. Bản đồ là khu Điện Biên Phủ (TP.HCM) cắt từ OpenStreetMap, có 56 đèn; 48 đèn có từ hai pha xanh trở lên và do model điều khiển. Mỗi làn vào ngã tư có một cảm biến đo đoạn đường dài tối đa 150 m trước vạch dừng.
+
+\textbf{Lưu lượng xe}: 2.400 xe mỗi giờ ở mức gốc, tăng dần lên giờ cao điểm rồi giảm, \textbf{78\,\% là xe máy} như ở TP.HCM. Có ba mức lưu lượng: thấp, trung bình, cao (0,6; 1,0; 1,4 lần mức gốc). Mỗi lần mô phỏng dài 90 phút giao thông: 15 phút khởi động (bỏ qua khi tính), 60 phút đo, tối đa 15 phút cuối để xả hết xe.
+
+Để so sánh công bằng và tránh ``học trên đề thi'', các kịch bản được chia thành bốn nhóm không trùng nhau: kịch bản \textbf{thu thập} (mới mỗi vòng học, dùng để học), \textbf{kỳ thi} (24 kịch bản cố định, dùng để chấm), \textbf{kiểm tra cuối} (24 kịch bản chỉ chạy một lần để báo cáo kết quả sạch) và \textbf{vận hành} (cho hệ thống đèn chạy liên tục). Trong kỳ thi, các model chạy trên \emph{cùng} kịch bản với cùng hạt giống ngẫu nhiên, nên chênh lệch giữa chúng chỉ do model.
+
+\subsection{Ba nguồn giống một thành phố thật}
+
+\begin{table}[H]
+\centering
+\caption{Các bảng dữ liệu thô}\label{tab:sources}
+\begin{tabularx}{\textwidth}{@{}L{2.8cm}L{3.0cm}YL{2.2cm}@{}}
+\toprule
+\textbf{Bảng} & \textbf{Ngoài đời tương ứng} & \textbf{Một dòng là} & \textbf{Tần suất} \\
+\midrule
+Quan sát làn & Cảm biến dưới mặt đường & Một làn của một ngã tư: chiều dài hàng chờ, tỷ lệ hàng chờ, mức chiếm dụng, tốc độ, số xe & Mỗi 5 giây × 493 làn \\
+Quyết định đèn & Log tủ điều khiển đèn & Một đèn đang xanh: tình trạng ngã tư mà model đã thấy (18 số), hành động đã áp dụng, xác suất chọn hành động đó & Mỗi 5 giây × 48 đèn \\
+Vị trí xe & Định vị GPS & Một xe: đoạn đường, làn, vị trí, tốc độ, tọa độ & Mỗi giây × mỗi xe \\
+Chuyến đi & Dữ liệu chuyến & Một xe: giờ đi, giờ đến, thời gian chờ, thời gian chờ vào mạng đường & Một lần mỗi xe \\
+Thông tin lần chạy & Siêu dữ liệu & Một lần mô phỏng: chính sách, kịch bản, mức lưu lượng, số xe bị kẹt cứng & Một lần mỗi lần chạy \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Thêm hai bảng tĩnh mô tả bản đồ: danh sách đèn (vị trí, số pha xanh) và danh sách làn (thuộc đèn nào, là làn vào hay làn ra, được pha nào cho đi, chiều dài cảm biến). Một làn có thể vừa là làn ra của ngã tư này vừa là làn vào của ngã tư kế; vì vậy mọi phép ghép dữ liệu làn với bảng tĩnh đều dùng cặp (làn, đèn) chứ không chỉ mã làn, nếu không hàng chờ của hai ngã tư sẽ bị trộn lẫn.
+
+Dữ liệu vị trí xe không phải GPS thật mà là vị trí do trình mô phỏng ghi. Model không dùng nó để quyết định; nó chỉ dùng để chấm điểm, cụ thể là tính độ trễ của xe khi qua từng ngã tư.
+
+\subsection{Khối lượng}
+
+\begin{table}[H]
+\centering
+\caption{Số dòng mỗi bảng trong một lần mô phỏng theo mức lưu lượng}\label{tab:run-volume}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Lưu lượng} & \textbf{Số xe} & \textbf{Quyết định đèn} & \textbf{Quan sát làn} & \textbf{Vị trí xe} & \textbf{Chuyến đi} & \textbf{Dung lượng} \\
+\midrule
+Thấp & 1.491 & 33.966 & 468.843 & 188.979 & 1.491 & 4,5 MB \\
+Trung bình & 2.486 & 33.924 & 466.871 & 350.132 & 2.486 & 7,0 MB \\
+Cao & 3.481 & 35.710 & 487.577 & 688.962 & 3.481 & 11,2 MB \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xbar, width=0.8\textwidth, height=4.6cm, bar width=10pt, xmin=0, xmax=560,
+  xlabel={Nghìn dòng trong một lần mô phỏng (trung bình)}, symbolic y coords={Chuyến đi,Quyết định đèn,Vị trí xe,Quan sát làn},
+  ytick=data, nodes near coords, nodes near coords style={font=\scriptsize}, enlarge y limits=0.2]
+\addplot[fill=ilblue, draw=none] coordinates {(2.5,Chuyến đi) (34.7,Quyết định đèn) (457.6,Vị trí xe) (477.1,Quan sát làn)};
+\end{axis}
+\end{tikzpicture}
+\caption{Phần lớn dữ liệu nằm ở quan sát làn và vị trí xe}\label{fig:volume}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Khối lượng một vòng học đầy đủ (136 lần mô phỏng: 72 thi + 64 thu thập)}\label{tab:gen-volume}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Đại lượng} & \textbf{Một lần mô phỏng} & \textbf{Một vòng học} \\
+\midrule
+Tổng số dòng & 971.878 & 132.175.363 \\
+Dung lượng Parquet & 8,0 MB & 1,06 GB \\
+Thời gian mô phỏng trên một lõi CPU & 11,2 giây & 0,42 giờ \\
+Số bài học tạo ra & khoảng 13.000 & 0,8–1 triệu \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Quan sát làn gần như không đổi theo lưu lượng (493 làn × khoảng 970 mốc 5 giây), còn vị trí xe tăng theo số xe trên đường. Parquet nén rất tốt: 689 nghìn dòng vị trí xe của một lần mô phỏng giờ cao điểm chỉ chiếm 8,35 MB, khoảng 12 byte mỗi dòng. Sau 8 vòng học, kho dữ liệu chứa khoảng 1 tỷ dòng, 8 GB.
+
+\subsection{Tổ chức data lake}\label{sec:lake}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  fold/.style={draw, rounded corners=2pt, align=left, font=\footnotesize, fill=white, text width=4.4cm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2.3mm]}, thick, ilgrey}]
+\node[fold, draw=ilorange, fill=ilorange!8] (raw) at (0,0) {\textbf{Vùng thô}\\[2pt]
+  bảng / vòng học / lần mô phỏng /\\
+  \quad tệp Parquet + tệp ``hoàn tất''\\[2pt]
+  \textit{ví dụ:} quan sát làn / vòng 3 /\\ \quad lần thu thập 17 /};
+\node[fold, draw=ilgrey, fill=black!4, right=0.9cm of raw, text width=3.6cm] (clean) {\textbf{Bước làm sạch}\\[2pt]
+  chỉ lấy lần chạy hoàn tất\\ đúng định dạng đã cố định\\ ghép với bảng tĩnh\\[2pt]\textit{(làm ngay trong job Spark)}};
+\node[fold, draw=ilblue, fill=illight, right=0.9cm of clean] (gold) {\textbf{Vùng tổng hợp}\\[2pt]
+  bảng / vòng học /\\
+  \quad tệp Parquet khoảng 128 MB\\[2pt]
+  bài học, chỉ số mỗi lần chạy, độ trễ ngã tư, so sánh, quyết định};
+\draw[arr] (raw) -- (clean); \draw[arr] (clean) -- (gold);
+\end{tikzpicture}
+\caption{Tổ chức data lake và luồng giữa các vùng}\label{fig:lake}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Vùng thô} giữ log đúng như lúc ghi, kể cả 15 phút khởi động và giai đoạn xả. Giữ nguyên bản cho phép đổi cách tính ở tầng trên (ví dụ đổi công thức điểm thưởng) mà không phải chạy lại mô phỏng.
+  \item \textbf{Phân vùng theo vòng học và lần mô phỏng}: mỗi job chỉ đọc đúng thư mục của vòng học nó xử lý; mỗi lần mô phỏng là một thư mục độc lập.
+  \item \textbf{Bước làm sạch} (lọc lần chạy hoàn tất, ép đúng định dạng, ghép bảng tĩnh) rẻ và tất định nên được thực hiện ngay trong mỗi job Spark thay vì ghi thêm một bản trung gian 1 GB mỗi vòng học.
+  \item \textbf{Vùng tổng hợp} phân theo vòng học; phần huấn luyện đọc chung bài học của ba vòng học gần nhất.
+  \item \textbf{Định dạng dữ liệu là hợp đồng chung}: cấu trúc mọi bảng được định nghĩa ở một nơi duy nhất và có kiểm thử tự động, nên bên ghi (mô phỏng) và bên đọc (Spark) không bao giờ lệch nhau.
+\end{itemize}
+
+\paragraph{Ghi an toàn khi máy có thể bị thu hồi.} Các lần mô phỏng chạy trên máy Spot của AWS, có thể bị thu hồi giữa chừng. Mỗi lần mô phỏng xóa sạch thư mục của mình trước khi ghi, đặt tên tệp cố định, và chỉ ghi tệp ``hoàn tất'' sau cùng; Spark chỉ đọc những lần chạy có tệp này. Mọi yếu tố ngẫu nhiên có hạt giống cố định, nên chạy lại cho đúng dữ liệu cũ. Thử nghiệm tắt một máy giữa chừng trên EKS: 64/64 lần mô phỏng hoàn tất và dữ liệu giống hệt từng byte so với lần chạy trước.

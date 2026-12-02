@@ -1,0 +1,49 @@
+\section{Giới thiệu}\label{sec:intro}
+
+\subsection{Bài toán}
+
+Một thành phố hiện đại thu dữ liệu giao thông liên tục từ ba nguồn: cảm biến dưới mặt đường đo hàng chờ ở từng làn, tủ điều khiển ghi lại mọi lần đổi đèn, và thiết bị định vị trên xe. Câu hỏi đặt ra: \emph{từ khối dữ liệu đó, có học được cách điều khiển đèn tốt hơn chương trình hiện tại không, và làm sao chứng minh nó tốt hơn trước khi dùng?}
+
+Học tăng cường (RL) là công cụ phù hợp cho bài toán ra quyết định liên tục này. Nhưng ngoài đời không thể cho model ``thử sai'' trên đường thật. Cách khả thi là \textbf{học từ dữ liệu đã ghi lại} (RL offline): thu log khi hệ thống đang chạy, biến log thành bài học, học model mới, rồi kiểm tra model mới trước khi cho nó điều khiển. Mỗi bước trong chuỗi đó là một bài toán dữ liệu.
+
+\subsection{Vai trò của dữ liệu lớn}
+
+Trong IntelliLight, dữ liệu nằm ở ba vị trí không thể thay thế:
+\begin{enumerate}
+  \item \textbf{Model chỉ học từ bảng bài học do Spark tạo.} Phần huấn luyện không chạy mô phỏng và không biết trình mô phỏng tồn tại.
+  \item \textbf{Model chỉ được dùng khi Spark chứng minh nó tốt hơn}, bằng so sánh thống kê trên 24 kịch bản chưa từng thấy.
+  \item \textbf{Người vận hành biết ngã tư nào đang kẹt} nhờ nhánh xử lý luồng tính mức ùn tắc mỗi phút.
+\end{enumerate}
+
+\subsection{Mục tiêu}
+
+\begin{enumerate}
+  \item Tổ chức kho dữ liệu (data lake) trên S3 cho ba nguồn dữ liệu, ghi an toàn và tái tạo được.
+  \item Xây job Spark biến log thành bài học chính xác tuyệt đối về thời gian.
+  \item Xây job Spark tính chỉ số giao thông, độ trễ từng ngã tư và so sánh thống kê để chọn model.
+  \item Xây nhánh xử lý luồng tính mức ùn tắc theo thời gian thực và kiểm chứng với tính lô.
+  \item Đo thời gian xử lý, khả năng mở rộng và chất lượng model qua nhiều vòng học.
+\end{enumerate}
+
+\subsection{Kết quả chính}
+
+\begin{table}[H]
+\centering
+\caption{Kết quả chính}\label{tab:headline}
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}Y@{}}
+\toprule
+\textbf{Hạng mục} & \textbf{Kết quả} \\
+\midrule
+Khối lượng dữ liệu & 1 lần mô phỏng khoảng 1 triệu dòng, 8 MB; 1 vòng học đầy đủ khoảng 132 triệu dòng, 1,06 GB \\
+Độ chính xác của xử lý & Bài học do Spark tạo khớp với cách tính tham chiếu, sai số tối đa $4 \cdot 10^{-16}$ (sai số làm tròn số thực) \\
+Thời gian xử lý & Job tạo bài học 1,2–2,5 phút; job chấm điểm 2,9–3,9 phút mỗi vòng học \\
+Chất lượng model & Giảm thời gian chờ 15,5\,\% so với đèn gốc; giảm 44,3\,\% giờ cao điểm; tự chặn 2 model kém hơn \\
+Mở rộng Spark & Tối đa 1,48 lần khi tăng từ 1 lên 4 tiến trình tính toán; ở quy mô hiện tại phần chi phí cố định chiếm ưu thế \\
+Xử lý luồng & Khớp tính lô 4.144/4.144 cửa sổ; độ trễ p95 khoảng 31 giây; không mất, không trùng khi gặp sự cố \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Bố cục}
+
+\Cref{sec:arch} trình bày kiến trúc dữ liệu tổng thể. \Cref{sec:data} mô tả dữ liệu và cách tổ chức kho. \Cref{sec:batch} trình bày xử lý theo lô bằng Spark: tạo bài học và chấm điểm model. \Cref{sec:learning} nói ngắn gọn về việc học trên dữ liệu. \Cref{sec:streaming} trình bày xử lý luồng. \Cref{sec:results} là kết quả, \cref{sec:evaluation} đánh giá và \cref{sec:conclusion} kết luận.

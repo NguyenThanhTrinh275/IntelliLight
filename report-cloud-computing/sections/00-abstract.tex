@@ -1,0 +1,12 @@
+\section*{Tóm tắt}
+\addcontentsline{toc}{section}{Tóm tắt}
+
+IntelliLight là hệ thống dùng học tăng cường (Reinforcement Learning, RL) để điều khiển đèn giao thông. Hệ thống học từ dữ liệu mô phỏng, tự kiểm tra model mới trước khi dùng, và phục vụ quyết định cho từng đèn qua một dịch vụ trên đám mây. Toàn bộ được kiểm chứng trên mô phỏng giao thông SUMO của khu Điện Biên Phủ, TP.HCM (56 nút đèn, 48 nút do model điều khiển) và chạy trên Kubernetes của Amazon Web Services (Amazon EKS, region \texttt{us-east-1}).
+
+Báo cáo trình bày hệ thống từ góc nhìn điện toán đám mây: kiến trúc gồm ba khối tách biệt (học, điều khiển, giám sát) quanh một kho dữ liệu S3; cách triển khai trên AWS với ba nhóm máy, trong đó nhóm máy Spot giá rẻ tự tăng khi có việc và tự về 0 khi rảnh; cách dựng và gỡ toàn bộ hạ tầng bằng mã trong khoảng 20 phút; và các kết quả đo được trên cụm thật.
+
+Kết quả chính trên EKS: chạy 32 mô phỏng song song nhanh gấp \textbf{13,9 lần} so với chạy tuần tự; một bản sao dịch vụ phục vụ \textbf{5.000 đèn} với độ trễ p95 9 ms, và khi tự co giãn lên 8 bản sao phục vụ \textbf{20.000 đèn} với p95 48,7 ms, không lỗi; khi dịch vụ bị tắt, cả 48 đèn tự chuyển về chương trình gốc trong 7,1 giây và tự quay lại trong 24,1 giây. Một vòng học (thế hệ) mất 9,5–17 phút và tốn \textbf{0,11–0,20 USD}; hai buổi chạy thật trên EKS với 6 thế hệ học và mọi thí nghiệm tốn tổng cộng \textbf{4,72 USD}. Model tốt nhất giảm thời gian chờ \textbf{15,5\,\%} so với đèn gốc trên bộ kịch bản kiểm tra chưa từng dùng.
+
+\medskip
+\textbf{Từ khóa:} Amazon EKS, Kubernetes, máy Spot, tự động co giãn, hạ tầng bằng mã, chịu lỗi, chi phí đám mây.
+\clearpage

@@ -1,0 +1,114 @@
+\section{Tổng quan hệ thống}\label{sec:overview}
+
+\subsection{Hệ thống làm gì}
+
+Bản đồ thử nghiệm là khu Điện Biên Phủ (TP.HCM) với 56 nút đèn, trong đó 48 nút có từ hai pha xanh trở lên và do model điều khiển. Cứ 5 giây, mỗi đèn đang xanh được hỏi một câu: \textbf{giữ} đèn xanh thêm 5 giây (KEEP) hay \textbf{chuyển} sang pha kế (NEXT). Luật an toàn (đèn xanh tối thiểu 10 giây, tối đa 120 giây, giữ nguyên đèn vàng và đỏ) do bộ điều khiển cạnh đèn áp dụng, không phụ thuộc model.
+
+Hệ thống là một vòng lặp tự cải thiện: model đang dùng điều khiển đèn và tạo dữ liệu; dữ liệu được xử lý thành bài học; từ bài học học ra một model mới; model mới phải thắng một kỳ thi thì mới được thay vào. Mỗi vòng như vậy gọi là một \textbf{thế hệ}.
+
+\subsection{Ba khối tách biệt quanh một kho dữ liệu}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  blk/.style={draw, rounded corners=4pt, thick, align=center, font=\small, inner sep=6pt},
+  item/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, fill=white, minimum height=0.8cm, text width=2.25cm},
+  arr/.style={-{Stealth[length=2.6mm]}, thick},
+  lbl/.style={font=\scriptsize, align=center}]
+% storage
+\node[draw=ilgreen, fill=ilgreen!10, thick, rounded corners=4pt, minimum width=14.6cm, minimum height=0.9cm, font=\small] (s3) at (0,0) {\textbf{Kho dữ liệu Amazon S3}: dữ liệu mô phỏng, bài học, kết quả thi, model};
+% learning
+\node[item] (sim) at (-6.0,2.4) {Mô phỏng\\thu dữ liệu};
+\node[item] (etl) at (-3.0,2.4) {Spark: dữ liệu\\thành bài học};
+\node[item] (train) at (0,2.4) {Huấn luyện\\model mới};
+\node[item] (exam) at (3.0,2.4) {Kỳ thi\\+ Spark chấm điểm};
+\node[item] (prom) at (6.0,2.4) {Thăng cấp\\nếu đạt};
+\foreach \a/\b in {sim/etl, etl/train, train/exam, exam/prom} \draw[arr, ilblue] (\a) -- (\b);
+\begin{scope}[on background layer]
+\node[blk, draw=ilblue, fill=illight, fit=(sim)(prom), inner sep=10pt, label={[font=\small\bfseries, text=ilblue]above:Đường học (theo lô, mỗi thế hệ 9,5–17 phút)}] (learn) {};
+\end{scope}
+% serving
+\node[item] (ps) at (-5.7,-2.6) {Policy Service\\trả KEEP/NEXT};
+\node[item] (live) at (-1.6,-2.6) {48 đèn\\(Live Simulator)};
+\begin{scope}[on background layer]
+\node[blk, draw=ilorange, fill=ilorange!8, fit=(ps)(live), inner sep=10pt, label={[font=\small\bfseries, text=ilorange!80!black]below:Đường điều khiển (mili giây)}] (serve) {};
+\end{scope}
+\draw[arr, ilorange, <->] (ps) -- node[above, lbl]{hỏi / đáp\\$\leq$ 200 ms} (live);
+% monitoring
+\node[item] (kafka) at (2.5,-2.6) {Kafka\\(hàng đợi sự kiện)};
+\node[item] (stream) at (5.6,-2.6) {Spark Streaming\\(bản đồ ùn tắc)};
+\begin{scope}[on background layer]
+\node[blk, draw=ilgrey, fill=black!4, fit=(kafka)(stream), inner sep=10pt, label={[font=\small\bfseries, text=ilgrey]below:Đường giám sát (10–30 giây)}] (mon) {};
+\end{scope}
+\draw[arr, ilgrey] (kafka) -- (stream);
+\draw[arr, ilgrey] (live.east) -- node[above, lbl]{sự kiện} (kafka.west);
+% the two links
+\draw[arr, ilgreen!70!black, ultra thick] (prom.south) -- node[right, lbl]{\textbf{(1)} model mới} (prom.south |- s3.north);
+\draw[arr, ilgreen!70!black, ultra thick] (s3.south -| ps) -- node[left, lbl]{\textbf{(1)} nạp model} (ps.north);
+\draw[arr, ilgreen!70!black, ultra thick] (live.north) -- node[right, lbl]{\textbf{(2)} dữ liệu\\vận hành} (live.north |- s3.south);
+\draw[arr, ilgrey] (sim.south) -- (sim.south |- s3.north);
+\draw[arr, ilgrey] (etl.south) -- (etl.south |- s3.north);
+\end{tikzpicture}
+\caption{Ba khối của hệ thống quanh kho dữ liệu S3 và hai điểm nối giữa học và điều khiển}\label{fig:overview}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Ba khối của hệ thống}\label{tab:three-paths}
+\begin{tabularx}{\textwidth}{@{}L{2.4cm}YYY@{}}
+\toprule
+ & \textbf{Đường học} & \textbf{Đường điều khiển} & \textbf{Đường giám sát} \\
+\midrule
+Trả lời câu hỏi & Model nào tốt hơn? & Đèn này giữ hay chuyển ngay bây giờ? & Ngã tư nào đang kẹt phút này? \\
+Độ trễ & 9,5–17 phút mỗi thế hệ & Dưới 200 ms mỗi quyết định & 10–30 giây \\
+Thành phần & Mô phỏng, Spark, huấn luyện, kỳ thi & Policy Service, Live Simulator & Kafka, Spark Streaming \\
+Co giãn bằng & Số mô phỏng chạy song song, số máy Spot & Số bản sao dịch vụ & Số phân vùng, số tiến trình Spark \\
+Khi hỏng & Chạy lại bước hỏng, model cũ vẫn phục vụ & Đèn tự chạy chương trình gốc & Sự kiện được giữ lại, xử lý tiếp khi hồi phục \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Đường học và đường điều khiển chỉ gặp nhau ở \textbf{hai điểm}, cả hai qua S3: (1) khi một model thắng kỳ thi, nó được ghi lên S3 và dịch vụ phục vụ tự nạp trong vòng 10 giây; (2) dữ liệu vận hành của các đèn được ghi lên S3 để thế hệ sau học thêm. Nhờ vậy đường học có thể dừng, chạy lại hay hỏng mà đèn không bị ảnh hưởng. Đường giám sát chỉ đọc sự kiện, không bao giờ đứng trên đường quyết định của đèn.
+
+\subsection{Một thế hệ học}
+
+Mỗi thế hệ gồm các bước chạy nối tiếp nhau trên cụm (\cref{fig:generation} ở \cref{sec:learning}):
+\begin{enumerate}
+  \item \textbf{Huấn luyện} model ứng viên từ bài học của ba thế hệ gần nhất.
+  \item \textbf{Kỳ thi}: ứng viên, model đang dùng và đèn gốc cùng chạy trên 24 kịch bản cố định (48–72 lần mô phỏng song song).
+  \item \textbf{Chấm điểm} bằng Spark: thời gian chờ, số xe đến đích, kẹt cứng, độ trễ từng ngã tư; ứng viên phải đạt cả bốn điều kiện.
+  \item \textbf{Thăng cấp} nếu đạt: ghi model mới lên S3.
+  \item \textbf{Thu thập} dữ liệu mới bằng model đang dùng (16–64 lần mô phỏng song song).
+  \item \textbf{Xử lý dữ liệu} bằng Spark thành bài học cho thế hệ sau.
+\end{enumerate}
+
+\subsection{Các thành phần}
+
+Hệ thống gồm 6 image container do nhóm viết và một số phần mềm mã nguồn mở được cài vào cụm (\cref{tab:components}).
+
+\begin{table}[H]
+\centering
+\caption{Các thành phần và cách chúng chạy trên Kubernetes}\label{tab:components}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}YL{3.6cm}@{}}
+\toprule
+\textbf{Thành phần} & \textbf{Vai trò} & \textbf{Chạy dưới dạng} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Do nhóm viết (6 image container)}} \\
+Simulation Worker & Chạy một lần mô phỏng SUMO, ghi dữ liệu lên S3 & Job song song, máy Spot \\
+Spark jobs & Xử lý dữ liệu thành bài học; chấm điểm kỳ thi; streaming & Ứng dụng Spark trên cụm \\
+Trainer & Huấn luyện model, ghi model lên S3; thăng cấp & Job, máy Spot \\
+Policy Service & Trả KEEP/NEXT cho từng đèn & Dịch vụ tự co giãn 1–8 bản sao \\
+Live Simulator & Đóng vai ``thành phố'': 48 đèn chạy liên tục, hỏi Policy Service & Một pod chạy liên tục \\
+Backend + Web & Giao diện cho người vận hành: bản đồ, kết quả thi, nút chạy thế hệ & Dịch vụ \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Phần mềm cài vào cụm}} \\
+Argo Workflows & Điều phối các bước của một thế hệ & Controller trong cụm \\
+Spark Operator & Chạy ứng dụng Spark trên Kubernetes & Controller trong cụm \\
+Kafka (Strimzi) & Hàng đợi sự kiện cho giám sát & 1 broker, ổ EBS \\
+PostgreSQL & Dữ liệu nhỏ cho giao diện Web & 1 bản, ổ EBS \\
+Prometheus + Grafana & Thu thập và hiển thị số đo & Trong cụm, ổ EBS \\
+Cluster Autoscaler & Tự thêm, bớt máy & Controller trong cụm \\
+\bottomrule
+\end{tabularx}
+\end{table}

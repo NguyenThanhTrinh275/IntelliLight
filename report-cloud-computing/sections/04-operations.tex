@@ -1,0 +1,70 @@
+\section{Triển khai và vận hành}\label{sec:ops}
+
+\subsection{Hạ tầng bằng mã}
+
+Toàn bộ hạ tầng được mô tả bằng mã: \textbf{Terraform} cho tài nguyên AWS và phần mềm nền của cụm, \textbf{Helm} cho ứng dụng. Hạ tầng chia thành các lớp theo vòng đời (\cref{fig:layers}): lớp nào sống lâu thì tạo một lần, lớp nào tốn tiền theo giờ thì dựng đầu buổi và gỡ cuối buổi.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  lay/.style={draw, rounded corners=3pt, thick, minimum width=11.6cm, minimum height=1.05cm, align=left, font=\small, text width=11.2cm},
+  keep/.style={lay, draw=ilgreen, fill=ilgreen!10},
+  tmp/.style={lay, draw=ilorange, fill=ilorange!10},
+  app/.style={lay, draw=ilblue, fill=illight},
+  tag/.style={font=\scriptsize\bfseries, align=center, text width=2.2cm}]
+\node[app] (l5) at (0,0) {\textbf{Ứng dụng} (Helm): Policy Service, Live Simulator, Web, PostgreSQL, quy trình một thế hệ};
+\node[tmp, below=0.25cm of l5] (l4) {\textbf{Phần mềm nền của cụm}: Cluster Autoscaler, Argo, Spark Operator, Kafka operator, Prometheus};
+\node[tmp, below=0.25cm of l4] (l3) {\textbf{Cụm}: VPC, cụm EKS, ba nhóm máy, 9 vai trò IAM};
+\node[keep, below=0.25cm of l3] (l2) {\textbf{Dữ liệu}: bucket S3, kho image ECR, cảnh báo chi phí};
+\node[keep, below=0.25cm of l2] (l1) {\textbf{Nền}: bucket lưu trạng thái của Terraform};
+\node[tag, right=0.3cm of l4, yshift=0.65cm, text=ilorange!80!black] {dựng đầu buổi,\\gỡ cuối buổi};
+\node[tag, right=0.3cm of l2, yshift=-0.65cm, text=ilgreen!70!black] {tạo một lần,\\giữ suốt dự án};
+\draw[decorate, decoration={brace, amplitude=5pt}, thick, ilorange] ([xshift=2pt]l5.north east) -- ([xshift=2pt]l3.south east);
+\draw[decorate, decoration={brace, amplitude=5pt}, thick, ilgreen] ([xshift=2pt]l2.north east) -- ([xshift=2pt]l1.south east);
+\end{tikzpicture}
+\caption{Các lớp hạ tầng và vòng đời của chúng}\label{fig:layers}
+\end{figure}
+
+Lợi ích của cách chia này:
+\begin{itemize}
+  \item \textbf{Gỡ cụm không mất dữ liệu}: lệnh gỡ chỉ chạm tới ba lớp trên; S3 và ECR không bao giờ bị xóa nhầm.
+  \item \textbf{Cùng một bộ mã chạy ở hai nơi}: trên laptop, cụm Kubernetes chạy trong Docker (kind) và MinIO thay cho S3; trên AWS là EKS và S3. Mọi tính năng và mọi lệnh đo đều được chạy thử miễn phí trên laptop trước, nên trên AWS chỉ còn việc đo.
+  \item \textbf{Bí mật không nằm trong mã}: mật khẩu cơ sở dữ liệu và mật khẩu giao diện được sinh ngẫu nhiên lúc dựng cụm.
+\end{itemize}
+
+Image container được build trên laptop và đẩy lên ECR, gắn nhãn theo phiên bản mã nguồn, nên luôn biết mỗi kết quả đo được tạo bởi phiên bản nào.
+
+\subsection{Một buổi làm việc trên AWS}
+
+Vì cụm tính tiền theo giờ kể cả khi không làm gì, mỗi buổi làm việc theo một kịch bản cố định (\cref{fig:session}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.046cm, font=\small]
+\fill[ilorange!60] (0,0) rectangle (22.6,0.8); \node[font=\scriptsize, align=center] at (11.3,0.4) {dựng};
+\fill[ilblue!70] (22.6,0) rectangle (248.4,0.8); \node[white, font=\small\bfseries] at (135,0.4) {chạy thế hệ và thí nghiệm};
+\fill[ilgreen!60] (248.4,0) rectangle (270,0.8); \node[font=\scriptsize, align=center] at (259.2,0.4) {gỡ};
+\draw[-{Stealth}] (0,-0.2) -- (278,-0.2);
+\foreach \t/\l in {0/0, 60/1 giờ, 120/2 giờ, 180/3 giờ, 240/4 giờ} {\draw (\t,-0.3) -- (\t,-0.1); \node[below, font=\scriptsize] at (\t,-0.3) {\l};}
+\node[align=left, font=\scriptsize, anchor=north west, text width=12.6cm] at (0,-1.0) {\textbf{Dựng} (19–32 phút): tạo VPC, cụm EKS, nhóm máy, phần mềm nền, cài ứng dụng.\\
+\textbf{Chạy}: các thế hệ học và thí nghiệm; nhóm máy Spot tự tăng giảm theo việc.\\
+\textbf{Gỡ} (18–22 phút): xuất số đo lên S3, xóa tài nguyên do cụm tự tạo (load balancer, ổ đĩa), gỡ cụm, rồi quét lại tài khoản để chắc chắn không còn tài nguyên nào bị sót.};
+\end{tikzpicture}
+\caption{Một buổi làm việc trên AWS (ví dụ buổi ngày 04/11/2026, khoảng 4,5 giờ)}\label{fig:session}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Thời gian dựng và gỡ cụm đo được}\label{tab:up-down}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \makecell{\textbf{Lần lên AWS}\\\textbf{đầu tiên (26/10)}} & \makecell{\textbf{Buổi 1}\\\textbf{(28/10)}} & \makecell{\textbf{Buổi 2}\\\textbf{(04/11)}} \\
+\midrule
+Dựng cụm & 32,4 phút & 19,3 phút & 22,6 phút \\
+Gỡ cụm & 18,3 phút & 22,0 phút & 21,6 phút \\
+Tài nguyên còn sót sau khi gỡ & không & không & không \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Hai chi tiết làm việc gỡ cụm đáng tin cậy. Thứ nhất, một số tài nguyên do chính Kubernetes tạo ra (load balancer, ổ đĩa) không nằm trong mô tả của Terraform; nếu không xóa chúng trước thì không xóa được mạng, hoặc ổ đĩa mồ côi tiếp tục tính tiền. Thứ hai, số đo của Prometheus nằm trên ổ đĩa của cụm và mất khi gỡ, nên được xuất lên S3 trước; mọi biểu đồ về máy và chi phí trong báo cáo được vẽ lại từ bản xuất này.

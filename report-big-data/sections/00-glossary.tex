@@ -1,0 +1,25 @@
+\section*{Thuật ngữ}
+\addcontentsline{toc}{section}{Thuật ngữ}
+
+\begin{table}[H]
+\centering
+\caption{Thuật ngữ dùng trong báo cáo}\label{tab:glossary}
+\begin{tabularx}{\textwidth}{@{}L{3.3cm}Y@{}}
+\toprule
+\textbf{Thuật ngữ} & \textbf{Nghĩa} \\
+\midrule
+Lần mô phỏng (run) & Một lần chạy mô phỏng hoàn chỉnh: 15 phút khởi động, 60 phút đo, tối đa 15 phút xả hết xe \\
+Vòng học (thế hệ) & Huấn luyện model mới, cho model đó thi, quyết định có dùng hay không, thu thập dữ liệu mới \\
+KEEP / NEXT & Hai lựa chọn của model mỗi 5 giây: giữ đèn xanh thêm 5 giây, hoặc chuyển sang pha xanh kế \\
+Điểm quyết định & Thời điểm mà cả KEEP lẫn NEXT đều an toàn; chỉ lúc đó model mới được hỏi \\
+Bài học & Một dòng dữ liệu học: tình trạng ngã tư, hành động đã chọn, ``điểm thưởng'' nhận được, tình trạng ở lần quyết định kế tiếp \\
+Tỷ lệ hàng chờ & Chiều dài hàng xe đang chờ trên một làn chia cho chiều dài đoạn đo của cảm biến, từ 0 đến 1 \\
+Đèn gốc & Chương trình đèn có sẵn của bản đồ (đèn cảm ứng, tự kéo dài đèn xanh khi còn xe) \\
+Kỳ thi & 24 kịch bản giao thông cố định để chấm model mới, model đang dùng và đèn gốc \\
+Thăng cấp & Model mới thắng kỳ thi thì thay model đang phục vụ \\
+Thời gian chờ & Tổng thời gian một xe phải đứng yên, kể cả lúc chờ vào mạng đường \\
+Kẹt cứng & Xe đứng yên quá 5 phút, bị trình mô phỏng đưa ra khỏi đường \\
+Khoảng tin cậy 95\,\% & Khoảng giá trị mà kết quả thật nằm trong với độ tin cậy 95\,\% \\
+\bottomrule
+\end{tabularx}
+\end{table}

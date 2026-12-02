@@ -1,0 +1,30 @@
+% Báo cáo môn Dữ liệu lớn – IntelliLight. Biên dịch: make (latexmk -xelatex).
+\documentclass[12pt,a4paper]{article}
+\usepackage{intellilight-report}
+\input{info.tex}
+
+\hypersetup{pdftitle={IntelliLight – Báo cáo Dữ liệu lớn},
+  pdfsubject={Big Data}, pdfkeywords={Spark, Structured Streaming, Kafka, data lake, Parquet, offline reinforcement learning}}
+
+\begin{document}
+\input{cover.tex}
+
+\pagenumbering{roman}
+\input{sections/00-abstract.tex}
+\tableofcontents
+\clearpage
+\input{sections/00-glossary.tex}
+\clearpage
+
+\pagenumbering{arabic}
+\input{sections/01-introduction.tex}
+\input{sections/02-architecture.tex}
+\input{sections/03-data.tex}
+\input{sections/04-batch.tex}
+\input{sections/05-learning.tex}
+\input{sections/06-streaming.tex}
+\input{sections/07-results.tex}
+\input{sections/08-evaluation.tex}
+\input{sections/09-conclusion.tex}
+\input{sections/references.tex}
+\end{document}

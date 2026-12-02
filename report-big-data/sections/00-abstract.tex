@@ -1,0 +1,12 @@
+\section*{Tóm tắt}
+\addcontentsline{toc}{section}{Tóm tắt}
+
+IntelliLight là hệ thống dùng học tăng cường (Reinforcement Learning, RL) để điều khiển đèn giao thông, được kiểm chứng trên mô phỏng SUMO của khu Điện Biên Phủ, TP.HCM (56 nút đèn, 48 nút do model điều khiển). Điểm đặc biệt của hệ thống là \textbf{model chỉ học từ dữ liệu}: mô phỏng sinh log giống dữ liệu một thành phố thật thu được, Spark biến log thành bài học, model học từ bài học, và Spark chấm điểm model mới trước khi cho phép dùng.
+
+Báo cáo trình bày kiến trúc dữ liệu và kết quả. Dữ liệu gồm ba nguồn --- cảm biến làn đường, log tủ điều khiển đèn, vị trí từng xe mỗi giây --- được lưu trên Amazon S3 dạng Parquet, chia thành vùng dữ liệu thô và vùng dữ liệu tổng hợp. Một lần mô phỏng sinh khoảng \textbf{1 triệu dòng} (8 MB); một vòng học đầy đủ sinh khoảng \textbf{132 triệu dòng} (1,06 GB). Hai job Spark xử lý theo lô: một job biến log thành bài học, khớp tuyệt đối với cách tính tham chiếu; một job tính các chỉ số giao thông, độ trễ từng ngã tư và so sánh thống kê để chọn model. Một nhánh xử lý luồng với Kafka và Spark Structured Streaming tính mức ùn tắc của từng ngã tư mỗi phút.
+
+Kết quả: qua 6 vòng học trên Amazon EKS, model tốt nhất giảm thời gian chờ \textbf{15,5\,\%} so với đèn gốc trên bộ kịch bản kiểm tra chưa từng dùng (giảm 44,3\,\% ở giờ cao điểm); hệ thống tự chặn hai model kém hơn. Mỗi job Spark mất 1–4 phút mỗi vòng học. Nhánh streaming cho kết quả khớp với tính lô ở \textbf{4.144/4.144} cửa sổ một phút, độ trễ p95 khoảng 31 giây, không mất và không trùng dữ liệu khi bị sự cố. Thí nghiệm mở rộng cho thấy với khối lượng một vòng học, thêm tài nguyên cho Spark chỉ nhanh hơn tối đa 1,48 lần; báo cáo phân tích nguyên nhân và quy mô mà từ đó xử lý phân tán thực sự có lợi.
+
+\medskip
+\textbf{Từ khóa:} data lake, Parquet, Apache Spark, Structured Streaming, Kafka, học tăng cường offline, kiểm định thống kê.
+\clearpage

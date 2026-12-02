@@ -1,0 +1,60 @@
+\section{Đường học trên cụm}\label{sec:learning}
+
+\subsection{Quy trình một thế hệ}
+
+Mỗi thế hệ là một quy trình (workflow) do \textbf{Argo Workflows} điều phối. Argo chạy các bước theo thứ tự; mỗi bước là một hoặc nhiều pod trên cụm, đọc đầu vào từ S3 và ghi đầu ra lên S3. Các bước không gọi nhau trực tiếp, nên một bước hỏng thì chạy lại riêng bước đó. Argo chỉ cho một thế hệ chạy tại một thời điểm, để không bao giờ có hai model cùng được thăng cấp.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  st/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, minimum height=1.35cm, text width=2.65cm},
+  sim/.style={st, fill=ilorange!14, draw=ilorange},
+  spk/.style={st, fill=illight, draw=ilblue},
+  trn/.style={st, fill=ilgreen!12, draw=ilgreen},
+  oth/.style={st, fill=black!5, draw=ilgrey},
+  arr/.style={-{Stealth[length=2.3mm]}, thick, ilgrey},
+  t/.style={font=\scriptsize\bfseries, text=ilgrey}]
+\node[trn] (a) at (0,0) {\textbf{1. Huấn luyện}\\model ứng viên};
+\node[trn] (b) at (3.3,0) {\textbf{2. Ước lượng}\\trên dữ liệu\\vận hành};
+\node[sim] (c) at (6.6,0) {\textbf{3. Kỳ thi}\\48–72 mô phỏng\\chạy song song};
+\node[spk] (d) at (9.9,0) {\textbf{4. Chấm điểm}\\(Spark)};
+\node[oth] (e) at (9.9,-2.5) {\textbf{5. Thăng cấp}\\nếu đạt, đồng bộ\\lên giao diện};
+\node[sim] (f) at (6.6,-2.5) {\textbf{6. Thu thập}\\16–64 mô phỏng\\chạy song song};
+\node[spk] (g) at (3.3,-2.5) {\textbf{7. Xử lý dữ liệu}\\thành bài học (Spark)};
+\node[oth, text width=2.1cm] (h) at (0,-2.5) {Thế hệ sau};
+\draw[arr] (a) -- (b); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d); \draw[arr] (d) -- (e);
+\draw[arr] (e) -- (f); \draw[arr] (f) -- (g); \draw[arr] (g) -- (h);
+\node[t, above=1pt of a] {136 s}; \node[t, above=1pt of b] {102 s}; \node[t, above=1pt of c] {128 s};
+\node[t, above=1pt of d] {218 s}; \node[t, below=1pt of e] {18 s}; \node[t, below=1pt of f] {138 s};
+\node[t, below=1pt of g] {74 s};
+\end{tikzpicture}
+\caption{Các bước của một thế hệ và thời gian trung vị của từng bước qua thế hệ 1–5 trên EKS (bước 3 và 6 gồm cả lập lịch các lần mô phỏng)}\label{fig:generation}
+\end{figure}
+
+Thế hệ đầu tiên (thế hệ 0) chưa có model, nên chỉ có bước thu thập (64 mô phỏng: một nửa chạy đèn gốc, một nửa chạy ngẫu nhiên) và bước xử lý dữ liệu.
+
+\subsection{Chạy song song các mô phỏng}
+
+Bước kỳ thi và bước thu thập là phần tính toán nặng: mỗi mô phỏng chạy 90 phút giao thông của 56 nút đèn. Các mô phỏng hoàn toàn độc lập với nhau, nên được chạy song song: mỗi mô phỏng là một pod dùng 1 vCPU, tối đa 32 pod cùng lúc trên các máy Spot của nhóm \texttt{batch}. Trước khi chạy, một bước lập lịch ghi danh sách các lần mô phỏng (kịch bản, chính sách, hạt giống ngẫu nhiên) lên S3; pod thứ $i$ đọc dòng thứ $i$ của danh sách. Nhờ vậy 64 mô phỏng chỉ mất khoảng 2 phút thay vì 25 phút nếu chạy tuần tự (\cref{sec:e1}).
+
+\subsection{Xử lý dữ liệu bằng Spark trên Kubernetes}
+
+Hai bước Spark (chấm điểm và xử lý dữ liệu) chạy qua \textbf{Spark Operator}: Argo tạo một ứng dụng Spark, operator dựng tiến trình điều phối (driver) trên nhóm \texttt{system} và các tiến trình tính toán (executor) trên máy Spot. Driver đặt trên máy thường vì mất driver là mất cả job; mất executor thì Spark tự giao lại phần việc cho executor khác. Spark đọc và ghi thẳng S3.
+
+\subsection{Chạy trên máy Spot mà không sai dữ liệu}\label{sec:spot-safe}
+
+Máy Spot có thể bị thu hồi giữa lúc một mô phỏng đang ghi dữ liệu. Hệ thống bảo đảm điều đó không bao giờ làm dữ liệu bị trùng hay dở dang:
+
+\begin{enumerate}
+  \item Mỗi lần mô phỏng ghi vào một thư mục riêng trên S3 và xóa sạch thư mục đó trước khi bắt đầu.
+  \item Tên các tệp được đặt cố định, nên lần chạy lại ghi đè đúng các tệp cũ chứ không tạo tệp mới bên cạnh.
+  \item Một tệp đánh dấu ``hoàn tất'' chỉ được ghi sau cùng; các bước sau chỉ đọc những lần mô phỏng có tệp này.
+  \item Kubernetes tự chạy lại pod bị mất máy, và chỉ chạy lại khi pod cũ đã dừng hẳn. Việc mất máy Spot không bị tính là lỗi của chương trình, nên không làm hỏng cả bước.
+  \item Mọi yếu tố ngẫu nhiên (tuyến xe, hành vi tài xế, lựa chọn ngẫu nhiên của chính sách) đều có hạt giống cố định, nên lần chạy lại cho \emph{đúng} dữ liệu như lần đầu.
+\end{enumerate}
+
+Thí nghiệm tắt một máy giữa chừng (\cref{sec:e5}) xác nhận: 64/64 lần mô phỏng hoàn tất và dữ liệu giống hệt từng byte so với lần chạy trước.
+
+\subsection{Thăng cấp model}
+
+Nếu ứng viên đạt cả bốn điều kiện của kỳ thi (chờ ít hơn, không bỏ sót xe, không gây kẹt cứng, không làm tệ ngã tư nào), bước thăng cấp ghi một tệp con trỏ trên S3 trỏ tới model mới và lưu con trỏ cũ vào lịch sử. Đây là cách duy nhất model đi từ đường học xuống đường phục vụ. Nếu cần, người vận hành có thể quay lại một model đã từng được dùng, kèm lý do được ghi lại.
