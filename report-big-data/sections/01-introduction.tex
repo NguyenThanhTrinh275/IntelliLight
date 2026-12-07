@@ -4,15 +4,15 @@
 
 Một thành phố hiện đại thu dữ liệu giao thông liên tục từ ba nguồn: cảm biến dưới mặt đường đo hàng chờ ở từng làn, tủ điều khiển ghi lại mọi lần đổi đèn, và thiết bị định vị trên xe. Câu hỏi đặt ra: \emph{từ khối dữ liệu đó, có học được cách điều khiển đèn tốt hơn chương trình hiện tại không, và làm sao chứng minh nó tốt hơn trước khi dùng?}
 
-Học tăng cường (RL) là công cụ phù hợp cho bài toán ra quyết định liên tục này. Nhưng ngoài đời không thể cho model ``thử sai'' trên đường thật. Cách khả thi là \textbf{học từ dữ liệu đã ghi lại} (RL offline): thu log khi hệ thống đang chạy, biến log thành bài học, học model mới, rồi kiểm tra model mới trước khi cho nó điều khiển. Mỗi bước trong chuỗi đó là một bài toán dữ liệu.
+Học tăng cường (RL) là công cụ phù hợp cho bài toán ra quyết định liên tục này \cite{intellilight-rl}. Nhưng ngoài đời không thể cho model ``thử sai'' trên đường thật. Cách khả thi là \textbf{học từ dữ liệu đã ghi lại} (RL offline) \cite{offline-rl}: thu log khi hệ thống đang chạy, biến log thành bài học, học model mới, rồi kiểm tra model mới trước khi cho nó điều khiển. Mỗi bước trong chuỗi đó là một bài toán dữ liệu.
 
 \subsection{Vai trò của dữ liệu lớn}
 
 Trong IntelliLight, dữ liệu nằm ở ba vị trí không thể thay thế:
 \begin{enumerate}
-  \item \textbf{Model chỉ học từ bảng bài học do Spark tạo.} Phần huấn luyện không chạy mô phỏng và không biết trình mô phỏng tồn tại.
+  \item \textbf{Model chỉ học từ bảng bài học do Spark tạo \cite{spark}.} Phần huấn luyện không chạy mô phỏng và không biết trình mô phỏng tồn tại.
   \item \textbf{Model chỉ được dùng khi Spark chứng minh nó tốt hơn}, bằng so sánh thống kê trên 24 kịch bản chưa từng thấy.
-  \item \textbf{Người vận hành biết ngã tư nào đang kẹt} nhờ nhánh xử lý luồng tính mức ùn tắc mỗi phút.
+  \item \textbf{Người vận hành biết ngã tư nào đang kẹt} nhờ nhánh xử lý luồng (Kafka \cite{kafka} và Spark Structured Streaming \cite{structured-streaming}) tính mức ùn tắc mỗi phút.
 \end{enumerate}
 
 \subsection{Mục tiêu}

@@ -2,7 +2,7 @@
 
 \subsection{Hạ tầng bằng mã}
 
-Toàn bộ hạ tầng được mô tả bằng mã: \textbf{Terraform} cho tài nguyên AWS và phần mềm nền của cụm, \textbf{Helm} cho ứng dụng. Hạ tầng chia thành các lớp theo vòng đời (\cref{fig:layers}): lớp nào sống lâu thì tạo một lần, lớp nào tốn tiền theo giờ thì dựng đầu buổi và gỡ cuối buổi.
+Toàn bộ hạ tầng được mô tả bằng mã: \textbf{Terraform} \cite{terraform} cho tài nguyên AWS và phần mềm nền của cụm, \textbf{Helm} \cite{helm} cho ứng dụng. Hạ tầng chia thành các lớp theo vòng đời (\cref{fig:layers}): lớp nào sống lâu thì tạo một lần, lớp nào tốn tiền theo giờ thì dựng đầu buổi và gỡ cuối buổi.
 
 \begin{figure}[H]
 \centering
@@ -15,7 +15,7 @@ Toàn bộ hạ tầng được mô tả bằng mã: \textbf{Terraform} cho tài
 \node[app] (l5) at (0,0) {\textbf{Ứng dụng} (Helm): Policy Service, Live Simulator, Web, PostgreSQL, quy trình một thế hệ};
 \node[tmp, below=0.25cm of l5] (l4) {\textbf{Phần mềm nền của cụm}: Cluster Autoscaler, Argo, Spark Operator, Kafka operator, Prometheus};
 \node[tmp, below=0.25cm of l4] (l3) {\textbf{Cụm}: VPC, cụm EKS, ba nhóm máy, 9 vai trò IAM};
-\node[keep, below=0.25cm of l3] (l2) {\textbf{Dữ liệu}: bucket S3, kho image ECR, cảnh báo chi phí};
+\node[keep, below=0.25cm of l3] (l2) {\textbf{Dữ liệu}: bucket S3, kho image ECR};
 \node[keep, below=0.25cm of l2] (l1) {\textbf{Nền}: bucket lưu trạng thái của Terraform};
 \node[tag, right=0.3cm of l4, yshift=0.65cm, text=ilorange!80!black] {dựng đầu buổi,\\gỡ cuối buổi};
 \node[tag, right=0.3cm of l2, yshift=-0.65cm, text=ilgreen!70!black] {tạo một lần,\\giữ suốt dự án};
@@ -32,8 +32,27 @@ Lợi ích của cách chia này:
   \item \textbf{Bí mật không nằm trong mã}: mật khẩu cơ sở dữ liệu và mật khẩu giao diện được sinh ngẫu nhiên lúc dựng cụm.
 \end{itemize}
 
-Image container được build trên laptop và đẩy lên ECR, gắn nhãn theo phiên bản mã nguồn, nên luôn biết mỗi kết quả đo được tạo bởi phiên bản nào.
+Cụ thể, Terraform chia thành bốn stack: \texttt{bootstrap} (bucket trạng thái, tạo một lần), \texttt{data} (bucket S3, ECR; không bao giờ gỡ), \texttt{cluster} (VPC, EKS, nhóm máy, vai trò IAM) và \texttt{platform} (Cluster Autoscaler, Argo, Spark Operator, Strimzi, Prometheus). Ứng dụng nằm trong một Helm chart duy nhất, dùng chung cho laptop và AWS; khác biệt giữa hai nơi chỉ nằm ở tệp giá trị:
 
+\begin{table}[H]
+\centering
+\caption{Cùng một hệ thống trên laptop và trên AWS}\label{tab:kind-eks}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.0cm}YY@{}}
+\toprule
+ & \textbf{Laptop} & \textbf{AWS} \\
+\midrule
+Cụm Kubernetes & kind (Kubernetes chạy trong Docker), một máy & Amazon EKS, ba nhóm máy \\
+Kho dữ liệu & MinIO trong cụm (giao tiếp như S3) & Amazon S3 \\
+Quyền vào kho & Tài khoản MinIO sinh ngẫu nhiên lúc dựng cụm & EKS Pod Identity, không có khóa \\
+Image & Nạp thẳng từ Docker của laptop vào cụm & Đẩy lên ECR \\
+Cấu hình Helm & Thêm tệp giá trị cho laptop (pod nhỏ hơn) & Giá trị mặc định cộng thông tin từ Terraform \\
+Chi phí & 0 & Theo giờ, chỉ trong buổi làm việc \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Image container được build trên laptop và đẩy lên ECR, gắn nhãn theo phiên bản mã nguồn, nên luôn biết mỗi kết quả đo được tạo bởi phiên bản nào.
 \subsection{Một buổi làm việc trên AWS}
 
 Vì cụm tính tiền theo giờ kể cả khi không làm gì, mỗi buổi làm việc theo một kịch bản cố định (\cref{fig:session}).

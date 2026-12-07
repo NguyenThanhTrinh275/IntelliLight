@@ -27,7 +27,7 @@ R = \sum_{j=1}^{k} \gamma^{\,j-1}\, r(t + 5j).
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[x=0.62cm, y=1cm, font=\small]
+\begin{tikzpicture}[x=0.56cm, y=1cm, font=\small]
 \fill[ilorange!35] (0,0) rectangle (3,0.45);
 \fill[red!45] (3,0) rectangle (4,0.45);
 \fill[ilgreen!55] (4,0) rectangle (20,0.45);
@@ -82,6 +82,31 @@ R = \sum_{j=1}^{k} \gamma^{\,j-1}\, r(t + 5j).
 
 Job còn tự kiểm tra: nếu bài học nào có số mốc được cộng khác số bước $k$ (dấu hiệu thiếu dữ liệu làm lệch một bước), job dừng với lỗi thay vì ghi ra dữ liệu sai. Kết quả được gom thành tệp khoảng 128 MB để phần huấn luyện đọc nhanh.
 
+\subsubsection{Cấu hình Spark khi chạy trên S3 và máy Spot}\label{sec:spark-config}
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình chính của hai job Spark theo lô}\label{tab:spark-config}
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}L{4.4cm}Y@{}}
+\toprule
+\textbf{Hạng mục} & \textbf{Giá trị} & \textbf{Lý do} \\
+\midrule
+Tài nguyên & 1 driver; 2 executor × 2 lõi, 3 GB & Driver trên máy thường (mất driver là mất cả job), executor trên máy Spot \\
+Phân vùng khi xáo trộn & 16 & Bằng khoảng 4 lần tổng số lõi, đủ để chia đều mà không sinh quá nhiều tác vụ nhỏ \\
+Ghi lên S3 & S3A magic committer \cite{s3a-committer} & Không cần đổi tên tệp trên S3; job hỏng không để lại tệp dở \\
+Máy bị thu hồi & Bật decommission cho executor & Khối dữ liệu xáo trộn được chuyển sang executor khác trước khi máy tắt \\
+Bảng nhỏ & Broadcast & Danh sách lần mô phỏng, đèn và làn chỉ vài trăm dòng \\
+Tệp ra & Khoảng 600.000 dòng (128 MB) mỗi tệp & Tránh nhiều tệp nhỏ; phần huấn luyện đọc nhanh \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Vì sao cần magic committer.} Cách ghi mặc định của Spark ghi vào thư mục tạm rồi \emph{đổi tên} sang thư mục đích. Trên S3 không có thao tác đổi tên: đổi tên là sao chép từng tệp rồi xóa, vừa chậm vừa có thể dừng giữa chừng. Với magic committer, mỗi tác vụ tải tệp lên S3 nhưng chưa hoàn tất lượt tải; chỉ khi cả job thành công, driver mới hoàn tất mọi lượt tải. Job hỏng giữa chừng vì thế không để lại tệp dở dang trong vùng tổng hợp.
+  \item \textbf{Phân vùng theo khóa của phép window.} Trước khi ghép quyết định kế tiếp, dữ liệu được phân vùng lại theo (lần mô phỏng, đèn), để mọi dòng của một nhóm nằm trên cùng một tác vụ và phép sắp xếp trong nhóm không cần trao đổi thêm qua mạng.
+  \item \textbf{Chỉ đọc lần chạy hoàn tất.} Trước khi đọc Parquet, job đọc danh sách lần mô phỏng của vòng học và chỉ giữ những lần có tệp ``hoàn tất'' ở \emph{cả năm} bảng; lần chạy đang dở hoặc bị máy Spot cắt ngang không bao giờ lọt vào bài học.
+\end{itemize}
+
 \subsubsection{Kiểm tra độ chính xác}
 
 \begin{itemize}
@@ -109,6 +134,7 @@ Chỉ số mỗi lần chạy & Thời gian đi trung bình và p95, thời gian
 Độ trễ từng ngã tư & Độ trễ của xe trên từng hướng vào của từng ngã tư, theo từng model \\
 So sánh ghép cặp & Mức thay đổi thời gian chờ của ứng viên so với model đang dùng và đèn gốc, kèm khoảng tin cậy \\
 Quyết định thăng cấp & Kết quả bốn điều kiện \\
+So sánh FQE và kỳ thi & Giá trị ước lượng từ log vận hành đặt cạnh kết quả thực trong kỳ thi \\
 Bản đồ nhiệt & Hàng chờ trung bình theo ngã tư và khung 5 phút \\
 Tóm tắt vòng học & Mỗi vòng một dòng, cho đường cong học \\
 \bottomrule
@@ -129,14 +155,18 @@ Tóm tắt vòng học & Mỗi vòng một dòng, cho đường cong học \\
 \begin{equation}
 d_i = \ln \frac{W_i^{\text{ứng viên}}}{W_i^{\text{đang dùng}}}, \qquad \text{thay đổi} = e^{\bar d} - 1,
 \end{equation}
-với $\bar d$ là trung bình trên 24 kịch bản. Logarit của tỷ lệ đối xứng (chậm gấp đôi và nhanh gấp đôi có cùng độ lớn) và không để giờ cao điểm, nơi thời gian chờ lớn, lấn át các mức khác. \textbf{Khoảng tin cậy 95\,\%} được ước lượng bằng bootstrap: lấy lại ngẫu nhiên có hoàn lại 8 kịch bản trong từng mức lưu lượng, 10.000 lần, rồi lấy phân vị 2,5\,\% và 97,5\,\% của các trung bình.
+với $\bar d$ là trung bình trên 24 kịch bản. Logarit của tỷ lệ đối xứng (chậm gấp đôi và nhanh gấp đôi có cùng độ lớn) và không để giờ cao điểm, nơi thời gian chờ lớn, lấn át các mức khác. \textbf{Khoảng tin cậy 95\,\%} được ước lượng bằng bootstrap phân tầng \cite{bootstrap}: lấy lại ngẫu nhiên có hoàn lại 8 kịch bản trong từng mức lưu lượng, 10.000 lần, rồi lấy phân vị 2,5\,\% và 97,5\,\% của các trung bình.
 
 \paragraph{Bốn điều kiện thăng cấp.} Ứng viên chỉ thay model đang dùng khi đạt cả bốn:
 \begin{enumerate}
-  \item \textbf{Chờ ít hơn}: thời gian chờ trung bình giảm so với model đang dùng.
+  \item \textbf{Chờ ít hơn}: trung bình log-tỷ lệ thời gian chờ âm ($\bar d < 0$) so với model đang dùng (ở buổi chạy đầu tiên yêu cầu chặt hơn là cận trên khoảng tin cậy 95\,\% nhỏ hơn 0; sau đó nới về $\bar d < 0$, còn model được chọn cuối cùng là v3 đạt cả hai luật).
   \item \textbf{Không bỏ sót xe}: tỷ lệ xe đến đích không giảm quá 2 điểm phần trăm.
   \item \textbf{Không gây kẹt cứng}: số xe bị kẹt không vượt quá 1,1 lần (hoặc thêm 5 xe) so với model đang dùng.
   \item \textbf{Không làm tệ ngã tư nào}: tối đa 10\,\% số hướng vào (có ít nhất 200 xe) có độ trễ vượt cả 1,2 lần lẫn 5 giây so với đèn gốc.
 \end{enumerate}
 
 Vì kỳ thi dùng lại cùng 24 kịch bản qua các vòng học, con số báo cáo cuối cùng được đo trên 24 kịch bản \emph{mới}, chạy đúng một lần sau vòng học cuối --- vai trò giống tập kiểm tra trong học máy.
+
+\subsection{Đưa kết quả tới giao diện}\label{sec:serving-layer}
+
+Giao diện Web không đọc thẳng S3: quét Parquet cho mỗi lần mở trang vừa chậm vừa cần quyền đọc cả kho. Sau mỗi kỳ thi, một bước đồng bộ chép các bảng tổng hợp \emph{nhỏ} vào PostgreSQL: danh sách vòng học và model, chỉ số từng lần chạy thi, tóm tắt chỉ số theo mức lưu lượng, bản đồ nhiệt hàng chờ. Đây là \textbf{tầng phục vụ} của kiến trúc: vài nghìn dòng mỗi vòng học, đọc trong vài mili giây. PostgreSQL chỉ là bản sao để đọc nhanh; nếu mất, bước đồng bộ dựng lại toàn bộ từ vùng tổng hợp trên S3. Kết quả của nhánh luồng (mức ùn tắc, cảnh báo) cũng ghi vào cùng cơ sở dữ liệu này (\cref{sec:streaming}).

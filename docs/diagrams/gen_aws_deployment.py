@@ -114,7 +114,7 @@ add(
     -40,
     1440,
     30,
-    "IntelliLight – Triển khai trên AWS (us-east-1, mốc 13)",
+    "IntelliLight – Triển khai trên AWS (us-east-1)",
     "text;html=1;fontSize=20;fontStyle=1;align=center;verticalAlign=middle;",
 )
 
@@ -127,7 +127,7 @@ icon(
     60,
     "client",
     "#232F3D",
-    "Laptop nhóm<br>Terraform · Helm · kubectl<br>make images-push, port-forward",
+    "Laptop nhóm<br>Terraform · Helm · kubectl<br>đẩy image, xem Web",
     resource=False,
     below=True,
 )
@@ -199,7 +199,7 @@ icon(
     56,
     "s3",
     "#7AA116",
-    "<b>Amazon S3</b><br>Data lake: bronze, silver, gold,<br>models, checkpoints (không xóa)<br>+ bucket Terraform state",
+    "<b>Amazon S3</b><br>Data lake: bronze, gold,<br>models, checkpoints (không xóa)<br>+ bucket Terraform state",
 )
 icon(
     "iam",
@@ -260,7 +260,7 @@ add(
     240,
     980,
     860,
-    "2 public subnet · use1-az1, use1-az2 (tag kubernetes.io/role/elb)",
+    "2 public subnet · use1-az1, use1-az2",
     GROUP
     + "grIcon=mxgraph.aws4.group_security_group;grStroke=0;strokeColor=#7AA116;fillColor=#F2F6E8;fontColor=#248814;",
 )
@@ -288,7 +288,7 @@ icon(
     50,
     "classic_load_balancer",
     "#8C4FFF",
-    "<b>Classic LB</b> web-public :80<br>chỉ khi WEB_PUBLIC=1, giới hạn IP (D-049)",
+    "<b>Classic LB</b> web-public :80<br>chỉ bật khi demo, giới hạn theo IP",
     resource=False,
 )
 
@@ -339,7 +339,7 @@ add(
     615,
     230,
     90,
-    "Policy Service chỉ đọc models/ trên S3 và bảng overrides; E2 cũng chạy trên pool này (D-050)",
+    "Policy Service chỉ đọc models/ trên S3 và bảng overrides; thử tải cũng chạy trên pool này",
     "text;html=1;whiteSpace=wrap;fontSize=10;fontColor=#5A6C86;align=left;verticalAlign=top;",
 )
 
@@ -347,14 +347,14 @@ add("ns_obs", "ng_system", 390, 735, 260, 130, "ns observability", NS)
 pod("p_prom", "ns_obs", 405, 765, 230, "Prometheus (EBS gp3 10 GiB)", *GREY)
 pod("p_graf", "ns_obs", 405, 810, 230, "Grafana (dashboard IntelliLight)", *GREY)
 
-add("ns_stream", "ng_system", 670, 735, 260, 130, "ns streaming (chỉ khi bật)", NS)
-pod("p_kafka", "ns_stream", 685, 765, 230, "Kafka Strimzi (1 broker KRaft)", *ORANGE)
-pod("p_sstream", "ns_stream", 685, 810, 230, "Spark Streaming (driver)", *ORANGE)
+add("ns_stream", "ng_system", 670, 735, 260, 130, "Streaming (chỉ khi bật)", NS)
+pod("p_kafka", "ns_stream", 685, 765, 230, "Kafka Strimzi · KRaft (ns platform)", *ORANGE)
+pod("p_sstream", "ns_stream", 685, 810, 230, "Spark Streaming · drv+exec (ns jobs)", *ORANGE)
 
 add("ns_ops", "ng_system", 390, 880, 540, 160, "Điều khiển cụm và driver", NS)
 pod("p_ca", "ns_ops", 405, 910, 250, "Cluster Autoscaler (batch 0 ↔ 4 node)", *PURPLE)
-pod("p_sop", "ns_ops", 405, 955, 250, "Spark Operator", *PURPLE)
-pod("p_sdrv", "ns_ops", 405, 1000, 250, "Spark driver etl/analytics (ns jobs)", *ORANGE)
+pod("p_sop", "ns_ops", 405, 955, 250, "Spark Operator (ns platform)", *PURPLE)
+pod("p_sdrv", "ns_ops", 405, 1000, 250, "Spark driver · promote · sync (ns jobs)", *ORANGE)
 pod("p_csi", "ns_ops", 665, 910, 250, "EBS CSI driver", *GREY)
 pod("p_pia", "ns_ops", 665, 955, 250, "Pod Identity Agent", *GREY)
 pod("p_ms", "ns_ops", 665, 1000, 250, "metrics-server (cho HPA)", *GREY)
@@ -367,9 +367,9 @@ for i, (pid, text, color) in enumerate(
         ("p_worker", "Simulation Worker (Indexed Job ≤ 32 pod)", PURPLE),
         ("p_exec", "Spark executor (etl, analytics)", ORANGE),
         ("p_train", "Trainer · FQE (PyTorch CPU)", PURPLE),
-        ("p_promote", "promote · sync · plan-*", PURPLE),
+        ("p_promote", "Scenario Builder (static, plan-*)", PURPLE),
         ("p_replay", "Replay Producer (×10, tiền tố r0-)", ORANGE),
-        ("p_k6", "k6 (thí nghiệm E2)", GREY),
+        ("p_k6", "k6 (thử tải)", GREY),
     ]
 ):
     pod(pid, "ns_jobs", 1005, 530 + 52 * i, 250, text, *color)
@@ -381,7 +381,7 @@ add(
     940,
     280,
     90,
-    "Dành cho E2 theo thiết kế (D-030); thực tế 0 node suốt hai buổi, Policy Service chạy trên system",
+    "Dự phòng cho thử tải; thực tế 0 node suốt hai buổi, Policy Service chạy trên pool system",
     "text;html=1;whiteSpace=wrap;fontSize=11;fontColor=#5A6C86;align=left;verticalAlign=top;",
 )
 
@@ -397,7 +397,7 @@ edge(
     "e_push",
     "laptop",
     "ecr",
-    "make images-push (6 image)",
+    "đẩy 6 image",
     style="strokeColor=#ED7100;fontColor=#C25E00;",
     points=[(190, 135), (190, 175), (988, 175)],
 )

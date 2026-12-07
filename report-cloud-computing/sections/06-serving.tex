@@ -22,6 +22,24 @@
 
 Cứ 5 giây, bộ điều khiển gửi trạng thái của mọi đèn đang ở điểm quyết định lên \textbf{Policy Service} cùng lúc và chờ tối đa 200 ms. Với mỗi yêu cầu, dịch vụ lần lượt: kiểm tra trạng thái gửi lên có đúng định dạng model đang dùng không; kiểm tra đèn có đang bị người vận hành rút về chương trình gốc không; tính quyết định bằng model; và với xác suất nhỏ (5\,\%) chọn hành động còn lại để thu thêm dữ liệu đa dạng cho việc học, chỉ khi cả hai hành động đều an toàn. Model rất nhỏ (khoảng 19.200 tham số), nên mỗi quyết định chỉ mất vài phần nghìn giây.
 
+\begin{table}[H]
+\centering
+\caption{Giao diện của Policy Service}\label{tab:api}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.2cm}Y@{}}
+\toprule
+\textbf{Thành phần} & \textbf{Nội dung} \\
+\midrule
+Yêu cầu & \texttt{POST /v1/act} với mã đèn, trạng thái 18 số, chữ ký của định dạng trạng thái, thời điểm mô phỏng \\
+Trả lời & Hành động (KEEP, NEXT hoặc NATIVE = chạy đèn gốc), nguồn của hành động (model, khám phá, đèn chỉ chạy gốc, bị ghi đè), xác suất chọn, phiên bản model \\
+Lỗi & 409 khi chữ ký trạng thái khác model đang dùng (bên gửi và model lệch định dạng); 422 khi trạng thái sai số chiều \\
+Vận hành & \texttt{/healthz} cho Kubernetes kiểm tra sẵn sàng (mỗi 2 giây) và còn sống (mỗi 10 giây); \texttt{/metrics} cho Prometheus \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Chữ ký là 12 ký tự đầu của mã băm định dạng trạng thái (thứ tự 18 con số, số pha tối đa, cách xoay pha), được ghi kèm mỗi model khi huấn luyện. Nếu một bên đổi cách tính trạng thái mà bên kia chưa đổi, dịch vụ từ chối thay vì trả một quyết định sai lặng lẽ; đèn nhận lỗi thì xử lý như quá hạn và chạy theo đèn gốc ở bước đó. Định dạng yêu cầu và trả lời được chốt bằng một tệp OpenAPI mẫu có kiểm thử tự động.
+
 \subsection{Thiết kế để co giãn và không gián đoạn}
 
 \begin{itemize}
@@ -55,7 +73,7 @@ Việc chuyển giữa model và chương trình gốc chỉ diễn ra ở cuố
 
 \subsection{Giao diện vận hành}
 
-Giao diện Web (\cref{fig:web}) có hai màn hình. Màn \textbf{Live} hiển thị bản đồ 56 đèn theo trạng thái (do model điều khiển, đang dự phòng, đang bị ghi đè, đèn gốc), lớp ùn tắc và cảnh báo; người vận hành có thể rút một ngã tư về chương trình gốc trong một khoảng thời gian, hoặc tắt/bật Policy Service để trình diễn cơ chế dự phòng. Màn \textbf{Thế hệ} hiển thị kết quả các kỳ thi và có nút chạy một thế hệ mới. Các thao tác thay đổi cần mật khẩu. Ghi đè chỉ có một chiều: rút đèn về chương trình gốc, không ai gửi được lệnh đèn tùy ý.
+Giao diện Web (\cref{fig:web}) viết bằng React và Leaflet, nhận trạng thái đèn từ Backend (FastAPI) qua WebSocket. Giao diện có hai màn hình. Màn \textbf{Live} hiển thị bản đồ 56 đèn theo trạng thái (do model điều khiển, đang dự phòng, đang bị ghi đè, đèn gốc), lớp ùn tắc và cảnh báo; người vận hành có thể rút một ngã tư về chương trình gốc trong một khoảng thời gian, hoặc tắt/bật Policy Service để trình diễn cơ chế dự phòng. Màn \textbf{Thế hệ} hiển thị kết quả các kỳ thi và có nút chạy một thế hệ mới. Các thao tác thay đổi cần mật khẩu. Ghi đè chỉ có một chiều: rút đèn về chương trình gốc, không ai gửi được lệnh đèn tùy ý.
 
 \begin{figure}[H]
 \centering

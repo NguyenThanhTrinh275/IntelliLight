@@ -2,7 +2,7 @@
 
 \subsection{Hệ thống làm gì}
 
-Bản đồ thử nghiệm là khu Điện Biên Phủ (TP.HCM) với 56 nút đèn, trong đó 48 nút có từ hai pha xanh trở lên và do model điều khiển. Cứ 5 giây, mỗi đèn đang xanh được hỏi một câu: \textbf{giữ} đèn xanh thêm 5 giây (KEEP) hay \textbf{chuyển} sang pha kế (NEXT). Luật an toàn (đèn xanh tối thiểu 10 giây, tối đa 120 giây, giữ nguyên đèn vàng và đỏ) do bộ điều khiển cạnh đèn áp dụng, không phụ thuộc model.
+Bản đồ thử nghiệm là khu Điện Biên Phủ (TP.HCM) mô phỏng bằng SUMO \cite{sumo} với 56 nút đèn, trong đó 48 nút có từ hai pha xanh trở lên và do model điều khiển. Cứ 5 giây, mỗi đèn đang xanh được hỏi một câu: \textbf{giữ} đèn xanh thêm 5 giây (KEEP) hay \textbf{chuyển} sang pha kế (NEXT). Luật an toàn (đèn xanh tối thiểu 10 giây, tối đa 120 giây, giữ nguyên đèn vàng và đỏ) do bộ điều khiển cạnh đèn áp dụng, không phụ thuộc model.
 
 Hệ thống là một vòng lặp tự cải thiện: model đang dùng điều khiển đèn và tạo dữ liệu; dữ liệu được xử lý thành bài học; từ bài học học ra một model mới; model mới phải thắng một kỳ thi thì mới được thay vào. Mỗi vòng như vậy gọi là một \textbf{thế hệ}.
 
@@ -84,7 +84,7 @@ Mỗi thế hệ gồm các bước chạy nối tiếp nhau trên cụm (\cref{
 
 \subsection{Các thành phần}
 
-Hệ thống gồm 6 image container do nhóm viết và một số phần mềm mã nguồn mở được cài vào cụm (\cref{tab:components}).
+Hệ thống gồm 6 image container do nhóm viết và một số phần mềm mã nguồn mở được cài vào cụm Kubernetes \cite{k8s} (\cref{tab:components}).
 
 \begin{table}[H]
 \centering
@@ -103,12 +103,12 @@ Live Simulator & Đóng vai ``thành phố'': 48 đèn chạy liên tục, hỏi
 Backend + Web & Giao diện cho người vận hành: bản đồ, kết quả thi, nút chạy thế hệ & Dịch vụ \\
 \midrule
 \multicolumn{3}{@{}l}{\textit{Phần mềm cài vào cụm}} \\
-Argo Workflows & Điều phối các bước của một thế hệ & Controller trong cụm \\
-Spark Operator & Chạy ứng dụng Spark trên Kubernetes & Controller trong cụm \\
+Argo Workflows \cite{argo} & Điều phối các bước của một thế hệ & Controller trong cụm \\
+Spark Operator \cite{spark-operator} & Chạy ứng dụng Spark trên Kubernetes & Controller trong cụm \\
 Kafka (Strimzi) & Hàng đợi sự kiện cho giám sát & 1 broker, ổ EBS \\
 PostgreSQL & Dữ liệu nhỏ cho giao diện Web & 1 bản, ổ EBS \\
-Prometheus + Grafana & Thu thập và hiển thị số đo & Trong cụm, ổ EBS \\
-Cluster Autoscaler & Tự thêm, bớt máy & Controller trong cụm \\
+Prometheus \cite{prometheus} + Grafana & Thu thập và hiển thị số đo & Trong cụm, ổ EBS \\
+Cluster Autoscaler \cite{ca} & Tự thêm, bớt máy & Controller trong cụm \\
 \bottomrule
 \end{tabularx}
 \end{table}

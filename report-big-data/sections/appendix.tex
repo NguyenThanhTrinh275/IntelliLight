@@ -1,0 +1,94 @@
+\appendix
+
+\section{Cấu trúc data lake và các bảng}\label{app:schema}
+
+Phần thân báo cáo gọi các bảng bằng tên tiếng Việt; phụ lục này cho tên thật trong mã nguồn và trên S3, để đối chiếu. Mọi đường dẫn tương đối với gốc của kho (\code{s3://<bucket>/} trên AWS, MinIO trên cụm của laptop, thư mục cục bộ khi chạy test); mã nguồn không ghi cứng tên bucket mà đi qua thư viện fsspec.
+
+\begin{table}[H]
+\centering
+\caption{Thư mục của data lake}\label{tab:lake-paths}
+\small
+\begin{tabularx}{\textwidth}{@{}L{7.4cm}Y@{}}
+\toprule
+\textbf{Đường dẫn} & \textbf{Nội dung, ai ghi} \\
+\midrule
+\code{bronze/<bảng>/generation=<g>/run_id=<r>/} & Vùng thô của một lần mô phỏng; Simulation Worker ghi, kết thúc bằng tệp \code{_SUCCESS} \\
+\code{bronze/live/<bảng>/date=<ngày>/run_id=<r>/} & Vùng thô của một vòng vận hành; Live Simulator ghi \\
+\code{static/<bản đồ>/} & Bảng tĩnh \code{dim_tls}, \code{dim_lane} và phân công đèn \\
+\code{runs/generation=<g>/manifest.json} & Danh sách lần mô phỏng của vòng học (kịch bản, chính sách, hạt giống) \\
+\code{gold/<bảng>/generation=<g>/} & Vùng tổng hợp do Spark ghi \\
+\code{gold/live_rounds/generation=<g>/rounds.json} & Các vòng vận hành đã được vòng học $g$ lấy vào bài học \\
+\code{models/v<g>/}, \code{models/current.json} & Model (\code{model.npz}, \code{metadata.json}) và con trỏ model đang dùng \\
+\code{checkpoints/streaming/} & Tiến độ và trạng thái của Spark Streaming \\
+\code{reports/}, \code{bench/} & Kết quả bộ kiểm tra cuối, số đo của buổi chạy, dữ liệu thí nghiệm mở rộng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Mã lần mô phỏng có dạng \code{g<vòng học>-<giai đoạn>-<số thứ tự>}, với giai đoạn là \code{collect} (thu thập), \code{eval} (kỳ thi), \code{test} (kiểm tra cuối) hoặc \code{live} (vận hành); ví dụ \code{g3-collect-017}.
+
+\begin{table}[H]
+\centering
+\caption{Các bảng thô và bảng tĩnh}\label{tab:bronze-schema}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.0cm}Y@{}}
+\toprule
+\textbf{Bảng} & \textbf{Cột} \\
+\midrule
+\code{signal_decision} (quyết định đèn) & \code{run_id}, \code{sim_time}, \code{tls_id}, \code{mode}, \code{obs} (18 số), \code{action_requested}, \code{action_applied}, \code{prob}, \code{rejected_reason}, \code{phase_index}, \code{green_elapsed}, \code{forced_reason}, \code{applied_sim_time}, \code{model_version} \\
+\code{lane_obs} (quan sát làn) & \code{run_id}, \code{sim_time}, \code{lane_id}, \code{tls_id}, \code{jam_length_m}, \code{detector_len_m}, \code{queue_ratio}, \code{occupancy}, \code{mean_speed}, \code{vehicle_count} \\
+\code{probe} (vị trí xe) & \code{run_id}, \code{sim_time}, \code{veh_id}, \code{vtype}, \code{edge_id}, \code{lane_id}, \code{pos}, \code{speed}, \code{x}, \code{y} \\
+\code{trip} (chuyến đi) & \code{run_id}, \code{veh_id}, \code{vtype}, \code{depart}, \code{arrival}, \code{duration}, \code{waiting_time}, \code{time_loss}, \code{route_length}, \code{depart_delay}, \code{finished} \\
+\code{run_meta} (thông tin lần chạy) & \code{run_id}, \code{generation}, \code{stage}, \code{policy}, \code{model_version}, \code{scenario_id}, \code{demand}, \code{route_seed}, \code{sumo_seed}, \code{epsilon}, \code{n_teleports}, \code{sim_speed}, \code{pod}, \code{started_at}, \code{finished_at}, \ldots \\
+\code{dim_tls} (danh sách đèn) & \code{tls_id}, \code{x}, \code{y}, \code{n_green_phases}, \code{native_type} \\
+\code{dim_lane} (danh sách làn) & \code{lane_id}, \code{tls_id}, \code{role} (vào/ra), \code{phases}, \code{length_m}, \code{detector_len_m}, \code{detector_id}, \code{detector_lanes} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Các bảng tổng hợp}\label{tab:gold-schema}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}Y@{}}
+\toprule
+\textbf{Bảng} & \textbf{Nội dung (\cref{tab:analytics})} \\
+\midrule
+\code{transitions} & Bài học: \code{run_id}, \code{tls_id}, \code{sim_time}, \code{obs}, \code{action_applied}, \code{reward}, \code{next_state}, \code{dt}, \code{n_steps}, \code{mode}, \code{prob}, \code{source} (mô phỏng hay vận hành) \\
+\code{run_kpi} & Chỉ số mỗi lần chạy thi \\
+\code{node_delay} & Độ trễ từng hướng vào của từng ngã tư \\
+\code{policy_compare} & So sánh ghép cặp và khoảng tin cậy \\
+\code{promotion_decision} & Kết quả bốn điều kiện thăng cấp \\
+\code{ope_compare} & Ước lượng từ log vận hành đặt cạnh kết quả kỳ thi \\
+\code{tls_hotspot} & Bản đồ nhiệt hàng chờ theo ngã tư và khung 5 phút \\
+\code{generation_summary} & Mỗi vòng học một dòng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Cấu trúc mọi bảng được định nghĩa một lần trong thư viện dùng chung (\code{packages/core}) bằng pyarrow; lệnh \code{make contracts} sinh tệp mẫu (golden) và \code{make test} báo lỗi nếu bên ghi hoặc bên đọc lệch khỏi tệp mẫu. Công thức điểm thưởng của Spark phải khớp một bộ véc-tơ kiểm thử cố định (\code{contracts/reward_vectors.json}).
+
+\section{Tái lập kết quả}\label{app:reproduce}
+
+\begin{table}[H]
+\centering
+\caption{Lệnh tái lập các phần của báo cáo}\label{tab:commands}
+\small
+\begin{tabularx}{\textwidth}{@{}L{5.2cm}Y@{}}
+\toprule
+\textbf{Lệnh} & \textbf{Làm gì} \\
+\midrule
+\code{make test} & Test đơn vị và test hợp đồng dữ liệu (gồm các ca điểm thưởng của \cref{sec:reward}) \\
+\code{make run-measure MAP=dbp} & 6 lần mô phỏng đèn gốc, đo khối lượng dữ liệu (\cref{tab:run-volume}) \\
+\code{make gen0}, \code{make etl G=<g>} & Vòng học 0 trên laptop; Spark tạo bài học (cần Java 17) \\
+\code{make exam G=<g>}, \code{make analytics G=<g>} & Kỳ thi và job chấm điểm \\
+\code{make loop} & Vòng học 0 và 1 cỡ nhỏ trên laptop, trên một kho riêng dựng lại từ đầu \\
+\code{make m12-stream} & Thí nghiệm xử lý luồng của \cref{sec:e9} trên cụm của laptop \\
+\code{make e8b} & Thí nghiệm học từ dữ liệu vận hành (\cref{sec:e8b}), khoảng 3 giờ \\
+\code{make e3}, \code{make final-test G=<g>} & Thí nghiệm mở rộng Spark (\cref{sec:e3}) và bộ kiểm tra cuối trên EKS \\
+\code{make plots} & Vẽ lại biểu đồ và bảng tóm tắt từ số liệu đã lưu \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Số liệu gốc của mọi thí nghiệm nằm trong thư mục \code{experiments/} của kho mã (mỗi thí nghiệm một tệp \code{report.md} kèm các tệp JSON).

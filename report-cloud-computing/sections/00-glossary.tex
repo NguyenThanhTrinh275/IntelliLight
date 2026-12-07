@@ -1,13 +1,11 @@
-\section*{Thuật ngữ}
-\addcontentsline{toc}{section}{Thuật ngữ}
+\section*{Danh mục thuật ngữ}
+\thispagestyle{empty}
 
-\begin{table}[H]
-\centering
-\caption{Thuật ngữ dùng trong báo cáo}\label{tab:glossary}
-\begin{tabularx}{\textwidth}{@{}L{3.2cm}Y@{}}
+\begin{longtable}{@{}L{3.5cm}L{11.9cm}@{}}
 \toprule
 \textbf{Thuật ngữ} & \textbf{Nghĩa} \\
 \midrule
+\endhead
 Run & Một lần mô phỏng giao thông hoàn chỉnh: 15 phút khởi động, 60 phút đo, tối đa 15 phút xả hết xe \\
 Thế hệ & Một vòng học: huấn luyện model mới, cho model đó thi, quyết định có dùng hay không, thu thập dữ liệu mới \\
 KEEP / NEXT & Hai lựa chọn của model mỗi 5 giây: giữ đèn xanh hiện tại thêm 5 giây, hoặc chuyển sang pha xanh kế \\
@@ -16,10 +14,13 @@ Kỳ thi & 24 kịch bản giao thông cố định; model mới, model đang d�
 Thăng cấp & Model mới thắng kỳ thi thì thay model đang phục vụ \\
 Pod, node & Pod là đơn vị chạy một container trên Kubernetes; node là một máy chủ trong cụm \\
 Máy Spot & Máy EC2 dùng công suất dư của AWS, rẻ hơn khoảng 2 lần trở lên nhưng có thể bị thu hồi bất cứ lúc nào \\
+Taint & Dấu đặt lên một nhóm máy để chỉ những pod khai báo chấp nhận nó mới được xếp lên \\
+Indexed Job & Job của Kubernetes chạy $N$ pod, mỗi pod nhận một chỉ số riêng từ 0 đến $N-1$ \\
+EKS Pod Identity & Cơ chế cấp khóa AWS tạm thời cho pod theo vai trò IAM, không cần lưu khóa \\
+Hạ tầng bằng mã & Mô tả máy, mạng, quyền\ldots{} bằng tệp mã (Terraform, Helm) để dựng và gỡ tự động \\
 HPA & Bộ tự co giãn của Kubernetes: thêm hoặc bớt bản sao của dịch vụ theo mức dùng CPU \\
 Cluster Autoscaler & Bộ tự co giãn máy: thêm máy khi có việc chờ chạy, bớt máy khi rảnh \\
 FALLBACK & Trạng thái của một đèn khi không nhận được quyết định kịp: đèn tự chạy chương trình gốc \\
 p50 / p95 & Độ trễ mà 50\,\% / 95\,\% số yêu cầu nhanh hơn \\
 \bottomrule
-\end{tabularx}
-\end{table}
+\end{longtable}

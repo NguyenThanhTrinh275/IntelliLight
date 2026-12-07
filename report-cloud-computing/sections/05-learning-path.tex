@@ -2,7 +2,7 @@
 
 \subsection{Quy trình một thế hệ}
 
-Mỗi thế hệ là một quy trình (workflow) do \textbf{Argo Workflows} điều phối. Argo chạy các bước theo thứ tự; mỗi bước là một hoặc nhiều pod trên cụm, đọc đầu vào từ S3 và ghi đầu ra lên S3. Các bước không gọi nhau trực tiếp, nên một bước hỏng thì chạy lại riêng bước đó. Argo chỉ cho một thế hệ chạy tại một thời điểm, để không bao giờ có hai model cùng được thăng cấp.
+Mỗi thế hệ là một quy trình (workflow) do \textbf{Argo Workflows} \cite{argo} điều phối. Argo chạy các bước theo thứ tự; mỗi bước là một hoặc nhiều pod trên cụm, đọc đầu vào từ S3 và ghi đầu ra lên S3. Các bước không gọi nhau trực tiếp, nên một bước hỏng thì chạy lại riêng bước đó. Argo chỉ cho một thế hệ chạy tại một thời điểm, để không bao giờ có hai model cùng được thăng cấp.
 
 \begin{figure}[H]
 \centering
@@ -35,11 +35,16 @@ Thế hệ đầu tiên (thế hệ 0) chưa có model, nên chỉ có bước t
 
 \subsection{Chạy song song các mô phỏng}
 
-Bước kỳ thi và bước thu thập là phần tính toán nặng: mỗi mô phỏng chạy 90 phút giao thông của 56 nút đèn. Các mô phỏng hoàn toàn độc lập với nhau, nên được chạy song song: mỗi mô phỏng là một pod dùng 1 vCPU, tối đa 32 pod cùng lúc trên các máy Spot của nhóm \texttt{batch}. Trước khi chạy, một bước lập lịch ghi danh sách các lần mô phỏng (kịch bản, chính sách, hạt giống ngẫu nhiên) lên S3; pod thứ $i$ đọc dòng thứ $i$ của danh sách. Nhờ vậy 64 mô phỏng chỉ mất khoảng 2 phút thay vì 25 phút nếu chạy tuần tự (\cref{sec:e1}).
+Bước kỳ thi và bước thu thập là phần tính toán nặng: mỗi mô phỏng chạy 90 phút giao thông của 56 nút đèn. Các mô phỏng hoàn toàn độc lập với nhau, nên được chạy song song: mỗi mô phỏng là một pod dùng 1 vCPU, tối đa 32 pod cùng lúc trên các máy Spot của nhóm \texttt{batch}. Trước khi chạy, một bước lập lịch ghi danh sách các lần mô phỏng (kịch bản, chính sách, hạt giống ngẫu nhiên) lên S3. Bước chạy là một \textbf{Kubernetes Job kiểu Indexed}: Kubernetes gán cho mỗi pod một chỉ số từ 0 đến $N-1$, và pod thứ $i$ đọc dòng thứ $i$ của danh sách; số pod chạy cùng lúc (\emph{parallelism}) là một tham số, nhờ đó thí nghiệm mở rộng chỉ cần đổi một con số. Nhờ vậy 64 mô phỏng chỉ mất khoảng 2 phút thay vì 25 phút nếu chạy tuần tự (\cref{sec:e1}).
 
 \subsection{Xử lý dữ liệu bằng Spark trên Kubernetes}
 
-Hai bước Spark (chấm điểm và xử lý dữ liệu) chạy qua \textbf{Spark Operator}: Argo tạo một ứng dụng Spark, operator dựng tiến trình điều phối (driver) trên nhóm \texttt{system} và các tiến trình tính toán (executor) trên máy Spot. Driver đặt trên máy thường vì mất driver là mất cả job; mất executor thì Spark tự giao lại phần việc cho executor khác. Spark đọc và ghi thẳng S3.
+Hai bước Spark (chấm điểm và xử lý dữ liệu) chạy qua \textbf{Spark Operator} \cite{spark-operator}: Argo tạo một ứng dụng Spark, operator dựng tiến trình điều phối (driver) trên nhóm \texttt{system} và các tiến trình tính toán (executor) trên máy Spot \cite{aws-spot}. Driver đặt trên máy thường vì mất driver là mất cả job; mất executor thì Spark tự giao lại phần việc cho executor khác. Hai cấu hình giúp Spark sống được trên máy Spot và S3:
+\begin{itemize}
+  \item \textbf{Decommission}: khi executor bị dừng có báo trước, nó chuyển các khối dữ liệu trung gian (shuffle) sang executor còn sống trước khi tắt, nên Spark không phải tính lại các bước trước.
+  \item \textbf{S3A magic committer}: S3 không có thao tác đổi tên, nên cách ghi mặc định của Spark (ghi tạm rồi đổi tên thư mục) vừa chậm vừa có thể để lại tệp dở. Với magic committer, kết quả chỉ xuất hiện trên S3 khi cả job thành công.
+\end{itemize}
+Spark đọc và ghi thẳng S3; quyền truy cập đến từ vai trò IAM của Spark qua Pod Identity (\cref{tab:iam}).
 
 \subsection{Chạy trên máy Spot mà không sai dữ liệu}\label{sec:spot-safe}
 
@@ -49,7 +54,7 @@ Máy Spot có thể bị thu hồi giữa lúc một mô phỏng đang ghi dữ 
   \item Mỗi lần mô phỏng ghi vào một thư mục riêng trên S3 và xóa sạch thư mục đó trước khi bắt đầu.
   \item Tên các tệp được đặt cố định, nên lần chạy lại ghi đè đúng các tệp cũ chứ không tạo tệp mới bên cạnh.
   \item Một tệp đánh dấu ``hoàn tất'' chỉ được ghi sau cùng; các bước sau chỉ đọc những lần mô phỏng có tệp này.
-  \item Kubernetes tự chạy lại pod bị mất máy, và chỉ chạy lại khi pod cũ đã dừng hẳn. Việc mất máy Spot không bị tính là lỗi của chương trình, nên không làm hỏng cả bước.
+  \item Kubernetes tự chạy lại pod bị mất máy, và chỉ chạy lại khi pod cũ đã dừng hẳn (\texttt{podReplacementPolicy: Failed}), nên không bao giờ có hai pod cùng ghi một thư mục. Pod bị dừng vì máy bị thu hồi (điều kiện \texttt{DisruptionTarget}) được bỏ qua trong \texttt{podFailurePolicy}, nên không bị tính vào số lần lỗi cho phép của bước.
   \item Mọi yếu tố ngẫu nhiên (tuyến xe, hành vi tài xế, lựa chọn ngẫu nhiên của chính sách) đều có hạt giống cố định, nên lần chạy lại cho \emph{đúng} dữ liệu như lần đầu.
 \end{enumerate}
 

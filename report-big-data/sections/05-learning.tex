@@ -6,7 +6,7 @@ Model nhìn mỗi ngã tư qua \textbf{18 con số}: với mỗi pha xanh (tối
 
 \subsection{Model và cách học}
 
-Model là một mạng nơ-ron nhỏ (18 → 128 → 128 → 2, khoảng 19.200 tham số), cho ra ``giá trị'' của KEEP và của NEXT; model chọn hành động có giá trị cao hơn. Model học bằng \textbf{Conservative Q-Learning (CQL)}, một thuật toán học tăng cường offline:
+Model là một mạng nơ-ron nhỏ (18 → 128 → 128 → 2, khoảng 19.200 tham số), cho ra ``giá trị'' của KEEP và của NEXT; model chọn hành động có giá trị cao hơn. Model học bằng \textbf{Conservative Q-Learning (CQL)} \cite{cql}, một thuật toán học tăng cường offline \cite{offline-rl}:
 
 \begin{itemize}
   \item Như Q-learning, giá trị của một hành động được kéo về điểm thưởng nhận được cộng giá trị (có chiết khấu $\gamma^k$) ở lần quyết định kế tiếp.
@@ -26,4 +26,4 @@ Model học so sánh KEEP và NEXT qua rất nhiều tình huống tương tự,
 
 \subsection{Ước lượng chất lượng không cần thi}
 
-Ngoài đời không thể cho hai model chạy trên cùng một ngày giao thông để so. Hệ thống vì vậy thử thêm một cách ước lượng chất lượng model chỉ từ log vận hành (Fitted Q Evaluation), rồi đặt con số đó cạnh kết quả kỳ thi để xem nó có đáng tin không (\cref{sec:fqe}).
+Ngoài đời không thể cho hai model chạy trên cùng một ngày giao thông để so. Hệ thống vì vậy thử thêm một cách ước lượng chất lượng model chỉ từ log vận hành (Fitted Q Evaluation \cite{fqe}), rồi đặt con số đó cạnh kết quả kỳ thi để xem nó có đáng tin không (\cref{sec:fqe}).

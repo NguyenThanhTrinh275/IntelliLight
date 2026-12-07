@@ -12,7 +12,7 @@ Nhánh streaming cho người vận hành thấy ngã tư nào đang kẹt trong
   lbl/.style={font=\scriptsize, ilgrey, align=center}]
 \node[box, fill=illight, draw=ilblue] (live) {48 đèn\\đang vận hành};
 \node[box, fill=ilorange!12, draw=ilorange, below=0.6cm of live] (replay) {Phát lại log cũ\\nhanh 10 lần};
-\node[box, fill=black!5, draw=ilgrey, right=1.2cm of live, yshift=-0.95cm, minimum height=2.2cm] (kafka) {\textbf{Kafka}\\3 chủ đề,\\12 phân vùng,\\giữ 24 giờ};
+\node[box, fill=black!5, draw=ilgrey, right=1.2cm of live, yshift=-0.95cm, minimum height=2.2cm] (kafka) {\textbf{Kafka}\\3 chủ đề,\\6–12 phân vùng,\\giữ 24 giờ};
 \node[box, fill=illight, draw=ilblue, right=1.2cm of kafka, minimum height=2.2cm, text width=2.9cm] (spark) {\textbf{Spark Streaming}\\mỗi 10 giây một lô,\\cửa sổ 1 phút};
 \node[box, fill=ilgreen!10, draw=ilgreen, right=1.2cm of spark, minimum height=2.2cm] (pg) {\textbf{PostgreSQL}\\mức ùn tắc,\\cảnh báo};
 \node[box, fill=black!5, draw=ilgrey, below=0.6cm of spark, text width=2.9cm] (ckpt) {Lưu tiến độ trên S3};
@@ -26,11 +26,30 @@ Nhánh streaming cho người vận hành thấy ngã tư nào đang kẹt trong
 \end{figure}
 
 \begin{enumerate}
-  \item Hệ thống đèn gửi sự kiện (quan sát làn mỗi 5 giây, quyết định đèn) vào \textbf{Kafka}. Sự kiện của cùng một ngã tư luôn vào cùng một phân vùng nên giữ đúng thứ tự.
+  \item Hệ thống đèn gửi sự kiện (quan sát làn mỗi 5 giây, quyết định đèn) vào \textbf{Kafka} \cite{kafka}. Sự kiện của cùng một ngã tư luôn vào cùng một phân vùng nên giữ đúng thứ tự.
   \item Để thử tải lớn, một bộ phát lại đọc log cũ trong data lake và phát nhanh gấp 10 lần. Sự kiện phát lại được gắn tiền tố vùng riêng vào mã đèn, để không bao giờ trộn với đèn đang vận hành thật; nhân bản 10 vùng tương đương một thành phố khoảng 300 đèn.
-  \item \textbf{Spark Structured Streaming} lấy một lô sự kiện mỗi 10 giây, gom theo cửa sổ 1 phút cho từng ngã tư, và tính \textbf{mức ùn tắc} = trung bình của $-r(\tau)$ trong cửa sổ, dùng đúng công thức điểm thưởng ở \cref{eq:step-reward}.
+  \item \textbf{Spark Structured Streaming} \cite{structured-streaming} lấy một lô sự kiện mỗi 10 giây, gom theo cửa sổ 1 phút cho từng ngã tư, và tính \textbf{mức ùn tắc} = trung bình của $-r(\tau)$ trong cửa sổ, dùng đúng công thức điểm thưởng ở \cref{eq:step-reward}.
   \item Kết quả được ghi vào PostgreSQL; giao diện Web tô màu bản đồ: \textbf{xanh} dưới 0,3, \textbf{vàng} 0,3–0,7, \textbf{đỏ} trên 0,7. Ngã tư đỏ 3 phút liên tiếp sinh một cảnh báo và được tự động rút về đèn gốc 10 phút.
 \end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Cấu hình nhánh xử lý luồng (cấu hình dùng trong thí nghiệm ở \cref{sec:e9})}\label{tab:stream-config}
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}Y@{}}
+\toprule
+\textbf{Hạng mục} & \textbf{Giá trị} \\
+\midrule
+Chủ đề Kafka & Quan sát làn 12 phân vùng, vị trí xe 12, quyết định đèn 6; 1 broker; giữ 24 giờ \\
+Khóa và định dạng & Khóa là mã đèn (cùng ngã tư cùng phân vùng); giá trị là JSON, đọc theo đúng cấu trúc của bảng thô tương ứng \\
+Điểm bắt đầu đọc & Sự kiện mới nhất khi khởi động lần đầu; sau đó đọc tiếp từ tiến độ đã lưu \\
+Lô và cửa sổ & 1 lô mỗi 10 giây; cửa sổ 1 phút; chờ sự kiện trễ 30 giây \\
+Tài nguyên Spark & 1 driver (1 lõi, 1 GB); 1 executor (2 lõi, 1 GB); 4 phân vùng khi xáo trộn \\
+Cách ghi & Mỗi lô: cập nhật hoặc chèn (upsert) mức ùn tắc theo khóa (ngã tư, đầu cửa sổ); cảnh báo chỉ chèn nếu chưa có \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tải của nhánh luồng nhỏ hơn nhiều so với lô. Hệ thống đèn vận hành gửi 493 quan sát làn và tối đa 48 quyết định mỗi 5 giây mô phỏng; chạy nhanh gấp 4 lần thời gian thật, đó là khoảng 450 sự kiện mỗi giây. Phát lại nhanh 10 lần một lần mô phỏng giờ cao điểm (gồm cả vị trí xe) thêm khoảng 2.000 sự kiện mỗi giây. Một executor 2 lõi đủ cho tải này; số phân vùng Kafka được đặt dư để có thể thêm executor khi nhân bản nhiều vùng phát lại.
 
 \subsection{Thời gian sự kiện, sự kiện đến trễ và đồng hồ luồng}
 
@@ -38,7 +57,7 @@ Cửa sổ được tính theo \textbf{thời điểm sự kiện xảy ra} (th�
 
 Một khó khăn riêng: mỗi vòng vận hành và mỗi lần phát lại đều bắt đầu lại từ giây 0, trong khi ngưỡng chờ của Spark chỉ tiến lên, không lùi. Nếu dùng thẳng thời gian mô phỏng, toàn bộ sự kiện của vòng thứ hai sẽ bị coi là ``quá trễ'' và bị bỏ. Hệ thống giải quyết bằng một \textbf{đồng hồ luồng} tăng liên tục: mỗi vòng chạy được dời sang một khoảng thời gian riêng, nối tiếp vòng trước,
 \[
-\text{đồng hồ luồng} = (\text{số thứ tự vòng chạy}) \times 10.800 \text{ giây} + \text{thời gian mô phỏng},
+\text{đồng hồ luồng} = (\text{vòng học} \times 1.000 + \text{chỉ số vòng}) \times 10.800\text{ s} + \text{thời gian mô phỏng},
 \]
 với 10.800 giây dài hơn mọi vòng chạy. Dữ liệu vận hành và dữ liệu phát lại có đồng hồ riêng, nên chạy thành hai luồng xử lý tách biệt.
 

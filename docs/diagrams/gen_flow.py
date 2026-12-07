@@ -17,11 +17,13 @@ ZONE = "rounded=1;arcSize=2;html=1;whiteSpace=wrap;strokeWidth=1;verticalAlign=t
 EDGE = "edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;fontSize=11;endArrow=block;endFill=1;jumpStyle=arc;jumpSize=10;labelBackgroundColor=#ffffff;"
 
 DATA = "strokeColor=#333333;strokeWidth=1.5;"
+BOTH = "strokeColor=#333333;strokeWidth=1.5;startArrow=block;startFill=1;"
 JOINT = "strokeColor=#15803D;strokeWidth=4;fontColor=#15803D;fontStyle=1;"
 ONLINE = "strokeColor=#1D4ED8;strokeWidth=2;fontColor=#1D4ED8;"
 POLL = "strokeColor=#333333;strokeWidth=1.5;dashed=1;"
 STREAM = "strokeColor=#C2410C;strokeWidth=2;fontColor=#C2410C;"
 CONTROL = "strokeColor=#15803D;strokeWidth=1.5;fontColor=#15803D;"
+CONTROL_BOTH = "strokeColor=#15803D;strokeWidth=1.5;fontColor=#15803D;startArrow=block;startFill=1;"
 
 PURPLE = "fillColor=#E5DBFF;strokeColor=#7C3AED;"
 PINK = "fillColor=#FCE7F3;strokeColor=#DB2777;"
@@ -42,13 +44,27 @@ def add(cid: str, x: float, y: float, w: float, h: float, value: str, style: str
 
 
 def edge(
-    cid: str, src: str, dst: str, label: str, style: str, points: list[tuple[float, float]] = ()
+    cid: str,
+    src: str,
+    dst: str,
+    label: str,
+    style: str,
+    points: list[tuple[float, float]] = (),
+    label_pos: tuple[float, float] | None = None,
+    label_px: tuple[float, float] | None = None,
 ) -> None:
     pts = "".join(f'<mxPoint x="{x}" y="{y}"/>' for x, y in points)
     arr = f'<Array as="points">{pts}</Array>' if pts else ""
+    attrs = ""
+    if label_pos is not None:
+        attrs = f' x="{label_pos[0]}" y="{label_pos[1]}"'
+    offset = ""
+    if label_px is not None:
+        offset = f'<mxPoint x="{label_px[0]}" y="{label_px[1]}" as="offset"/>'
+    geom = f'<mxGeometry{attrs} relative="1" as="geometry">{arr}{offset}</mxGeometry>'
     cells.append(
         f'<mxCell id="{cid}" value="{html.escape(label)}" style="{EDGE}{style}" edge="1" parent="1" '
-        f'source="{src}" target="{dst}"><mxGeometry relative="1" as="geometry">{arr}</mxGeometry></mxCell>'
+        f'source="{src}" target="{dst}">{geom}</mxCell>'
     )
 
 
@@ -86,9 +102,9 @@ def text(
 
 text(
     "title",
-    20,
-    0,
-    1560,
+    40,
+    6,
+    1660,
     36,
     "IntelliLight – Luồng hoạt động: ba đường tách biệt, hai điểm nối",
     size=22,
@@ -100,270 +116,366 @@ text(
 # ① Learning path
 add(
     "zA",
-    20,
-    50,
-    1560,
-    200,
-    "① ĐƯỜNG HỌC (batch) · một thế hệ là một Workflow Argo, mỗi bước là Job hoặc SparkApplication",
+    75,
+    52,
+    1585,
+    205,
+    "① ĐƯỜNG HỌC (batch) · mỗi thế hệ là 1 Workflow Argo (container step · Indexed Job · SparkApplication)",
     ZONE + "fillColor=#F5F3FF;strokeColor=#7C3AED;fontColor=#5B21B6;",
 )
+text(
+    "noteA",
+    90,
+    82,
+    1555,
+    24,
+    "Thế hệ 0: 1 → 2 → 3 (nửa native, nửa random). Thế hệ g ≥ 1: static → 4 → 5 → 6 → 7 rồi plan-collect → 2 → 3. Mutex: mỗi lúc 1 thế hệ (chung với rollback, final-test).",
+    size=12,
+    color="#5B21B6",
+)
+# Wider gap between s3 and s4 so "g+1" sits cleanly without touching borders
+STEP_XS = [90, 310, 530, 765, 985, 1205, 1425]
+STEP_W = 196
 steps = [
-    ("s1", "<b>1 · Scenario Builder</b><br>bước static, plan-*<br>→ static/, scenarios/", PURPLE),
+    ("s1", "<b>1 · Scenario Builder</b><br>static, plan-*<br>→ static/, scenarios/, runs/", PURPLE),
+    ("s2", "<b>2 · Simulation Worker</b><br>collect (Indexed Job)<br>→ bronze/ (5 bảng)", PURPLE),
     (
-        "s2",
-        "<b>2 · Simulation Worker</b><br>bước collect (Indexed Job)<br>→ bronze/ (5 bảng)",
+        "s3",
+        "<b>3 · Spark etl</b><br>etl (SparkApplication)<br>bronze + live → gold/transitions",
+        PINK,
+    ),
+    (
+        "s4",
+        "<b>4 · Trainer + FQE</b><br>train (CQL), fqe<br>→ models/v&lt;g&gt;/ (npz, fqe.json)",
         PURPLE,
     ),
-    ("s3", "<b>3 · Spark etl</b><br>bước etl<br>bronze → gold/transitions", PINK),
-    ("s4", "<b>4 · Trainer + FQE</b><br>bước train, fqe (CQL)<br>→ models/v&lt;g&gt;/", PURPLE),
-    ("s5", "<b>5 · Kỳ thi</b><br>bước plan-exam, exam<br>24 kịch bản, ε = 0", PURPLE),
-    ("s6", "<b>6 · Spark analytics</b><br>bước analytics<br>KPI → promotion_decision", PINK),
-    ("s7", "<b>7 · Promoter</b><br>bước promote, sync<br>4 điều kiện → current.json", GREEN),
+    ("s5", "<b>5 · Kỳ thi</b><br>plan-exam, exam (Indexed Job)<br>24 kịch bản, ε = 0", PURPLE),
+    (
+        "s6",
+        "<b>6 · Spark analytics</b><br>analytics (SparkApplication)<br>KPI + 4 điều kiện → gold/",
+        PINK,
+    ),
+    ("s7", "<b>7 · Promoter + Sync</b><br>promote, sync<br>→ current.json, history/, PG", GREEN),
 ]
 for i, (sid, label, color) in enumerate(steps):
-    add(sid, 40 + 220 * i, 115, 200, 80, label, BOX + color)
+    add(sid, STEP_XS[i], 145, STEP_W, 88, label, BOX + color)
     if i:
-        edge(f"h{i}", steps[i - 1][0], sid, "", DATA)
+        if i == 3:
+            edge(
+                f"h{i}",
+                steps[i - 1][0],
+                sid,
+                "g+1",
+                CONTROL + "dashed=1;",
+                label_px=(0, -14),
+            )
+        else:
+            edge(f"h{i}", steps[i - 1][0], sid, "", DATA)
+
 edge(
     "loop",
     "s7",
     "s2",
-    "thế hệ sau: thu thập bằng model current mới (ε giảm dần)",
+    "cuối thế hệ g: plan-collect → collect bằng current mới (ε giảm dần)",
     CONTROL + "dashed=1;exitX=0.5;exitY=0;entryX=0.5;entryY=0;",
-    points=[(1460, 100), (360, 100)],
-)
-text(
-    "noteA",
-    40,
-    205,
-    1500,
-    36,
-    "Thế hệ 0 chỉ có bước 1, 2, 3 (nửa native, nửa random). Thế hệ g ≥ 1 chạy 4 → 7 rồi 2 → 3. Mutex: mỗi lúc một thế hệ.",
-    size=12,
-    color="#5B21B6",
+    points=[(STEP_XS[6] + STEP_W / 2, 122), (STEP_XS[1] + STEP_W / 2, 122)],
 )
 
-# S3
+# S3 data lake (covers s1..s7 centers cleanly; y=318 leaves space for train->PG bus at y=274 and đọc·ghi labels at y=296)
+S3_X, S3_Y, S3_W, S3_H = 90, 318, 1495, 64
 add(
     "s3lake",
-    40,
-    290,
-    1400,
-    70,
-    "<b>S3 data lake</b> (mọi đường dẫn qua fsspec) · static/ · scenarios/ · runs/ · bronze/ · bronze/live/ · silver/ · gold/ · models/current.json · checkpoints/ · reports/",
-    BOX + TEAL + "fontSize=13;",
+    S3_X,
+    S3_Y,
+    S3_W,
+    S3_H,
+    "<b>S3 data lake</b> (mọi đường dẫn qua fsspec) · static/ · scenarios/ · runs/ · bronze/ · bronze/live/ · gold/ · models/ (v&lt;g&gt;/, current.json, history/) · checkpoints/ · reports/",
+    BOX + TEAL + "fontSize=12.5;",
 )
-for i, (sid, label) in enumerate(
-    [
-        ("s1", "ghi"),
-        ("s2", "ghi"),
-        ("s3", "đọc · ghi"),
-        ("s4", "đọc · ghi"),
-        ("s5", "ghi"),
-        ("s6", "đọc · ghi"),
-        ("s7", "ghi"),
-    ]
-):
-    both = "startArrow=block;startFill=1;" if "đọc" in label else ""
+for i, sid in enumerate(["s1", "s2", "s3", "s4", "s5", "s6", "s7"]):
+    cx = STEP_XS[i] + STEP_W / 2
+    entry_x = (cx - S3_X) / S3_W
     edge(
         f"v{i}",
         sid,
         "s3lake",
-        label,
-        DATA
-        + both
-        + "exitX=0.5;exitY=1;entryX="
-        + f"{(140 + 220 * i - 40) / 1400:.3f}"
-        + ";entryY=0;",
+        "đọc · ghi",
+        BOTH + f"exitX=0.5;exitY=1;entryX={entry_x:.4f};entryY=0;",
+        label_pos=(0.48, 0),
     )
 
-# ② Online control path
+# ② Online control path (y=478 leaves a generous 96px band below S3 for Joint 1/2 and PG sync routes)
 add(
     "zB",
-    20,
-    410,
-    960,
-    370,
+    75,
+    478,
+    675,
+    382,
     "② ĐIỀU KHIỂN (online, mili giây)",
-    ZONE + "fillColor=#EFF6FF;strokeColor=#2563EB;fontColor=#1D4ED8;spacingLeft=170;",
+    ZONE + "fillColor=#EFF6FF;strokeColor=#2563EB;fontColor=#1D4ED8;spacingLeft=265;",
 )
 add(
     "live",
-    40,
-    560,
-    220,
-    100,
-    "<b>Live Simulator</b><br>SUMO 48 đèn, k = 4<br>bộ điều khiển đèn (luật an toàn)",
+    95,
+    585,
+    240,
+    105,
+    "<b>Live Simulator</b><br>SUMO 48/56 đèn điều khiển, k = 4<br>bộ điều khiển đèn (luật an toàn)",
     BOX + BLUE,
 )
 add(
     "policy",
-    420,
-    560,
-    230,
-    100,
-    "<b>Policy Service</b><br>POST /v1/act · numpy<br>HPA 1–8 bản sao",
+    480,
+    585,
+    250,
+    105,
+    "<b>Policy Service</b><br>POST /v1/act · numpy · ε_live = 0.05<br>HPA 1–8 bản sao",
     BOX + BLUE,
 )
 add(
-    "pg",
-    760,
-    555,
-    200,
-    115,
-    "<b>PostgreSQL</b><br>overrides · live_state<br>live_congestion · alerts<br>models · kpi_summary",
-    BOX + TEAL,
+    "fb",
+    165,
+    770,
+    565,
+    72,
+    "Quá 200 ms ×3 → đèn vào FALLBACK, chuyển native tại biên pha xanh; 5 lần thành công liên tiếp → về CLOUD.<br>Mỗi điểm lưới chờ tối đa 200 ms (không bao giờ treo theo cloud).",
+    BOX + YELLOW + "strokeWidth=1;fontSize=11;",
 )
-edge("c1", "live", "policy", "state + chữ ký", ONLINE + "exitX=1;exitY=0.25;entryX=0;entryY=0.25;")
+
+# Shared PostgreSQL (namespace platform)
+add(
+    "pg",
+    810,
+    555,
+    235,
+    170,
+    "<b>PostgreSQL</b> (platform)<br>overrides · live_state<br>live_congestion · alerts<br>models · promotions<br>generations · runs<br>kpi_summary · hotspot_summary",
+    BOX + TEAL + "fontSize=11.5;",
+)
+
+# Control path edges
+edge("c1", "live", "policy", "state + chữ ký", ONLINE + "exitX=1;exitY=0.28;entryX=0;entryY=0.28;")
 edge(
     "c2",
     "policy",
     "live",
     "KEEP / NEXT / NATIVE",
-    ONLINE + "exitX=0;exitY=0.75;entryX=1;entryY=0.75;",
+    ONLINE + "exitX=0;exitY=0.72;entryX=1;entryY=0.72;",
 )
-edge("c3", "pg", "policy", "overrides (2 s)", POLL + "exitX=0;exitY=0.45;entryX=1;entryY=0.5;")
+edge("c3", "pg", "policy", "overrides<br>(2 s)", POLL + "exitX=0;exitY=0.49;entryX=1;entryY=0.5;")
 edge(
     "c4",
     "live",
     "pg",
-    "live_state",
-    DATA + "exitX=0.9;exitY=1;entryX=0;entryY=0.87;",
-    points=[(238, 680), (700, 680), (700, 655)],
+    "live_state (10 s)",
+    DATA + "exitX=0.88;exitY=1;entryX=0;entryY=0.88;",
+    points=[(306, 725), (780, 725), (780, 705)],
 )
+
+# Two joints through S3 (labels placed cleanly in the open band y=382..478, never hitting Zone ② title)
+# Joint 2: Live -> S3 (bronze/live)
 edge(
     "j1",
     "live",
     "s3lake",
-    "ĐIỂM NỐI 2 · log Live + prob → bronze/live/",
-    JOINT + "exitX=0.25;exitY=0;entryX=0.071;entryY=1;",
+    "ĐIỂM NỐI 2<br>5 bảng bronze (có prob)<br>→ bronze/live/",
+    JOINT + "exitX=0.32;exitY=0;entryX=0.0548;entryY=1;",
+    label_pos=(0.45, 0),
 )
+# Helper read/write edge for Live reading static/current.json and ensuring scenarios/
+edge(
+    "j1r",
+    "s3lake",
+    "live",
+    "static/, current.json<br>đọc · ghi scenarios/",
+    BOTH + "exitX=0.145;exitY=1;entryX=0.88;entryY=0;",
+    label_pos=(0.35, 0),
+)
+# Joint 1: S3 -> Policy Service
 edge(
     "j2",
     "s3lake",
     "policy",
-    "ĐIỂM NỐI 1 · models/current.json (10 s)",
-    JOINT + "exitX=0.36;exitY=1;entryX=0.5;entryY=0;",
-)
-add(
-    "fb",
-    100,
-    695,
-    470,
-    65,
-    "Quá 200 ms ×3 → đèn vào FALLBACK, chạy native tại biên pha xanh; 5 lần thành công liên tiếp → về CLOUD. Đèn không bao giờ chờ cloud.",
-    BOX + YELLOW + "strokeWidth=1;fontSize=11;",
+    "ĐIỂM NỐI 1<br>models/current.json<br>+ v&lt;g&gt;/ (10 s)",
+    JOINT + "exitX=0.3445;exitY=1;entryX=0.5;entryY=0;",
+    label_pos=(-0.38, 0),
 )
 
-# Platform
+# Learning path -> PostgreSQL
+# train writes models (candidate)
+edge(
+    "pg_train",
+    "s4",
+    "pg",
+    "train: models (candidate)",
+    DATA + "exitX=0.84;exitY=1;entryX=0.32;entryY=0;",
+    points=[(930, 274), (1608, 274), (1608, 408), (885, 408)],
+    label_pos=(-0.62, 0),
+)
+# promote & sync write models, promotions & web tables
+edge(
+    "pg_sync",
+    "s7",
+    "pg",
+    "promote, sync: models · promotions · web tables",
+    DATA + "exitX=0.86;exitY=1;entryX=0.68;entryY=0;",
+    points=[(1594, 250), (1630, 250), (1630, 434), (970, 434)],
+    label_pos=(-0.24, 0),
+)
+
+# Platform (Backend + Web)
 add(
     "zP",
-    1000,
-    410,
-    580,
-    370,
+    1120,
+    478,
+    540,
+    382,
     "PLATFORM (Backend + Web)",
     ZONE + "fillColor=#F0FDF4;strokeColor=#16A34A;fontColor=#15803D;",
 )
-add("web", 1030, 470, 220, 70, "<b>Web React</b><br>màn Live, màn Thế hệ", BOX + GREEN)
+add(
+    "be",
+    1145,
+    578,
+    245,
+    135,
+    "<b>Backend FastAPI</b><br>REST + WebSocket · basic auth<br>mỗi 2 s: alert → override 600 s mô phỏng<br>tắt/bật Policy Service (K8s API)",
+    BOX + GREEN + "fontSize=11.5;",
+)
+add(
+    "web",
+    1445,
+    578,
+    195,
+    80,
+    "<b>Web React</b><br>màn Live, màn Thế hệ<br>(nginx proxy /api, /ws)",
+    BOX + GREEN + "fontSize=11.5;",
+)
 add(
     "op",
-    1350,
-    470,
-    210,
-    70,
+    1445,
+    728,
+    195,
+    76,
     "<b>Người trực / thầy</b><br>port-forward hoặc Classic LB",
-    BOX + YELLOW,
+    BOX + YELLOW + "fontSize=11.5;",
 )
-add(
-    "be",
-    1030,
-    610,
-    220,
-    100,
-    "<b>Backend FastAPI</b><br>REST + WebSocket<br>basic auth · tắt/bật Policy Service",
-    BOX + GREEN,
-)
-edge("p1", "op", "web", "trình duyệt", DATA)
-edge("p2", "web", "be", "", DATA + "startArrow=block;startFill=1;")
+edge("p1", "op", "web", "trình duyệt", BOTH + "exitX=0.5;exitY=0;entryX=0.5;entryY=1;")
+edge("p2", "web", "be", "", BOTH + "exitX=0;exitY=0.5;entryX=1;entryY=0.3;")
+edge("p3", "be", "pg", "", BOTH + "exitX=0;exitY=0.46;entryX=1;entryY=0.5;")
+
+# Backend reads static/<map>/net.xml from S3 (label placed cleanly below PLATFORM title, above Backend box)
 edge(
-    "p3",
+    "p_s3",
+    "s3lake",
     "be",
-    "pg",
-    "",
-    DATA + "startArrow=block;startFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.9;",
+    "static/net.xml",
+    DATA + "exitX=0.788;exitY=1;entryX=0.5;entryY=0;",
+    label_pos=(0.55, 0),
 )
+# Backend scales Policy Service replicas (0..8) via K8s API (routed cleanly at y=525 above Postgres)
+edge(
+    "p_scale",
+    "be",
+    "policy",
+    "scale replicas 0–8 (K8s API)",
+    CONTROL + "dashed=1;exitX=0.18;exitY=0;entryX=0.84;entryY=0;",
+    points=[(1189, 522), (690, 522)],
+)
+# Backend submits and reads Argo generation Workflows (routed cleanly along far-right margin x=1690)
 edge(
     "p4",
     "be",
     "zA",
-    "nộp Workflow generation",
-    CONTROL + "exitX=1;exitY=0.5;entryX=0.987;entryY=1;",
-    points=[(1560, 660)],
+    "nộp &amp; đọc Workflow generation (Argo API)",
+    CONTROL_BOTH + "exitX=0.5;exitY=1;entryX=1;entryY=0.55;",
+    points=[(1268, 836), (1695, 836), (1695, 165)],
+    label_pos=(-0.45, 0),
 )
 
 # ③ Streaming path
 add(
     "zD",
-    20,
-    820,
-    960,
-    230,
+    75,
+    898,
+    970,
+    240,
     "③ GIÁM SÁT (streaming, chỉ bật khi cần)",
-    ZONE + "fillColor=#FFF7ED;strokeColor=#EA580C;fontColor=#C2410C;spacingLeft=120;",
+    ZONE + "fillColor=#FFF7ED;strokeColor=#EA580C;fontColor=#C2410C;spacingLeft=135;",
 )
 add(
     "replay",
-    40,
-    920,
-    230,
-    100,
-    "<b>Replay Producer</b><br>phát lại bronze cũ ×10<br>tiền tố vùng r0-",
+    95,
+    998,
+    235,
+    105,
+    "<b>Replay Producer</b><br>Workflow replay · bronze cũ, nhanh ×10<br>N vùng r0-, r1-, … (mặc định 1)",
     BOX + ORANGE,
 )
 add(
     "kafka",
-    360,
-    920,
-    210,
-    100,
-    "<b>Kafka (Strimzi)</b><br>lane_obs · probe<br>signal_decision · giữ 24 giờ",
+    410,
+    998,
+    235,
+    105,
+    "<b>Kafka (Strimzi)</b><br>lane_obs · signal_decision · probe<br>giữ 24 giờ · 1 broker KRaft",
     BOX + ORANGE,
 )
 add(
     "ss",
-    660,
-    920,
-    290,
-    100,
-    "<b>Spark Structured Streaming</b><br>cửa sổ 1 phút, watermark 30 s<br>đỏ 3 cửa sổ liền → cảnh báo",
-    BOX + ORANGE,
+    720,
+    998,
+    305,
+    105,
+    "<b>Spark Structured Streaming</b><br>đọc lane_obs (2 query: live, replay)<br>cửa sổ 1 phút, watermark 30 s<br>đỏ 3 cửa sổ liền → cảnh báo",
+    BOX + ORANGE + "fontSize=11.5;",
 )
-edge("t1", "replay", "kafka", "", STREAM)
-edge("t2", "kafka", "ss", "", STREAM)
+edge("t1", "replay", "kafka", "3 topic", STREAM + "exitX=1;exitY=0.5;entryX=0;entryY=0.5;")
+edge("t2", "kafka", "ss", "lane_obs", STREAM + "exitX=1;exitY=0.5;entryX=0;entryY=0.5;")
 edge(
     "t3",
     "live",
     "kafka",
-    "sự kiện JSON",
-    STREAM + "exitX=0.1;exitY=1;entryX=0.5;entryY=0;",
-    points=[(62, 885), (465, 885)],
+    "lane_obs, signal_decision (JSON, khi bật streaming)",
+    STREAM + "exitX=0.14;exitY=1;entryX=0.5;entryY=0;",
+    points=[(129, 955), (528, 955)],
+    label_pos=(0.15, 0),
 )
 edge(
     "t4",
     "ss",
     "pg",
-    "upsert congestion, alerts",
-    STREAM + "exitX=0.69;exitY=0;entryX=0.5;entryY=1;",
+    "upsert live_congestion, alerts<br>(đọc lại cửa sổ trước)",
+    STREAM + "startArrow=block;startFill=1;exitX=0.68;exitY=0;entryX=0.5;entryY=1;",
+)
+# Replay Producer reads bronze/ from S3 along the clean left margin (plenty of whitespace)
+edge(
+    "t_replay_s3",
+    "s3lake",
+    "replay",
+    "đọc<br>bronze/",
+    DATA + "exitX=0;exitY=0.5;entryX=0;entryY=0.5;",
+    points=[(38, 350), (38, 1050)],
+    label_pos=(0.02, 0),
+)
+# Spark Structured Streaming reads dim_lane and reads/writes checkpoints/ in S3
+edge(
+    "t_ss_s3",
+    "ss",
+    "s3lake",
+    "dim_lane ·<br>checkpoints/",
+    BOTH + "exitX=1;exitY=0.5;entryX=0.664;entryY=1;",
+    points=[(1083, 1050), (1083, 382)],
+    label_pos=(-0.22, 0),
 )
 
 # Legend
 add(
     "legend",
-    1000,
-    820,
-    580,
-    230,
+    1120,
+    898,
+    540,
+    240,
     "Chú thích",
     ZONE + "fillColor=#FFFFFF;strokeColor=#9CA3AF;fontColor=#374151;fontSize=13;",
 )
@@ -371,22 +483,22 @@ for i, (style, label) in enumerate(
     [
         (JOINT, "Hai điểm nối học ↔ điều khiển (chỉ đi qua S3)"),
         (ONLINE, "Request / response online của đèn (hạn 200 ms)"),
-        (DATA, "Đọc / ghi dữ liệu (hai đầu mũi tên = đọc và ghi)"),
+        (DATA, "Đọc / ghi dữ liệu (1 đầu = 1 chiều, 2 đầu = đọc & ghi)"),
         (POLL, "Đọc định kỳ (polling)"),
-        (STREAM, "Sự kiện streaming"),
-        (CONTROL, "Điều khiển vòng học (nộp workflow, thế hệ kế)"),
+        (STREAM, "Sự kiện streaming (Kafka / Spark Streaming)"),
+        (CONTROL, "Điều khiển vòng học & scale (Argo, K8s API, chuyển thế hệ)"),
     ]
 ):
-    y = 868 + 28 * i
-    sample(f"lg{i}", 1025, y, style)
-    text(f"lgt{i}", 1110, y - 12, 460, 24, label, size=12)
+    y = 948 + 30 * i
+    sample(f"lg{i}", 1145, y, style)
+    text(f"lgt{i}", 1230, y - 12, 420, 24, label, size=12)
 
 text(
     "foot",
-    20,
-    1060,
-    1560,
-    30,
+    40,
+    1154,
+    1660,
+    28,
     "Kafka và Spark không nằm trên đường request của đèn. Policy Service chỉ đọc models/ và bảng overrides. Hạ tầng AWS (EKS, VPC, IAM): xem aws-deployment.png.",
     size=12,
     color="#6B7280",
@@ -395,7 +507,7 @@ text(
 
 xml = (
     '<mxfile host="app.diagrams.net"><diagram id="flow" name="Luồng hoạt động">'
-    '<mxGraphModel dx="1600" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" '
+    '<mxGraphModel dx="1760" dy="1200" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" '
     'fold="1" page="0" pageScale="1" math="0" shadow="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
     + "".join(cells)
     + "</root></mxGraphModel></diagram></mxfile>"

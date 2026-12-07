@@ -9,9 +9,10 @@ Hệ thống chạy 6 vòng học trên Amazon EKS trong hai buổi (28/10 và 0
 \begin{table}[H]
 \centering
 \caption{Thời gian hai job Spark qua các vòng học trên EKS (tính cả khởi động các tiến trình Spark)}\label{tab:spark-time}
+\small
 \begin{tabular}{@{}ccccc@{}}
 \toprule
-\textbf{Vòng học} & \textbf{Lần mô phỏng thu thập} & \textbf{Job tạo bài học} & \textbf{Lần mô phỏng thi} & \textbf{Job chấm điểm} \\
+\textbf{Vòng học} & \makecell{\textbf{Lần mô phỏng}\\\textbf{thu thập}} & \makecell{\textbf{Job tạo}\\\textbf{bài học}} & \makecell{\textbf{Lần mô phỏng}\\\textbf{thi}} & \makecell{\textbf{Job chấm}\\\textbf{điểm}} \\
 \midrule
 0 & 64 & 148 s & -- & -- \\
 1 & 16 & 83 s & 48 & 199 s \\
@@ -93,7 +94,7 @@ Job tạo bài học được chạy lại trên 10\,\%, 50\,\% và 100\,\% củ
 \toprule
 \textbf{Vòng} & \textbf{Ứng viên} & \textbf{So với đèn gốc} & \textbf{So với v3} & \textbf{Thăng cấp} & \textbf{Lý do} \\
 \midrule
-1 & v1 & −2,4\,\% [−7,3; +1,9] & & không & Chưa chắc chắn tốt hơn \\
+1 & v1 & −2,4\,\% [−7,3; +1,9] & & không & Cận trên CI +1,9\,\% (luật cũ) \\
 2 & v2 & +0,5\,\% [−3,8; +5,1] & & không & Chờ nhiều hơn đèn gốc \\
 3 & v3 & \textbf{−16,1\,\% [−20,4; −11,1]} & & \textbf{có} & Đạt cả bốn điều kiện \\
 4 & v4 & −13,2\,\% [−17,0; −9,2] & +3,4\,\% & không & Kém v3 đang dùng \\
@@ -117,7 +118,7 @@ Job tạo bài học được chạy lại trên 10\,\%, 50\,\% và 100\,\% củ
 \caption{Đường cong học: ứng viên và model đang phục vụ (0\,\% là đèn gốc)}\label{fig:e8}
 \end{figure}
 
-Model không tốt lên đều qua các vòng: v3 tốt nhất; v4, v5 vẫn tốt hơn đèn gốc nhưng kém v3, và kỳ thi giữ v3 lại. Đây chính là vai trò của bước chấm điểm bằng dữ liệu: hệ thống không bao giờ thay một model tốt bằng một model kém hơn.
+Model không tốt lên đều qua các vòng: v3 tốt nhất (đạt cả luật cũ lẫn luật nới lỏng ở điều kiện 1, trong khi v1 bị chặn ở buổi 1 theo luật cũ yêu cầu cận trên CI nhỏ hơn 0); v4, v5 vẫn tốt hơn đèn gốc nhưng kém v3, và kỳ thi giữ v3 lại. Đây chính là vai trò của bước chấm điểm bằng dữ liệu: hệ thống không bao giờ thay một model tốt bằng một model kém hơn.
 
 \paragraph{Bộ kiểm tra cuối.} v3 và đèn gốc chạy trên 24 kịch bản mới, chưa từng dùng để chọn model.
 
@@ -156,7 +157,7 @@ Kết quả khớp kỳ thi (−15,5\,\% so với −16,1\,\%). Lợi ích đế
 
 \subsection{Ước lượng chất lượng từ log vận hành}\label{sec:fqe}
 
-Ước lượng giá trị của v3 chỉ từ 24.686 bài học vận hành cho $-0{,}076$ (đơn vị điểm thưởng), trong khi giá trị thực đo trong kỳ thi là $-0{,}155$: ước lượng \textbf{lạc quan hơn thực tế} khoảng 0,08. Lượng log vận hành còn ít và chỉ phủ một phần các mức lưu lượng, nên con số này chỉ để tham khảo; kỳ thi vẫn là căn cứ quyết định.
+Trong lượt chạy thử có kết nối log vận hành trên cụm Kubernetes của laptop, ước lượng giá trị của ứng viên vòng 3 chỉ từ 24.686 bài học vận hành cho $-0{,}076$ (đơn vị điểm thưởng), trong khi giá trị thực đo trong kỳ thi tương ứng là $-0{,}155$: ước lượng \textbf{lạc quan hơn thực tế} khoảng 0,08. Lượng log vận hành còn ít và chỉ phủ một phần các mức lưu lượng, nên con số này chỉ để tham khảo; kỳ thi vẫn là căn cứ quyết định.
 
 \subsection{Học từ dữ liệu vận hành khi giao thông thay đổi}\label{sec:e8b}
 

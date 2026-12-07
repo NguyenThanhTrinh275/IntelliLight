@@ -9,6 +9,24 @@ Trả lời thẳng: \textbf{ở quy mô một khu vực và một vòng học, 
   \item \textbf{Đọc ghi thẳng S3, chạy trên máy Spot giá rẻ}, cùng một chương trình chạy trên laptop và trên cụm.
 \end{enumerate}
 
+\begin{table}[H]
+\centering
+\caption{Dữ liệu của IntelliLight theo các đặc trưng của dữ liệu lớn}\label{tab:5v}
+\begin{tabularx}{\textwidth}{@{}L{2.4cm}YL{4.2cm}@{}}
+\toprule
+\textbf{Đặc trưng} & \textbf{Trong IntelliLight} & \textbf{Cách xử lý} \\
+\midrule
+Khối lượng (Volume) & 132 triệu dòng, 1,06 GB mỗi vòng học; khoảng 1 tỷ dòng, 8 GB sau 8 vòng & Parquet nén cột; phân vùng theo vòng học và lần mô phỏng; Spark \\
+Tốc độ (Velocity) & Khoảng 450 sự kiện mỗi giây từ 48 đèn vận hành, thêm khoảng 2.000 sự kiện mỗi giây khi phát lại & Kafka + Spark Structured Streaming, cửa sổ 1 phút \\
+Đa dạng (Variety) & Ba nguồn khác tần suất và khóa: mỗi 5 giây theo làn, mỗi 5 giây theo đèn, mỗi giây theo xe; cộng bảng tĩnh và siêu dữ liệu & Cấu trúc bảng chung, ghép theo (lần chạy, đèn, làn) \\
+Độ tin cậy (Veracity) & Lần chạy dở do máy Spot, xe bị kẹt cứng, sự kiện đến trễ & Tệp ``hoàn tất'', lọc xe kẹt, watermark, đối chiếu luồng với lô \\
+Giá trị (Value) & Model giảm 15,5\,\% thời gian chờ; bản đồ ùn tắc mỗi phút & Bài học cho huấn luyện; so sánh thống kê để thăng cấp \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Theo bảng trên, IntelliLight mang đủ các đặc trưng về \emph{loại} của dữ liệu lớn (nhiều nguồn, có luồng, có dữ liệu bẩn), còn \emph{khối lượng} ở quy mô một khu vực vẫn nằm trong khả năng của một máy mạnh; đó là lý do mức tăng tốc của Spark còn thấp.
+
 \subsection{Mức độ đạt mục tiêu}
 
 \begin{table}[H]
@@ -34,6 +52,8 @@ Xử lý luồng đúng và đủ nhanh & Đạt: khớp tính lô 100\,\%, p95 
   \item \textbf{Model chưa thắng đèn gốc ở giờ vắng} và không tốt lên đều qua các vòng học.
   \item \textbf{Thí nghiệm mở rộng Spark} mỗi cấu hình đo một lần và chưa so với xử lý trên một máy; thí nghiệm streaming chỉ đo một cấu hình trên laptop.
   \item \textbf{Khoảng tin cậy} với 8 kịch bản mỗi mức lưu lượng có thể hơi hẹp hơn thực tế.
+  \item \textbf{Hai điều kiện thăng cấp được nới sau khi đã thấy kết quả v1}: điều kiện 1 (từ ``cận trên khoảng tin cậy < 0'' xuống ``trung bình < 0'') và điều kiện 4 (ngã tư bị coi là tệ hơn phải vượt cả 1,2 lần lẫn 5 giây; cho phép tối đa 10\,\% số hướng vào). Model được chọn, v3, vẫn đạt luật cũ của điều kiện 1, và con số cuối cùng được đo trên bộ kiểm tra chưa dùng; nhưng chỉnh luật sau khi nhìn dữ liệu là điểm cần lưu ý khi đọc kết quả.
+  \item \textbf{Phạm vi bị thu gọn để kịp lịch}: thiết kế ban đầu có thí nghiệm so sánh định dạng lưu trữ, so sánh Spark với xử lý trên một máy (DuckDB) và vòng loại 4 model ứng viên mỗi vòng học; cả ba đã bị bỏ, mỗi vòng học chỉ huấn luyện một ứng viên.
 \end{itemize}
 
 \subsection{Hướng phát triển}

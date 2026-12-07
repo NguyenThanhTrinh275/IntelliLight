@@ -43,7 +43,7 @@ Thí nghiệm tắt dịch vụ phục vụ được chạy trên cụm Kubernet
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-  xbar stacked, area legend, width=\textwidth, height=6.2cm, bar width=9pt,
+  xbar stacked, area legend, width=0.98\textwidth, height=6.2cm, bar width=9pt,
   xlabel={Giây}, ytick={1,2,3,4,5}, yticklabels={Thế hệ 1,Thế hệ 2,Thế hệ 3,Thế hệ 4,Thế hệ 5},
   y dir=reverse, xmin=0, xmax=1050, enlarge y limits=0.14,
   legend style={at={(0.5,1.02)}, anchor=south, legend columns=4, font=\scriptsize}]
@@ -86,8 +86,8 @@ Cùng 64 mô phỏng được chạy lại với 1, 2, 4, 8, 16 và 32 pod song 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.8cm},
-  width=0.5\textwidth, height=6cm, xmode=log, log basis x=2,
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.6cm},
+  width=0.47\textwidth, height=6cm, xmode=log, log basis x=2,
   xtick={1,2,4,8,16,32}, xticklabels={1,2,4,8,16,32}, xlabel={Số pod song song}]
 \nextgroupplot[ylabel={Thời gian 64 mô phỏng (s)}, ymode=log, ytick={100,200,400,800,1600}, yticklabels={100,200,400,800,1.600}]
 \addplot[ilblue, very thick, mark=*] coordinates {(1,1519) (2,749) (4,396) (8,223) (16,137) (32,109)};
@@ -114,7 +114,7 @@ Muốn mở rộng tiếp cần nâng giới hạn vCPU Spot của tài khoản 
 
 \subsection{Hiệu năng của Policy Service}\label{sec:e2}
 
-Công cụ thử tải k6 chạy trong cụm, giả lập $N$ đèn, mỗi đèn gửi 1 yêu cầu mỗi 5 giây với trạng thái lấy từ dữ liệu thật; mỗi mức chạy 2 phút. Lượt đầu giữ cố định 1 bản sao, lượt sau bật tự co giãn 1–8 bản sao.
+Công cụ thử tải k6 \cite{k6} chạy trong cụm, giả lập $N$ đèn, mỗi đèn gửi 1 yêu cầu mỗi 5 giây với trạng thái lấy từ dữ liệu thật; mỗi mức chạy 2 phút. Lượt đầu giữ cố định 1 bản sao, lượt sau bật tự co giãn 1–8 bản sao.
 
 \begin{table}[H]
 \centering
@@ -156,7 +156,7 @@ bật & \textbf{20.000 (4.000)} & 4,5 & \textbf{48,7} & 87,7 & 0\,\% & 8 \\
 \caption{Độ trễ p95 của Policy Service theo số đèn (trục log)}\label{fig:e2}
 \end{figure}
 
-\paragraph{Kết quả.} Một bản sao phục vụ \textbf{5.000 đèn} (1.000 yêu cầu/giây) với p95 9 ms, không lỗi, và quá tải ở 10.000 đèn. Khi bật tự co giãn, dịch vụ lên 8 bản sao và phục vụ \textbf{20.000 đèn} (4.000 yêu cầu/giây) với p95 48,7 ms, dưới ngưỡng 50 ms, không lỗi. Để so sánh, 48 đèn của bản đồ chỉ tạo khoảng 40 yêu cầu/giây, nên quy mô cả thành phố chỉ thử được bằng tải giả lập. Thí nghiệm cũng cho thấy khi quá tải nặng mà không co giãn, dịch vụ ngừng trả lời hẳn thay vì chỉ chậm đi --- đúng tình huống mà cơ chế dự phòng của đèn (\cref{sec:e5}) được thiết kế để đỡ.
+\paragraph{Kết quả.} Một bản sao phục vụ \textbf{5.000 đèn} (1.000 yêu cầu/giây) với p95 9 ms, không lỗi, và quá tải ở 10.000 đèn. Khi bật tự co giãn, dịch vụ lên 8 bản sao và phục vụ \textbf{20.000 đèn} (4.000 yêu cầu/giây) với p95 48,7 ms, dưới ngưỡng 50 ms, không lỗi. Để so sánh, 48 đèn của bản đồ ở tốc độ $k = 4$ chỉ tạo tối đa khoảng 40 yêu cầu/giây, nên quy mô cả thành phố chỉ thử được bằng tải giả lập. Thí nghiệm cũng cho thấy khi quá tải nặng mà không co giãn, dịch vụ ngừng trả lời hẳn thay vì chỉ chậm đi --- đúng tình huống mà cơ chế dự phòng của đèn (\cref{sec:e5}) được thiết kế để đỡ.
 
 \subsection{Tự co giãn máy}\label{sec:e4}
 
@@ -173,7 +173,7 @@ Nhóm máy Spot bắt đầu từ 0 máy; hệ thống nhận một bước thu 
 \addplot[ilorange, very thick, const plot] table[x=min, y=nodes] {figures/batch-nodes-s2.dat};
 \end{groupplot}
 \end{tikzpicture}
-\caption{Số máy Spot của nhóm \texttt{batch} theo thời gian trong hai buổi (từ số đo Prometheus): máy tự lên khi có việc và tự về 0 khi hết việc}\label{fig:e4}
+\caption[Số máy Spot của nhóm \texttt{batch} theo thời gian trong hai buổi]{Số máy Spot của nhóm \texttt{batch} theo thời gian trong hai buổi (từ số đo Prometheus): máy tự lên khi có việc và tự về 0 khi hết việc}\label{fig:e4}
 \end{figure}
 
 \begin{table}[H]
@@ -322,7 +322,7 @@ Thước đo chính là \textbf{thời gian chờ} trung bình của xe, so vớ
 \toprule
 \textbf{Thế hệ} & \textbf{Ứng viên} & \textbf{So với đèn gốc} & \textbf{So với v3} & \textbf{Thăng cấp} & \textbf{Lý do} \\
 \midrule
-1 & v1 & −2,4\,\% [−7,3; +1,9] & & không & Chưa chắc chắn tốt hơn \\
+1 & v1 & −2,4\,\% [−7,3; +1,9] & & không & Cận trên CI +1,9\,\% (luật cũ) \\
 2 & v2 & +0,5\,\% [−3,8; +5,1] & & không & Chờ nhiều hơn đèn gốc \\
 3 & v3 & \textbf{−16,1\,\% [−20,4; −11,1]} & & \textbf{có} & Đạt cả bốn điều kiện \\
 4 & v4 & −13,2\,\% [−17,0; −9,2] & +3,4\,\% & không & Kém v3 đang dùng \\
@@ -346,7 +346,7 @@ Thước đo chính là \textbf{thời gian chờ} trung bình của xe, so vớ
 \caption{Ứng viên và model đang phục vụ qua các thế hệ (0\,\% là đèn gốc)}\label{fig:e8}
 \end{figure}
 
-Model v3 được thăng cấp ở thế hệ 3 và Policy Service tự chuyển sang v3 mà không khởi động lại pod nào; một vòng chạy sau đó có 21.341 quyết định do v3 đưa ra. v4 và v5 vẫn tốt hơn đèn gốc nhưng kém v3, nên bị kỳ thi giữ lại: hệ thống không bao giờ thay một model tốt bằng một model kém hơn.
+Model v3 được thăng cấp ở thế hệ 3 (đạt cả điều kiện 1 theo luật cũ yêu cầu cận trên CI nhỏ hơn 0 lẫn luật nới lỏng ở buổi 2; ở buổi 1, v1 bị chặn do cận trên CI là +1,9\,\%) và Policy Service tự chuyển sang v3 mà không khởi động lại pod nào; một vòng chạy sau đó có 21.341 quyết định do v3 đưa ra. v4 và v5 vẫn tốt hơn đèn gốc nhưng kém v3, nên bị kỳ thi giữ lại: hệ thống không bao giờ thay một model tốt bằng một model kém hơn.
 
 \paragraph{Bộ kiểm tra cuối.} Vì kỳ thi dùng lại cùng 24 kịch bản qua các thế hệ, kết quả cuối cùng được đo trên 24 kịch bản \emph{mới}, chưa từng dùng để chọn model, và chỉ chạy một lần.
 

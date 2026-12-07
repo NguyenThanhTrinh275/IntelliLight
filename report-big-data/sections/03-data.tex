@@ -2,7 +2,7 @@
 
 \subsection{Nguồn sinh dữ liệu}
 
-Dữ liệu được sinh bởi trình mô phỏng giao thông vi mô SUMO: mỗi xe được mô phỏng riêng với tuyến đường, tốc độ và hành vi chuyển làn. Bản đồ là khu Điện Biên Phủ (TP.HCM) cắt từ OpenStreetMap, có 56 đèn; 48 đèn có từ hai pha xanh trở lên và do model điều khiển. Mỗi làn vào ngã tư có một cảm biến đo đoạn đường dài tối đa 150 m trước vạch dừng.
+Dữ liệu được sinh bởi trình mô phỏng giao thông vi mô SUMO \cite{sumo}: mỗi xe được mô phỏng riêng với tuyến đường, tốc độ và hành vi chuyển làn. Bản đồ là khu Điện Biên Phủ (TP.HCM) cắt từ OpenStreetMap, có 56 đèn; 48 đèn có từ hai pha xanh trở lên và do model điều khiển. Mỗi làn vào ngã tư có một cảm biến đo đoạn đường dài tối đa 150 m trước vạch dừng.
 
 \textbf{Lưu lượng xe}: 2.400 xe mỗi giờ ở mức gốc, tăng dần lên giờ cao điểm rồi giảm, \textbf{78\,\% là xe máy} như ở TP.HCM. Có ba mức lưu lượng: thấp, trung bình, cao (0,6; 1,0; 1,4 lần mức gốc). Mỗi lần mô phỏng dài 90 phút giao thông: 15 phút khởi động (bỏ qua khi tính), 60 phút đo, tối đa 15 phút cuối để xả hết xe.
 
@@ -73,7 +73,7 @@ Số bài học tạo ra & khoảng 13.000 & 0,8–1 triệu \\
 \end{tabular}
 \end{table}
 
-Quan sát làn gần như không đổi theo lưu lượng (493 làn × khoảng 970 mốc 5 giây), còn vị trí xe tăng theo số xe trên đường. Parquet nén rất tốt: 689 nghìn dòng vị trí xe của một lần mô phỏng giờ cao điểm chỉ chiếm 8,35 MB, khoảng 12 byte mỗi dòng. Sau 8 vòng học, kho dữ liệu chứa khoảng 1 tỷ dòng, 8 GB.
+Quan sát làn gần như không đổi theo lưu lượng (493 làn × khoảng 970 mốc 5 giây), còn vị trí xe tăng theo số xe trên đường. Định dạng cột Apache Parquet \cite{parquet} nén rất tốt: 689 nghìn dòng vị trí xe của một lần mô phỏng giờ cao điểm chỉ chiếm 8,35 MB, khoảng 12 byte mỗi dòng. Sau 8 vòng học, kho dữ liệu chứa khoảng 1 tỷ dòng, 8 GB.
 
 \subsection{Tổ chức data lake}\label{sec:lake}
 
@@ -100,9 +100,9 @@ Quan sát làn gần như không đổi theo lưu lượng (493 làn × khoảng
 \begin{itemize}
   \item \textbf{Vùng thô} giữ log đúng như lúc ghi, kể cả 15 phút khởi động và giai đoạn xả. Giữ nguyên bản cho phép đổi cách tính ở tầng trên (ví dụ đổi công thức điểm thưởng) mà không phải chạy lại mô phỏng.
   \item \textbf{Phân vùng theo vòng học và lần mô phỏng}: mỗi job chỉ đọc đúng thư mục của vòng học nó xử lý; mỗi lần mô phỏng là một thư mục độc lập.
-  \item \textbf{Bước làm sạch} (lọc lần chạy hoàn tất, ép đúng định dạng, ghép bảng tĩnh) rẻ và tất định nên được thực hiện ngay trong mỗi job Spark thay vì ghi thêm một bản trung gian 1 GB mỗi vòng học.
+  \item \textbf{Bước làm sạch} (lọc lần chạy hoàn tất, ép đúng định dạng, ghép bảng tĩnh) rẻ và tất định nên được thực hiện ngay trong mỗi job Spark thay vì ghi thêm một tầng trung gian (silver) 1 GB mỗi vòng học như kiến trúc medallion kinh điển \cite{medallion}.
   \item \textbf{Vùng tổng hợp} phân theo vòng học; phần huấn luyện đọc chung bài học của ba vòng học gần nhất.
-  \item \textbf{Định dạng dữ liệu là hợp đồng chung}: cấu trúc mọi bảng được định nghĩa ở một nơi duy nhất và có kiểm thử tự động, nên bên ghi (mô phỏng) và bên đọc (Spark) không bao giờ lệch nhau.
+  \item \textbf{Định dạng dữ liệu là hợp đồng chung}: cấu trúc mọi bảng được định nghĩa ở một nơi duy nhất và có kiểm thử tự động, nên bên ghi (mô phỏng) và bên đọc (Spark) không bao giờ lệch nhau (đường dẫn thật và cột của từng bảng ở \cref{app:schema}).
 \end{itemize}
 
 \paragraph{Ghi an toàn khi máy có thể bị thu hồi.} Các lần mô phỏng chạy trên máy Spot của AWS, có thể bị thu hồi giữa chừng. Mỗi lần mô phỏng xóa sạch thư mục của mình trước khi ghi, đặt tên tệp cố định, và chỉ ghi tệp ``hoàn tất'' sau cùng; Spark chỉ đọc những lần chạy có tệp này. Mọi yếu tố ngẫu nhiên có hạt giống cố định, nên chạy lại cho đúng dữ liệu cũ. Thử nghiệm tắt một máy giữa chừng trên EKS: 64/64 lần mô phỏng hoàn tất và dữ liệu giống hệt từng byte so với lần chạy trước.

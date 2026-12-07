@@ -11,13 +11,13 @@
   \item dựng lại được toàn bộ hệ thống từ mã nguồn và gỡ sạch khi không dùng để không tốn tiền.
 \end{itemize}
 
-IntelliLight xây hệ thống đó trên đám mây AWS. Dữ liệu giao thông là dữ liệu mô phỏng, nên đây là một hệ thống được thiết kế theo ràng buộc của triển khai thật và được kiểm chứng trong mô phỏng, chưa phải sản phẩm ra đường.
+IntelliLight xây hệ thống đó trên đám mây AWS theo các đặc trưng co giãn và trả tiền theo mức sử dụng của điện toán đám mây \cite{nist} cùng các nguyên tắc thiết kế vận hành, chịu lỗi và tối ưu chi phí của AWS Well-Architected Framework \cite{wellarch}. Dữ liệu giao thông là dữ liệu mô phỏng, nên đây là một hệ thống được thiết kế theo ràng buộc của triển khai thật và được kiểm chứng trong mô phỏng, chưa phải sản phẩm ra đường.
 
 \subsection{Mục tiêu}
 
 \begin{enumerate}
   \item Xây kiến trúc tách biệt phần \textbf{học} (chạy theo lô, vài phút), phần \textbf{điều khiển} (mili giây) và phần \textbf{giám sát} (vài chục giây), để mỗi phần co giãn và hỏng độc lập.
-  \item Triển khai trên \textbf{Amazon EKS}, với máy Spot giá rẻ tự tăng giảm theo khối lượng việc.
+  \item Triển khai trên \textbf{Amazon EKS} \cite{aws-eks}, với máy Spot giá rẻ \cite{aws-spot} tự tăng giảm theo khối lượng việc.
   \item Dựng và gỡ toàn bộ hạ tầng \textbf{bằng mã}, chạy được trên cả laptop lẫn AWS.
   \item Đo được \textbf{thời gian, khả năng mở rộng, khả năng chịu lỗi và chi phí} trên cụm thật, với chi phí thấp nhất có thể.
 \end{enumerate}

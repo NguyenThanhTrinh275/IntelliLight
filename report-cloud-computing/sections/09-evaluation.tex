@@ -19,6 +19,75 @@ Model tốt hơn đèn gốc & Đạt một phần: −15,5\,\% tổng thể, �
 \end{tabularx}
 \end{table}
 
+\subsection{Đối chiếu với các đặc trưng của điện toán đám mây}
+
+\begin{table}[H]
+\centering
+\caption{Năm đặc trưng thiết yếu của điện toán đám mây theo NIST \cite{nist} trong IntelliLight}\label{tab:nist}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}Y@{}}
+\toprule
+\textbf{Đặc trưng} & \textbf{Thể hiện trong hệ thống} \\
+\midrule
+Tự phục vụ theo nhu cầu & Toàn bộ cụm dựng bằng một lệnh trong khoảng 20 phút, không cần ai cấp phát thủ công (\cref{tab:up-down}) \\
+Truy cập qua mạng & Policy Service trả lời qua HTTP; giao diện Web mở qua load balancer khi demo \\
+Gộp tài nguyên & Mô phỏng, executor Spark, huấn luyện và thử tải dùng chung một nhóm máy Spot; Kubernetes xếp pod lên máy theo CPU và bộ nhớ khai báo \\
+Co giãn nhanh & Nhóm Spot từ 0 lên 4 máy và về 0 (\cref{sec:e4}); Policy Service 1–8 bản sao theo CPU (\cref{sec:e2}) \\
+Đo lường và tính tiền theo dùng & Chi phí tính từ giờ máy của từng nhóm và đối chiếu với hóa đơn (\cref{sec:cost}); mọi tài nguyên gắn nhãn dự án \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Về mô hình dịch vụ, hệ thống dùng cả hai tầng: \textbf{IaaS} (EC2, VPC, EBS --- nhóm tự chọn loại máy, mạng, ổ đĩa) và các dịch vụ được quản lý ở tầng trên (phần điều khiển Kubernetes của EKS, S3, ECR --- AWS vận hành, nhóm chỉ dùng). Ứng dụng của nhóm chạy trên Kubernetes như một nền tảng container, nên phần lớn mã không phụ thuộc AWS và chạy được trên laptop.
+
+\begin{table}[H]
+\centering
+\caption{Đối chiếu với sáu trụ cột của AWS Well-Architected Framework \cite{wellarch}}\label{tab:wellarch}
+\small
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}YY@{}}
+\toprule
+\textbf{Trụ cột} & \textbf{Đã làm} & \textbf{Còn thiếu} \\
+\midrule
+Vận hành xuất sắc & Hạ tầng bằng mã; mỗi buổi theo kịch bản cố định; dashboard Grafana; số đo xuất lên S3 trước khi gỡ & Chưa có CI/CD; chưa có cảnh báo tự động khi dịch vụ chậm \\
+Bảo mật & Không có khóa trong mã; 9 vai trò IAM, mỗi vai trò chỉ ghi đúng phần dữ liệu của mình; bucket mã hóa, chặn công khai; mật khẩu sinh ngẫu nhiên & Máy ở subnet công khai; Web khi mở công khai chưa có HTTPS \\
+Độ tin cậy & Đèn tự dự phòng khi mất dịch vụ; ghi dữ liệu đúng một lần nên chạy lại an toàn; streaming lưu tiến độ; hai vùng sẵn sàng & PostgreSQL, Kafka chỉ một bản; phần điều phối của Spark không có bản dự phòng \\
+Hiệu năng & Mô phỏng chạy song song; Policy Service không giữ trạng thái, tự co giãn; suy luận bằng numpy, image nhỏ & Lên máy Spot mới mất 6,4 phút; giới hạn 32 vCPU Spot \\
+Tối ưu chi phí & Máy Spot cho mọi việc tính toán; nhóm \texttt{batch} về 0; không NAT Gateway; dựng khi cần, gỡ ngay sau buổi & Máy \texttt{system} và phí EKS vẫn chiếm 57--63\,\% chi phí mỗi buổi \\
+Bền vững & Chỉ bật tài nguyên trong giờ làm việc; nhóm tính toán về 0 khi rảnh & Chưa thử máy Graviton (ARM) tiết kiệm điện hơn \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Điểm khác với thiết kế ban đầu}
+
+\begin{table}[H]
+\centering
+\caption{Thiết kế ban đầu và thực tế}\label{tab:design-changes}
+\small
+\begin{tabularx}{\textwidth}{@{}YYY@{}}
+\toprule
+\textbf{Thiết kế ban đầu} & \textbf{Thực tế} & \textbf{Lý do} \\
+\midrule
+Web qua Application Load Balancer, HTTPS, chứng chỉ ACM & Classic Load Balancer cổng 80, giới hạn theo IP & Không có tên miền nên không có chứng chỉ HTTPS; EKS tự tạo Classic Load Balancer mà không cần cài thêm controller; chỉ bật trong buổi \\
+GitHub Actions build và đẩy image & Build trên laptop, đẩy bằng một lệnh & Thu gọn phạm vi để kịp lịch \\
+Policy Service chạy trên nhóm \texttt{serving} (máy không burstable) khi thử tải & Chạy trên nhóm \texttt{system} (t3.large) cả buổi & Lệch kế hoạch trong buổi đo, được giữ nguyên và ghi nhận; số đo của \cref{sec:e2} vì thế là trên máy dùng chung \\
+Ba buổi trên EKS, khoảng 15--25 USD & Hai buổi, 4,72 USD & Mọi thí nghiệm được chạy thử trên laptop trước, nên buổi trên AWS chỉ còn đo \\
+Bốn model ứng viên mỗi thế hệ & Một ứng viên & Rút ngắn thế hệ, giảm số mô phỏng \\
+Điều kiện thăng cấp 1: cận trên khoảng tin cậy < 0 & Trung bình < 0 & Nới sau khi thấy kết quả v1; v3 vẫn đạt luật cũ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Bài học vận hành}
+
+Một số lỗi chỉ lộ ra khi chạy trên AWS thật, không thấy được trên laptop:
+\begin{itemize}
+  \item \textbf{Nhãn chi phí không tự lan xuống máy.} Nhóm máy quản lý của EKS không chép nhãn dự án sang máy EC2 nó tạo ra, nên sau buổi 1, Cost Explorer lọc theo nhãn chỉ thấy khoảng 24\,\% hóa đơn. Sửa bằng cách gắn nhãn lên Auto Scaling Group với cờ lan xuống máy khi khởi tạo; buổi 2 lọc theo nhãn thấy 95\,\%. Vì vậy chi phí trong báo cáo lấy số giờ máy làm số chính và hóa đơn để đối chiếu.
+  \item \textbf{Co giãn từ 0 máy cần mô tả máy mẫu.} Khi nhóm Spot ở 0 máy, Cluster Autoscaler không biết máy mới sẽ có taint và nhãn gì; thiếu thẻ mô tả mẫu trên Auto Scaling Group thì pod mô phỏng chờ mãi.
+  \item \textbf{Thư viện S3 của Spark phải đủ mới cho Pod Identity.} Bản thư viện AWS SDK đi kèm Spark từ chối địa chỉ cấp khóa tạm của Pod Identity; phải nâng lên bản 1.12.797 mới đọc được S3 mà không cần khóa.
+  \item \textbf{Khóa tạm phải nằm trong đúng lệnh cần nó.} Khóa tạm xuất từ phiên đăng nhập hết hạn sau một khoảng thời gian; nếu để lọt ra cả kịch bản gỡ cụm, nó có thể hết hạn giữa lúc Terraform đang xóa tài nguyên.
+\end{itemize}
+
 \subsection{Hạn chế}
 
 \begin{itemize}
@@ -27,6 +96,8 @@ Model tốt hơn đèn gốc & Đạt một phần: −15,5\,\% tổng thể, �
   \item \textbf{Mở rộng mô phỏng bị chặn ở 32 vCPU Spot} do giới hạn tài khoản.
   \item \textbf{Chưa có quy trình build và triển khai tự động (CI/CD)}: image được build trên laptop.
   \item \textbf{Bảo mật mức demo}: máy nằm ở subnet công khai (có tường lửa chặn kết nối vào); giao diện Web khi mở công khai chưa có HTTPS, chỉ giới hạn theo IP.
+  \item \textbf{Một số thành phần chỉ có một bản}: PostgreSQL, Kafka và driver của Spark Streaming không có bản dự phòng; khi hỏng, chúng tự chạy lại và dữ liệu không mất (PostgreSQL dựng lại từ S3, streaming đọc tiếp từ tiến độ đã lưu), nhưng có một khoảng gián đoạn.
+  \item \textbf{Luật thăng cấp được nới sau khi thấy dữ liệu} (\cref{tab:design-changes}); con số cuối cùng vì vậy được đo trên bộ kiểm tra chưa từng dùng.
 \end{itemize}
 
 \subsection{Hướng phát triển}

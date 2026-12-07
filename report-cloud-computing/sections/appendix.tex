@@ -1,0 +1,45 @@
+\appendix
+
+\section{Lệnh vận hành và tái lập}\label{app:commands}
+
+Mọi bước trong báo cáo chạy bằng một lệnh \texttt{make} từ gốc kho mã. Các lệnh trên AWS tốn tiền theo giờ nên chỉ chạy trong một buổi làm việc, và buổi nào cũng kết thúc bằng \texttt{make aws-down}.
+
+\begin{table}[H]
+\centering
+\caption{Lệnh trên laptop (miễn phí)}\label{tab:cmd-local}
+\small
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}Y@{}}
+\toprule
+\textbf{Lệnh} & \textbf{Làm gì} \\
+\midrule
+\code{make test}, \code{make lint} & Test đơn vị, test hợp đồng dữ liệu và API, kiểm tra mã \\
+\code{make local-up} / \code{make local-down} & Build 6 image, dựng cụm kind với MinIO, Argo, Spark Operator, Strimzi, PostgreSQL và cài Helm chart; xóa cụm \\
+\code{make gen G=<g>} & Chạy một thế hệ trên cụm từ quy trình mẫu \code{generation} \\
+\code{make live-fault} & Tắt Policy Service một lúc khi 48 đèn đang chạy, đo dự phòng và hồi phục (\cref{sec:e5}) \\
+\code{make ui}, \code{make ui-dev} & Mở giao diện Web qua port-forward; hoặc chỉ chạy Web trên dữ liệu giả để sửa giao diện \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Lệnh trên AWS}\label{tab:cmd-aws}
+\small
+\begin{tabularx}{\textwidth}{@{}L{4.6cm}Y@{}}
+\toprule
+\textbf{Lệnh} & \textbf{Làm gì} \\
+\midrule
+\code{make aws-bootstrap}, \code{make aws-data} & Một lần: bucket trạng thái Terraform; bucket dữ liệu, ECR \\
+\code{make images-push} & Build và đẩy 6 image lên ECR, gắn nhãn theo phiên bản mã nguồn \\
+\code{make aws-up} (\code{WEB_PUBLIC=1}) & Dựng VPC, EKS, nhóm máy, phần mềm nền, cài ứng dụng; tùy chọn mở Web qua load balancer cho IP được chọn \\
+\code{make aws-gen G=<g>} & Chạy một thế hệ trên EKS, ghi thời gian từng bước \\
+\code{make aws-e1}, \code{make e2}, \code{make e3} & Thí nghiệm mở rộng mô phỏng, co giãn máy và mất máy; thử tải Policy Service; mở rộng Spark \\
+\code{make final-test G=<g>} & Bộ kiểm tra cuối, chạy một lần sau thế hệ cuối \\
+\code{make e6}, \code{make plots} & Chi phí từ số giờ máy và hóa đơn; vẽ biểu đồ và bảng tóm tắt \\
+\code{make aws-down} & Xuất số đo lên S3, xóa load balancer và ổ đĩa, gỡ \texttt{platform} rồi \texttt{cluster}, quét tài nguyên còn sót \\
+\code{make rollback V=<vN> REASON='...'} & Quay lại một model từng được dùng, ghi lý do \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Số liệu gốc của mọi thí nghiệm nằm trong \code{experiments/} của kho mã: \code{m13_aws/} (hai buổi trên EKS), \code{m9_live/} (tắt dịch vụ), \code{m12_stream/} (streaming), \code{m10_aws/} (lần lên AWS đầu tiên).

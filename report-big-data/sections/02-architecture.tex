@@ -67,4 +67,23 @@ Vì sao kiểu này & Model chỉ đổi mỗi vòng học và phải được s
 
 Hai nhánh dùng \textbf{chung một định nghĩa} cho mức ùn tắc (dựa trên tỷ lệ hàng chờ, \cref{sec:reward}): điểm thưởng của model và màu trên bản đồ được tính bằng cùng một công thức, nên luôn nhất quán với nhau.
 
-\paragraph{Công cụ.} Apache Spark 3.5 (PySpark) chạy trên Kubernetes (Amazon EKS), các tiến trình tính toán chạy trên máy Spot giá rẻ; Kafka một broker; Amazon S3 làm kho dữ liệu duy nhất cần giữ. Cùng một chương trình Spark chạy được trên laptop (với thư mục cục bộ) và trên cụm (với S3).
+\paragraph{So với kiến trúc Lambda và Kappa.} Cách chia này gần với kiến trúc Lambda \cite{lambda}: một tầng lô tính lại được từ dữ liệu gốc, một tầng tốc độ cho kết quả gần thời gian thực, và một tầng phục vụ (PostgreSQL) để giao diện đọc nhanh. Khác Lambda kinh điển ở hai điểm. Thứ nhất, hai nhánh không tính cùng một kết quả rồi gộp lại: nhánh lô trả lời câu hỏi về model, nhánh luồng trả lời câu hỏi về ùn tắc; tính lô chỉ được dùng để \emph{kiểm chứng} kết quả của luồng (\cref{sec:e9}). Thứ hai, nhược điểm quen thuộc của Lambda --- cùng một logic phải viết hai lần cho hai tầng --- được tránh vì cả hai nhánh lấy công thức từ cùng một thư viện dùng chung. Kiến trúc Kappa \cite{kappa} (chỉ dùng luồng, phát lại log khi cần tính lại) không hợp với việc học: mỗi vòng học phải đọc lại log của nhiều vòng và so các model trên cùng bộ kịch bản, việc mà Spark đọc Parquet trên S3 làm rẻ và đơn giản hơn nhiều so với phát lại hàng trăm triệu sự kiện qua Kafka.
+
+\paragraph{Công cụ.} Apache Spark 3.5 (PySpark) \cite{spark,structured-streaming} chạy trên Kubernetes (Amazon EKS), các tiến trình tính toán chạy trên máy Spot giá rẻ; Apache Kafka \cite{kafka} một broker; Amazon S3 lưu định dạng cột Apache Parquet \cite{parquet} làm kho dữ liệu duy nhất cần giữ. Cùng một chương trình Spark chạy được trên laptop (với thư mục cục bộ) và trên cụm (với S3).
+
+\begin{table}[H]
+\centering
+\caption{Các lựa chọn thiết kế dữ liệu chính}\label{tab:design-choices}
+\small
+\begin{tabularx}{\textwidth}{@{}L{2.6cm}L{3.0cm}L{3.0cm}Y@{}}
+\toprule
+\textbf{Chỗ cần quyết} & \textbf{Chọn} & \textbf{Không chọn} & \textbf{Lý do} \\
+\midrule
+Lưu trữ & S3 + Parquet & HDFS; Delta Lake, Iceberg & Không phải vận hành cụm lưu trữ; mỗi lần mô phỏng ghi một lần rồi không sửa, nên chưa cần giao dịch \\
+Học và chọn model & Spark xử lý lô theo vòng học & Học từ luồng & Model chỉ đổi mỗi vòng học và phải được so trên cùng bộ kịch bản; lô rẻ và tính lại được \\
+Giám sát ùn tắc & Kafka + Spark Structured Streaming & Ghi thẳng PostgreSQL; Apache Flink & Kafka giữ sự kiện khi bên xử lý chậm hay hỏng; dùng chung Spark và công thức với nhánh lô \\
+Dữ liệu thu thập và thi & Mỗi lần mô phỏng ghi thẳng Parquet lên S3 & Đẩy qua Kafka & Ghi lô vào S3 rẻ và nhanh hơn; mô phỏng không phụ thuộc vào cụm Kafka \\
+Tầng làm sạch (silver) & Làm ngay trong job Spark & Ghi thêm một tầng trung gian & Rẻ và tất định; tránh thêm 1 GB mỗi vòng học \\
+\bottomrule
+\end{tabularx}
+\end{table}

@@ -1,43 +1,53 @@
-% Trang bìa; mọi chữ lấy từ info.tex.
+% Trang bìa theo mẫu ĐHBK TP.HCM (Specialized-Project-Report); mọi chữ lấy từ info.tex.
 \begin{titlepage}
 \begin{tikzpicture}[remember picture, overlay]
-  \draw[ilblue, line width=2pt] ($(current page.north west)+(1.6cm,-1.4cm)$) rectangle ($(current page.south east)+(-1.4cm,1.4cm)$);
-  \draw[ilblue, line width=0.6pt] ($(current page.north west)+(1.75cm,-1.55cm)$) rectangle ($(current page.south east)+(-1.55cm,1.55cm)$);
+  \draw[line width = 4pt] ($(current page.north west) + (0.4in,-0.5in)$) rectangle ($(current page.south east) + (-0.4in,0.5in)$);
+  \draw[line width=1.5pt]
+    ($(current page.north west) + (0.45in,-0.55in)$)
+    rectangle
+    ($(current page.south east) + (-0.45in,0.55in)$);
 \end{tikzpicture}
-\centering
-\vspace*{-0.4cm}
-{\large\bfseries \reportuniversity\par}
-\vspace{2pt}
-{\large\bfseries \reportfaculty\par}
-\vspace{6pt}
-{\color{ilblue}\rule{0.55\textwidth}{0.8pt}\par}
-\vspace{1.3cm}
-{\Large\bfseries BÁO CÁO ĐỒ ÁN MÔN HỌC\par}
-\vspace{6pt}
-{\large \reportcourse\par}
-\vspace{1.0cm}
-{\fontsize{40}{44}\selectfont\bfseries\color{ilblue} \reporttitle\par}
-\vspace{0.6cm}
-{\Large\bfseries\color{ilgrey} \reportsubtitle\par}
-\vspace{1.2cm}
-\begin{tabular}{@{}ll@{}}
-  \textbf{Mã môn học:} & \reportcoursecode \\
-  \textbf{Lớp:} & \reportclass \\
-  \textbf{Giảng viên hướng dẫn:} & \reportlecturer \\
-\end{tabular}
-\par\vspace{0.7cm}
-{\bfseries Nhóm sinh viên thực hiện\par}
-\vspace{4pt}
-\small
-\renewcommand{\arraystretch}{1.05}\begin{tabular}{@{}c L{4.0cm} L{1.9cm} L{7.2cm}@{}}
-  \toprule
-  \textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Phụ trách chính} \\
-  \midrule
+
+\begin{center}
+\LARGE \textbf{ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH} \\
+\vspace{0.2cm}
+\LARGE \textbf{TRƯỜNG ĐẠI HỌC BÁCH KHOA} \\
+\vspace{0.2cm}
+\LARGE \textbf{KHOA KHOA HỌC VÀ KĨ THUẬT MÁY TÍNH}
+\end{center}
+
+\vspace{0.25cm}
+
+\begin{center}
+\includegraphics[width=3.8cm]{figures/hcmut.png}
+\end{center}
+
+\vspace{0.2cm}
+
+\begin{center}
+\textbf{\LARGE BÁO CÁO}\\[0.35cm]
+\textbf{\LARGE \reportdocname}\\[0.5cm]
+\parbox{13cm}{\centering\LARGE\bfseries \reportfulltitle\par}\\[0.5cm]
+{\Large NGÀNH: \reportmajor}
+\end{center}
+
+\vspace{0.45cm}
+
+\noindent\hspace*{5.2cm}\begin{minipage}{10.5cm}
+\large
+\renewcommand{\arraystretch}{1.45}
+\begin{tabular}{@{}l@{}}
+  \textbf{MÃ MÔN HỌC:} \reportcoursecode \\
+  \textbf{LỚP:} \reportclass \\
+  \textbf{GVHD:} \reportlecturer \\
+  \hspace*{2.2cm}\textbf{---o0o---} \\
   \reportmembers
-  \bottomrule
 \end{tabular}
-\normalsize
+\end{minipage}
+
 \vfill
-{\reportdate\par}
-\vspace*{0.4cm}
+\begin{center}
+{\Large \reportdate}
+\end{center}
+\vspace*{0.2cm}
 \end{titlepage}

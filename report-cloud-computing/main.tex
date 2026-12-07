@@ -1,5 +1,5 @@
 % Báo cáo môn Điện toán đám mây – IntelliLight. Biên dịch: make (latexmk -xelatex).
-\documentclass[12pt,a4paper]{article}
+\documentclass[a4paper]{article}
 \usepackage{intellilight-report}
 \input{info.tex}
 
@@ -8,24 +8,47 @@
 
 \begin{document}
 \input{cover.tex}
+\newpage
 
+% ----------------- PHẦN MỞ ĐẦU -----------------
 \pagenumbering{roman}
+\pagestyle{empty}
 \input{sections/00-abstract.tex}
 \tableofcontents
-\clearpage
+\newpage
+\listoffigures
+\newpage
+\listoftables
+\newpage
 \input{sections/00-glossary.tex}
-\clearpage
+\newpage
 
+% ----------------- NỘI DUNG CHÍNH -----------------
+\pagestyle{fancy}
 \pagenumbering{arabic}
+\setcounter{page}{1}
+\setcounter{table}{0}
 \input{sections/01-introduction.tex}
+\newpage
 \input{sections/02-overview.tex}
+\newpage
 \input{sections/03-aws.tex}
+\newpage
 \input{sections/04-operations.tex}
+\newpage
 \input{sections/05-learning-path.tex}
+\newpage
 \input{sections/06-serving.tex}
+\newpage
 \input{sections/07-monitoring.tex}
+\newpage
 \input{sections/08-results.tex}
+\newpage
 \input{sections/09-evaluation.tex}
+\newpage
 \input{sections/10-conclusion.tex}
+\newpage
 \input{sections/references.tex}
+\newpage
+\input{sections/appendix.tex}
 \end{document}

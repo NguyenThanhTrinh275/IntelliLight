@@ -15,15 +15,15 @@
 \toprule
 \textbf{Dịch vụ} & \textbf{Vai trò trong hệ thống} \\
 \midrule
-Amazon EKS (Kubernetes 1.36) & Cụm Kubernetes; AWS vận hành phần điều khiển của cụm, nhóm quản lý máy và ứng dụng \\
-Amazon EC2 & Ba nhóm máy của cụm (\cref{tab:nodegroups}), gồm cả máy Spot \\
+Amazon EKS (Kubernetes 1.36) \cite{aws-eks} & Cụm Kubernetes; AWS vận hành phần điều khiển của cụm. Ba add-on: Pod Identity Agent (cấp quyền cho pod), EBS CSI driver (tạo ổ đĩa cho pod), metrics-server (số đo CPU cho HPA) \\
+Amazon EC2, Auto Scaling & Ba nhóm máy quản lý (managed node group) của cụm (\cref{tab:nodegroups}), mỗi nhóm là một Auto Scaling Group, gồm cả máy Spot \cite{aws-spot} \\
 Amazon S3 & Kho dữ liệu chính: dữ liệu mô phỏng, bài học, kết quả, model; được giữ lại giữa các buổi \\
-Amazon EBS & Ổ đĩa cho PostgreSQL, Prometheus và Kafka trong cụm \\
+Amazon EBS (gp3) & Ổ đĩa cho PostgreSQL, Prometheus và Kafka trong cụm \\
 Amazon ECR & Kho 6 image container của hệ thống \\
-Amazon VPC & Mạng riêng của cụm: 2 subnet ở 2 vùng sẵn sàng, cổng Internet, đường riêng tới S3 \\
-Elastic Load Balancing & Mở giao diện Web ra Internet khi demo, chỉ cho phép địa chỉ IP được chọn \\
+Amazon VPC & Mạng riêng của cụm (10.40.0.0/16): 2 subnet ở 2 vùng sẵn sàng, cổng Internet, đường riêng tới S3 \\
+Elastic Load Balancing (Classic) & Mở giao diện Web ra Internet khi demo, chỉ cho phép địa chỉ IP được chọn \\
 IAM + EKS Pod Identity & Phân quyền: mỗi thành phần có một vai trò riêng, không có khóa truy cập lưu trong mã \\
-AWS Budgets, Cost Explorer & Cảnh báo chi phí qua email; xem chi phí theo dự án \\
+AWS Cost Explorer & Xem chi phí theo ngày, lọc theo nhãn dự án \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -43,7 +43,7 @@ Cụm nằm trong một VPC có hai subnet ở hai vùng sẵn sàng. Thiết k�
 \toprule
 \textbf{Nhóm} & \textbf{Loại máy} & \textbf{Số máy} & \textbf{Chạy gì} \\
 \midrule
-\texttt{system} & t3.large thường (2 vCPU, 8 GB), khoảng 0,083 USD/giờ & 3 (cố định) & Các dịch vụ chạy liên tục: Policy Service, Live Simulator, Web, PostgreSQL, Argo, Prometheus, Kafka, phần điều phối của Spark \\
+\texttt{system} & t3.large thường (2 vCPU, 8 GB), khoảng 0,083 USD/giờ & 3 (tối đa 4) & Các dịch vụ chạy liên tục: Policy Service, Live Simulator, Web, PostgreSQL, Argo, Prometheus, Kafka, phần điều phối của Spark, bước thăng cấp và đồng bộ \\
 \texttt{batch} & Máy Spot 8 vCPU (c6i, c6a hoặc c5), khoảng 0,16 USD/giờ & 0–4 (tự co giãn) & Việc tính toán nặng, chạy rồi kết thúc: mô phỏng, xử lý Spark, huấn luyện \\
 \texttt{serving} & c6i.large thường & 0–2 & Dự phòng cho thử tải, không dùng trong hai buổi đo \\
 \bottomrule
@@ -54,31 +54,54 @@ Cụm nằm trong một VPC có hai subnet ở hai vùng sẵn sàng. Thiết k�
 \begin{itemize}
   \item Nhóm \texttt{system} nhỏ và ổn định, chứa những gì không được phép mất giữa chừng.
   \item Nhóm \texttt{batch} dùng \textbf{máy Spot} rẻ hơn khoảng 2 lần so với máy thường cùng cấu hình. Bù lại, AWS có thể thu hồi máy Spot bất cứ lúc nào, nên chỉ đặt ở đây những việc chạy lại được mà không sai kết quả (\cref{sec:spot-safe}).
-  \item Nhóm \texttt{batch} \textbf{tự về 0 máy} khi không có việc. Khi một thế hệ bắt đầu, các pod mô phỏng chờ chỗ chạy; Cluster Autoscaler thấy vậy và thêm máy. Hết việc 2 phút thì máy bị gỡ. Giữa các thế hệ, nhóm này không tốn tiền.
+  \item Nhóm \texttt{batch} \textbf{tự về 0 máy} khi không có việc. Khi một thế hệ bắt đầu, các pod mô phỏng chờ chỗ chạy; Cluster Autoscaler \cite{ca} thấy vậy và thêm máy. Hết việc 2 phút thì máy bị gỡ. Giữa các thế hệ, nhóm này không tốn tiền.
   \item Dùng ba loại máy tương đương nhau để khi một loại hết công suất Spot thì vẫn còn loại khác.
+  \item Nhóm \texttt{batch} mang một \emph{taint}: chỉ pod khai báo chấp nhận taint này (mô phỏng, executor của Spark, huấn luyện, công cụ thử tải) mới được xếp lên máy Spot; dịch vụ chạy liên tục không bao giờ rơi nhầm xuống máy có thể bị thu hồi. Khi nhóm đang ở 0 máy, Cluster Autoscaler không có máy nào để xem nhãn và taint, nên nhóm được gắn thêm thẻ mô tả mẫu máy (node template) để Cluster Autoscaler biết pod đang chờ có vừa với nhóm này không.
 \end{itemize}
 
 Giới hạn của tài khoản là 32 vCPU Spot, đúng bằng 4 máy 8 vCPU. Đây là trần của nhóm \texttt{batch} và cũng là lý do thí nghiệm mở rộng dừng ở 32 mô phỏng song song.
 
 \subsection{Tổ chức trong cụm}
 
-Các thành phần được chia vào năm \emph{namespace} (vùng tách biệt trong Kubernetes):
+Các thành phần của hệ thống được tổ chức trong bốn \emph{namespace} ứng dụng (bên cạnh \texttt{kube-system} cho các thành phần hệ thống của cụm):
 
 \begin{table}[H]
 \centering
-\caption{Các namespace trong cụm}\label{tab:namespaces}
+\caption{Các namespace ứng dụng trong cụm}\label{tab:namespaces}
 \begin{tabularx}{\textwidth}{@{}L{3cm}Y@{}}
 \toprule
 \textbf{Namespace} & \textbf{Chứa} \\
 \midrule
-\texttt{platform} & Giao diện Web, Backend, PostgreSQL, Argo Workflows, Spark Operator \\
+\texttt{platform} & Giao diện Web, Backend, PostgreSQL, Argo Workflows, Spark Operator; Kafka (Strimzi) khi bật giám sát \\
 \texttt{serving} & Policy Service, Live Simulator \\
-\texttt{jobs} & Mọi bước của một thế hệ: mô phỏng, Spark, huấn luyện, thăng cấp \\
-\texttt{streaming} & Kafka, Spark Streaming (chỉ bật khi cần) \\
+\texttt{jobs} & Mọi bước của một thế hệ (mô phỏng, Spark, huấn luyện, thăng cấp); ứng dụng Spark Streaming khi bật giám sát \\
 \texttt{observability} & Prometheus, Grafana \\
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\subsection{Tự cài trong cụm hay dùng dịch vụ có sẵn của AWS}\label{sec:managed}
+
+AWS có dịch vụ quản lý sẵn cho hầu hết phần mềm nền mà hệ thống cần. Nhóm chọn tự cài chúng vào cụm EKS:
+
+\begin{table}[H]
+\centering
+\caption{Phần mềm tự cài trong cụm và dịch vụ AWS tương ứng}\label{tab:managed}
+\small
+\begin{tabularx}{\textwidth}{@{}L{3.6cm}L{3.4cm}Y@{}}
+\toprule
+\textbf{Tự cài trong cụm} & \textbf{Dịch vụ AWS tương ứng} & \textbf{Lý do chọn tự cài} \\
+\midrule
+Spark Operator & Amazon EMR (on EKS) & Cùng một ứng dụng Spark chạy trên laptop và trên EKS; executor dùng chung nhóm máy Spot với mô phỏng \\
+Kafka (Strimzi, 1 broker) & Amazon MSK & Chỉ bật khi giám sát; MSK tính tiền theo giờ cho mỗi broker và không có bản chạy trên laptop \\
+PostgreSQL (1 pod, ổ EBS) & Amazon RDS & Chỉ chứa bảng nhỏ, dựng lại được từ S3; mất đi không mất dữ liệu gốc \\
+Argo Workflows & AWS Step Functions & Mỗi bước là một container trên cụm; Argo có sẵn thứ tự, chạy lại bước hỏng, khóa một thế hệ tại một thời điểm và ghi thời gian từng bước \\
+Prometheus + Grafana & Amazon CloudWatch, Managed Prometheus/Grafana & Không tốn phí theo số đo; cùng dashboard trên laptop và EKS \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Lý do chung là \textbf{hai môi trường, một bộ mã}: mọi thứ phải chạy được trên cụm Kubernetes của laptop để thử miễn phí trước khi lên AWS (\cref{sec:ops}). Thêm nữa, mọi phần tự cài nằm trong cụm nên \textbf{gỡ cụm là hết tiền}: không còn broker, cơ sở dữ liệu hay workspace nào chạy riêng bên ngoài. Cái giá là nhóm tự vận hành các phần mềm này, chấp nhận được với thời gian sống của cụm chỉ vài giờ; khi chạy lâu dài, dịch vụ có sẵn sẽ hợp hơn (\cref{sec:evaluation}).
 
 \subsection{Lưu trữ}
 
@@ -94,19 +117,21 @@ Không có khóa truy cập AWS nào nằm trong mã, image hay cấu hình. M�
 
 \begin{table}[H]
 \centering
-\caption{Quyền ghi trên S3 của từng thành phần}\label{tab:iam}
-\begin{tabularx}{\textwidth}{@{}L{3.6cm}Y@{}}
+\caption{Chín vai trò IAM (EKS Pod Identity) và phạm vi quyền của từng thành phần}\label{tab:iam}
+\begin{tabularx}{\textwidth}{@{}L{4.0cm}Y@{}}
 \toprule
-\textbf{Thành phần} & \textbf{Được ghi} \\
+\textbf{Thành phần (namespace)} & \textbf{Phạm vi quyền} \\
 \midrule
-Simulation Worker & Dữ liệu thô của các lần mô phỏng \\
-Live Simulator & Dữ liệu vận hành của các đèn \\
-Spark & Bài học, kết quả phân tích, kết quả thi \\
-Trainer & Model \\
-Policy Service & Không ghi gì; chỉ được \emph{đọc} model \\
-Backend (Web) & Không ghi gì; chỉ đọc bản đồ \\
+Workflow (\texttt{jobs}) & Đọc toàn kho S3; ghi \code{static/}, \code{scenarios/}, \code{runs/} \\
+Simulation Worker (\texttt{jobs}) & Đọc toàn kho S3; chỉ ghi \code{bronze/} \\
+Spark (\texttt{jobs}) & Đọc toàn kho S3 (gồm \code{bench/}); ghi \code{gold/}, \code{checkpoints/}, \code{reports/final\_test/}, \code{bench/} \\
+Trainer (\texttt{jobs}) & Đọc toàn kho S3; chỉ ghi \code{models/} \\
+Policy Service (\texttt{serving}) & Không ghi gì; chỉ được \emph{đọc} \code{models/} \\
+Live Simulator (\texttt{serving}) & Đọc toàn kho S3; ghi \code{bronze/live/} và \code{scenarios/} \\
+Backend (\texttt{platform}) & Không ghi gì; chỉ được \emph{đọc} \code{static/} \\
+Cluster Autoscaler, EBS CSI (\texttt{kube-system}) & Không truy cập S3; chỉ gọi API EC2/Auto Scaling và EBS tương ứng \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Như vậy dù một thành phần có lỗi, nó cũng không thể ghi đè dữ liệu của thành phần khác; riêng Policy Service, thành phần duy nhất nhận yêu cầu từ bên ngoài, không đọc được dữ liệu nào ngoài model. Giao diện Web mặc định chỉ truy cập được qua kết nối riêng từ laptop; khi demo mới mở qua load balancer và chỉ cho địa chỉ IP được chọn, các thao tác thay đổi cần mật khẩu.
+Như vậy tuân thủ nguyên tắc đặc quyền tối thiểu \cite{wellarch}: dù một thành phần có lỗi, nó cũng không thể ghi đè dữ liệu của thành phần khác; riêng Policy Service, thành phần duy nhất nhận yêu cầu từ bên ngoài, không đọc được dữ liệu nào ngoài model. Giao diện Web mặc định chỉ truy cập được qua kết nối riêng từ laptop; khi demo mới mở qua load balancer và chỉ cho địa chỉ IP được chọn, các thao tác thay đổi cần mật khẩu.
